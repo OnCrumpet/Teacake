@@ -1287,3 +1287,10 @@ name = "Japanese Traditional Time"
 package = "com.aragaer.jtt"
 kind = "tool"
 steps = ["see Change stored location|Location"]
+
+# its keys come from a Flutter list that stays empty if the app hears the window's size too late
+[[app]]
+name = "dahliaOS Calculator"
+package = "io.dahliaos.calculator"
+kind = "tool"
+steps = ["see DEG", "tap 6 62", "tap 44 62", "tap 31 73", "tap 44 94", "see 42"]
