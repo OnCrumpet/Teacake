@@ -26,6 +26,7 @@ Steps:
 
 import argparse
 import base64
+import collections
 import difflib
 import itertools
 import http.client
@@ -36,6 +37,7 @@ import platform
 import re
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import urllib.request
@@ -88,12 +90,16 @@ def fetch(url, target):
             time.sleep(pause)
 
 
+DOWNLOADING = collections.defaultdict(threading.Lock)
+
+
 def download(url, path):
-    if not path.exists():
-        part = path.with_suffix(".part")
-        with open(part, "wb") as target:
-            fetch(url, target)
-        part.rename(path)
+    with DOWNLOADING[path]:
+        if not path.exists():
+            part = path.with_suffix(".part")
+            with open(part, "wb") as target:
+                fetch(url, target)
+            part.rename(path)
     return path
 
 
@@ -315,7 +321,7 @@ class Screen:
         time.sleep(1)
 
 
-def use(app, shots, downloads, look):
+def use(app, shots, file, look):
     name = app.get("name", app["package"])
     result = {"name": name, "package": app["package"], "kind": app.get("kind", ""), "machine": platform.machine()}
     screen, done = Screen(shots), []
@@ -324,7 +330,7 @@ def use(app, shots, downloads, look):
         picture(shots / f"{name.replace(' ', '-')}-{label}.png")
 
     try:
-        path = app_file(app, downloads)
+        path = file.result()
         if path is None:
             return result | {"result": "skipped", "reason": f"no version for {ABI}"}
         if app.get("parts"):
@@ -409,10 +415,13 @@ def main():
     if options.names:
         apps = [app for app in apps if {app["package"], app.get("name")} & set(options.names)]
     bad = 0
-    for app in apps:
+    # the next apps come while one is used: F-Droid sends some of them slower than they are tested
+    pool = ThreadPoolExecutor(4)
+    files = [pool.submit(app_file, app, options.downloads) for app in apps]
+    for app, file in zip(apps, files):
         if options.fresh:
             teacake("uninstall", app["package"])
-        result = use(app, options.shots, options.downloads, options.look)
+        result = use(app, options.shots, file, options.look)
         bad += result["result"] in ("fails", "not tested")
         print("RESULT", json.dumps(result, ensure_ascii=False), flush=True)
         if options.log:
