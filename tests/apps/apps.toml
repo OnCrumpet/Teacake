@@ -1245,3 +1245,9 @@ name = "pixelflood"
 package = "de.lihotzki.pixelflood"
 kind = "network"
 steps = ["see port"]
+
+[[app]]
+name = "Pushie"
+package = "com.chesire.pushie"
+kind = "tool"
+steps = ["see Days till expiry", "tap Password", "type hello", "tap 96 19.5", "see hello"]
