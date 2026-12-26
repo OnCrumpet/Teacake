@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 193 of 193 on x86 and 190 of 190 on ARM.
+Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 
 ## Tools
 
@@ -22,7 +22,7 @@ Working now: 193 of 193 on x86 and 190 of 190 on ARM.
 | ArrowLoop | 3.3.8 | works | works |
 | Aurora Store | 4.8.6 | works | works |
 | AusweisApp | 2.5.5 | works | works |
-| Automation |  | not tested | not tested |
+| Automation | 1.8.8 | works | works |
 | Backlog Tracker | 1.2.8 | works | works |
 | Breathly | 2.2.0 | works | works |
 | Breezy Weather | 6.2.3_freenet | works | works |
@@ -70,6 +70,7 @@ Working now: 193 of 193 on x86 and 190 of 190 on ARM.
 | Mapple | 1.0.3 | works | works |
 | Markor | 2026.10.0 | works | works |
 | Material Files | 1.7.5 | works | works |
+| MaterialOS |  | not tested | not tested |
 | Meditate | 26.11.1 | works | works |
 | MetaJammer | 0.6.2 | works | works |
 | Midistrum | 0.2.11 | works | works |
@@ -151,6 +152,7 @@ Working now: 193 of 193 on x86 and 190 of 190 on ARM.
 | Karasu | 1.85.0.995 | works | works |
 | LibreTube | 32.1 | works | works |
 | Materialious | 1.19.5 | works | works |
+| Musekit |  | not tested | not tested |
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
 | NFC Radio | 1.4.0-fdroid | works | works |
@@ -217,6 +219,7 @@ Working now: 193 of 193 on x86 and 190 of 190 on ARM.
 | Destination Sol | 2.1.0 | works | works |
 | Dolphin | 2603a | works | works |
 | DroidFish | 1.90 | works | works |
+| Easy Dice |  | not tested | not tested |
 | Flicky Bee | 1.3 | works | works |
 | FreeCell | 2.2 | works | works |
 | Freedoom | 0.4.3 | works | works |
