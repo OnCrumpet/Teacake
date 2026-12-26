@@ -1208,10 +1208,40 @@ steps = ["see Please select", "tap 22.9 92.4", "tap ROLL", "see Adds to"]
 name = "MaterialOS"
 package = "org.materialos.icons"
 kind = "tool"
-steps = ["see New Icons", "tap MORE", "gone New Icons"]
+steps = ["see New Icons", "tap 94 18.8", "gone Google Icons"]
 
 [[app]]
 name = "Musekit"
 package = "com.kwasow.musekit"
 kind = "media"
 steps = ["see Manual", "try tap Don't allow", "tap Manual", "see 440Hz", "tap Metronome", "see Tempo"]
+
+[[app]]
+name = "PIA VPN"
+package = "com.privateinternetaccess.android"
+kind = "network"
+steps = ["see improve our service", "tap NO THANKS", "see Connect to any region", "tap LOGIN", "see Username|Password"]
+
+[[app]]
+name = "Cache Cleaner"
+package = "com.github.bmx666.appcachecleaner"
+kind = "tool"
+steps = ["see Please read before using", "tap 5.8 28", "see Customized Settings"]
+
+[[app]]
+name = "NetLens"
+package = "com.ventouxlabs.netlens"
+kind = "network"
+steps = ["see Active risk|NetLens", "tap 4 60", "see Host", "tap 40 19", "type 127.0.0.1", "tap 50 41.5", "see Summary", "see 0.0%", "gone timeout"]
+
+[[app]]
+name = "Network Scanner"
+package = "com.networkscanner.app"
+kind = "network"
+steps = ["see Network Scanner", "tap Scan Network", "see This Device"]
+
+[[app]]
+name = "pixelflood"
+package = "de.lihotzki.pixelflood"
+kind = "network"
+steps = ["see port"]

@@ -1,0 +1,30 @@
+From bf4ac81e07a50e4fb177bc26dd5ce112d5554769 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sat, 26 Dec 2026 20:17:48 +0000
+Subject: [PATCH] Grant the local network permissions an app asks for
+
+NEARBY_WIFI_DEVICES and ACCESS_LOCAL_NETWORK: the app reaches the local network in any case. Names of
+wireless networks still need the location permission.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/content/pm/PackageManager.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index 790ee9d..18b8aac 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -2679,6 +2679,11 @@ public class PackageManager {
+ 			case "android.permission.ACTIVITY_RECOGNITION":
+ 			case "android.permission.BODY_SENSORS":
+ 				return requestedPermissions(pkgName).contains(permName) ? PERMISSION_GRANTED : PERMISSION_DENIED;
++			/* the local network, which an app with internet access reaches here in any case; the names of the wireless
++			 * networks around, which tell the place, still need the location permission (WifiServiceImpl) */
++			case "android.permission.NEARBY_WIFI_DEVICES":
++			case "android.permission.ACCESS_LOCAL_NETWORK":
++				return requestedPermissions(pkgName).contains(permName) ? PERMISSION_GRANTED : PERMISSION_DENIED;
+ 			/* calls go to the desktop's dialer (tel: link), which asks the user itself */
+ 			case "android.permission.CALL_PHONE":
+ 				return ATLLoadedApp.getPrimaryApplication().pkg.requestedPermissions.contains(permName) ? PERMISSION_GRANTED : PERMISSION_DENIED;
