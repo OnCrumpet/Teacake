@@ -1263,3 +1263,21 @@ name = "DisasterRadio"
 package = "tk.giesecke.disaster_radio"
 kind = "communication"
 steps = ["see no bluetooth devices found"]
+
+[[app]]
+name = "Kotori"
+package = "dev.melonpan.kotori"
+kind = "maps"
+steps = ["see Max Speed"]
+
+[[app]]
+name = "WiFi Widget"
+package = "com.w2sv.wifiwidget"
+kind = "network"
+steps = ["see Location access", "tap Continue to WiFi Widget", "gone Why is it necessary"]
+
+[[app]]
+name = "LISTEN.moe"
+package = "me.echeung.moemoekyun.fdroid"
+kind = "media"
+steps = ["see Register", "see Log in"]
