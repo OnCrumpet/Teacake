@@ -1294,3 +1294,10 @@ name = "dahliaOS Calculator"
 package = "io.dahliaos.calculator"
 kind = "tool"
 steps = ["see DEG", "tap 6 62", "tap 44 62", "tap 31 73", "tap 44 94", "see 42"]
+
+# the introduction darkens the page and cuts a hole into that with BlendMode.Clear in a layer of its own
+[[app]]
+name = "Renkin"
+package = "dev.renkinProject.renkin"
+kind = "tool"
+steps = ["see Choose your icons", "see Choose your icon pack"]
