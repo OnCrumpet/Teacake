@@ -1281,3 +1281,9 @@ name = "LISTEN.moe"
 package = "me.echeung.moemoekyun.fdroid"
 kind = "media"
 steps = ["see Register", "see Log in"]
+
+[[app]]
+name = "Japanese Traditional Time"
+package = "com.aragaer.jtt"
+kind = "tool"
+steps = ["see Change stored location|Location"]

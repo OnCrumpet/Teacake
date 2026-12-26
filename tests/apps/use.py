@@ -110,10 +110,18 @@ def app_file(app, folder):
     answer = io.BytesIO()
     fetch(f"https://f-droid.org/api/v1/packages/{package}", answer)
     versions = json.loads(answer.getvalue())["packages"]
-    arm = None
+    first = arm = missing = None
     for version in versions[:8]:
         name = f"{package}_{version['versionCode']}.apk"
-        path = download(f"https://f-droid.org/repo/{name}", folder / name)
+        try:
+            path = download(f"https://f-droid.org/repo/{name}", folder / name)
+        except urllib.error.HTTPError as error:
+            # listed, but gone or not there yet while F-Droid publishes
+            if error.code != 404:
+                raise
+            missing = error
+            continue
+        first = first or path
         abis = teacake("info", str(path)).get("data", {}).get("abis", [])
         if abis == [only] if only else not abis or ABI in abis:
             return path
@@ -121,7 +129,9 @@ def app_file(app, folder):
             arm = path
     if only:
         raise Failed(f"F-Droid has no version for {only} alone")
-    return arm or folder / f"{package}_{versions[0]['versionCode']}.apk"
+    if missing and not first:
+        raise missing
+    return arm or first
 
 
 def allow_files(package):
