@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 194 of 194 on x86 and 191 of 191 on ARM.
+Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 
 ## Tools
 
@@ -26,6 +26,7 @@ Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 | Backlog Tracker | 1.2.8 | works | works |
 | Breathly | 2.2.0 | works | works |
 | Breezy Weather | 6.2.3_freenet | works | works |
+| Cache Cleaner | 2.3.0 | works | works |
 | CajuScan | 1.0.11 | works | works |
 | Chord Reader 2 | 2.4.2 | works | works |
 | ConnectBot | 1.12.1-oss | works | works |
@@ -39,6 +40,7 @@ Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 | Etar | 1.0.59 | works | works |
 | Ferngeist | 1.8.4 | works | works |
 | Focus | 1.1.128 | works | works |
+| ForgetMeNot |  | not tested | not tested |
 | Fossify Calculator | 1.4.0 | works | works |
 | Fossify Calendar | 1.12.2 | works | works |
 | Fossify Clock | 1.6.0 | works | works |
@@ -70,7 +72,7 @@ Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 | Mapple | 1.0.3 | works | works |
 | Markor | 2026.10.0 | works | works |
 | Material Files | 1.7.5 | works | works |
-| MaterialOS |  | not tested | not tested |
+| MaterialOS | 2.1 | works | works |
 | Meditate | 26.11.1 | works | works |
 | MetaJammer | 0.6.2 | works | works |
 | Midistrum | 0.2.11 | works | works |
@@ -88,6 +90,7 @@ Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 | Persian Calendar | 10.2.0 | works | works |
 | phiola | 2.16 | works | works |
 | Phocid | 20261214 | works | works |
+| Pushie |  | not tested | not tested |
 | Reverb | 0.1.3 | works | works |
 | SatDump | 1.2.2 | works | works |
 | Spartathlon | 0.8.2 | works | works |
@@ -108,6 +111,7 @@ Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 |---|---|---|---|
 | AndStatus | 62.03 | works | works |
 | Conversations | 2.21.5+free | works | works |
+| DisasterRadio |  | not tested | not tested |
 | Element | 1.6.62 | works | works |
 | FluffyChat | 2.11.6 | works | works |
 | Forkgram | 13.4.7.0 | works | works |
@@ -152,7 +156,7 @@ Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 | Karasu | 1.85.0.995 | works | works |
 | LibreTube | 32.1 | works | works |
 | Materialious | 1.19.5 | works | works |
-| Musekit |  | not tested | not tested |
+| Musekit | 3.1.1 | works | works |
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
 | NFC Radio | 1.4.0-fdroid | works | works |
@@ -219,7 +223,7 @@ Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 | Destination Sol | 2.1.0 | works | works |
 | Dolphin | 2603a | works | works |
 | DroidFish | 1.90 | works | works |
-| Easy Dice |  | not tested | not tested |
+| Easy Dice | 1.9.1 | works | works |
 | Flicky Bee | 1.3 | works | works |
 | FreeCell | 2.2 | works | works |
 | Freedoom | 0.4.3 | works | works |
@@ -260,4 +264,8 @@ Working now: 194 of 194 on x86 and 191 of 191 on ARM.
 | Exfilac | 1.1.4 | works | works |
 | Grocy | 3.8.3 | works | works |
 | IsMyWebsiteUp | 0.1.1 | works | works |
+| NetLens | 1.7.0 | works | works |
+| Network Scanner | 1.1.12 | works | works |
+| PIA VPN | 4.1.6 | works | works |
+| pixelflood | 1.0.3 | works | works |
 | SyncUp | 1.1.19 | works | works |

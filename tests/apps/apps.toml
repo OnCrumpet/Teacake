@@ -1251,3 +1251,15 @@ name = "Pushie"
 package = "com.chesire.pushie"
 kind = "tool"
 steps = ["see Days till expiry", "tap Password", "type hello", "tap 96 19.5", "see hello"]
+
+[[app]]
+name = "ForgetMeNot"
+package = "git.gay.gloocannon.forgetmenot"
+kind = "tool"
+steps = ["wait 3", "tap 6.4 94.8", "see Obsidian Integration"]
+
+[[app]]
+name = "DisasterRadio"
+package = "tk.giesecke.disaster_radio"
+kind = "communication"
+steps = ["see no bluetooth devices found"]
