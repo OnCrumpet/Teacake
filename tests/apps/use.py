@@ -285,7 +285,7 @@ class Screen:
                 run("xdotool", "mousemove", str(x + (to_x - x) * i // 20), str(y + (to_y - y) * i // 20), "sleep", "0.02")
             run("xdotool", "mouseup", "1")
         elif verb == "type":
-            run("xdotool", "type", "--delay", "60", rest)
+            run("xdotool", "type", "--delay", "100", rest)
         elif verb == "key":
             run("xdotool", "key", rest)
         elif verb == "see":

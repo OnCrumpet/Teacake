@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 202 of 202 on x86 and 199 of 199 on ARM.
+Working now: 213 of 213 on x86 and 210 of 210 on ARM.
 
 ## Tools
 
@@ -19,7 +19,7 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | Amaze | 3.11.5 | works | works |
 | AndroidMic | 2.2.12 | works | works |
 | App Manager | 4.1.1 | works | works |
-| ArrowLoop | 3.3.8 | works | works |
+| ArrowLoop | 3.4.0 | works | works |
 | Aurora Store | 4.8.6 | works | works |
 | AusweisApp | 2.5.5 | works | works |
 | Automation | 1.8.8 | works | works |
@@ -30,6 +30,7 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | CajuScan | 1.0.11 | works | works |
 | Chord Reader 2 | 2.4.2 | works | works |
 | ConnectBot | 1.12.1-oss | works | works |
+| dahliaOS Calculator | 1.2.1 | works | works |
 | Daily Dozen | 30 | works | works |
 | Dashchan | 3.1.4 | works | works |
 | DataBackup | 2.0.12 | works | works |
@@ -38,9 +39,9 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | Emacs | 31.1 | works | works |
 | engender | 1.5.1 | works | works |
 | Etar | 1.0.59 | works | works |
-| Ferngeist | 1.8.4 | works | works |
+| Ferngeist | 1.8.5 | works | works |
 | Focus | 1.1.128 | works | works |
-| ForgetMeNot |  | not tested | not tested |
+| ForgetMeNot | 1.2 | works | works |
 | Fossify Calculator | 1.4.0 | works | works |
 | Fossify Calendar | 1.12.2 | works | works |
 | Fossify Clock | 1.6.0 | works | works |
@@ -54,14 +55,15 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | Home Assistant (with Google services) | 2026.12.3-full | works | works |
 | Huallet | 1.3.8 | works | works |
 | Identiconizer | 1.4 | works | works |
-| Invoice Ninja | 5.1.47 | works | works |
+| Invoice Ninja | 5.1.48 | works | works |
 | IR Blaster Remote | 3.3.2 | works | works |
 | Jamfish | 1.4.2 | works | works |
+| Japanese Traditional Time | 1.7.1 | works | works |
 | Joplin | 3.7.14 | works | works |
-| KDE Connect | 1.37.6 | works | works |
+| KDE Connect | 1.37.8 | works | works |
 | KeePassDX | 4.6.2 | works | works |
 | KISS Launcher | 3.30.3 | works | works |
-| LimeLog | 1.24.0 | works | works |
+| LimeLog | 1.24.1 | works | works |
 | Little File Explorer | 4.18 | works | works |
 | LocalSend | 1.19.1 | works | works |
 | LocalSend (in parts, for ARM only) | 1.19.1 | works | not tested |
@@ -84,19 +86,20 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | OpenCalc | 3.2.0 | works | works |
 | Openreads | 2.13.0 | works | works |
 | OpenVPN for Android | 0.7.69 | works | works |
-| PaperCraft | 0.13.4 | works | works |
+| PaperCraft | 0.14.4 | works | works |
 | PassVault | 2.2.5 | works | works |
 | Passwords to remember | 1.0.7 | works | works |
 | Persian Calendar | 10.2.0 | works | works |
-| phiola | 2.16 | works | works |
+| phiola | 2.17 | works | works |
 | Phocid | 20261214 | works | works |
-| Pushie |  | not tested | not tested |
+| Pushie | 2.3.0 | works | works |
+| Renkin | 2026.11.04 | works | works |
 | Reverb | 0.1.3 | works | works |
 | SatDump | 1.2.2 | works | works |
 | Spartathlon | 0.8.2 | works | works |
 | Super Productivity | 20.4.0 | works | works |
 | Syncthing-Lite | 2.0.0.1 | works | works |
-| Tasks | 15.14.2 | works | works |
+| Tasks | 15.15 | works | works |
 | Termux | 0.119.0-beta.3 | works | works |
 | TSViewer | 2.1.0-foss | works | works |
 | Tuta | 373.261126.0 | works | works |
@@ -111,14 +114,15 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 |---|---|---|---|
 | AndStatus | 62.03 | works | works |
 | Conversations | 2.21.5+free | works | works |
-| DisasterRadio |  | not tested | not tested |
+| DisasterRadio | 1.7 | works | works |
 | Element | 1.6.62 | works | works |
-| FluffyChat | 2.11.6 | works | works |
+| FluffyChat | 2.12.0 | works | works |
 | Forkgram | 13.4.7.0 | works | works |
 | K-9 Mail | 26.1 | works | works |
-| Kite | 1.0.118 | works | works |
+| Kite | 1.0.119 | works | works |
 | Mastodon | 2.13.8 | works | works |
 | Nextcloud Talk | 25.2.1 | works | works |
+| SchildiChat | 1.6.66.sc93 | works | works |
 | SimpleX | 7.1.10 | works | works |
 | Telegram X | 0.28.11.1800 | works | works |
 | Tusky | 33.1 | works | works |
@@ -149,20 +153,22 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | AntennaPod | 3.13.0 | works | works |
 | AntennaPod (in parts) | 3.13.0 | works | not tested |
 | Auxio | 4.1.5 | works | works |
+| Aves | 1.15.14 | works | works |
 | Fossify Gallery | 1.14.3 | works | works |
 | Helio | 3.18 | works | works |
 | Image Toolbox | 4.1.0-foss | works | works |
 | Jellyfin | 2.7.3 | works | works |
 | Karasu | 1.85.0.995 | works | works |
 | LibreTube | 32.1 | works | works |
+| LISTEN.moe | 7.0.0 | works | works |
 | Materialious | 1.19.5 | works | works |
 | Musekit | 3.1.1 | works | works |
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
-| NFC Radio | 1.4.0-fdroid | works | works |
+| NFC Radio | 1.5.1-fdroid | works | works |
 | Nova Video Player | 6.4.3 | works | works |
 | Odeon | 2.1.1 | works | works |
-| Open Camera | 1.57 | works | works |
+| Open Camera | 1.57.1 | works | works |
 | Phonograph Plus | 1.12.1 | works | works |
 | VLC | 3.7.2 | works | works |
 | Wolf Gallery | 4.1 | works | works |
@@ -183,7 +189,8 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 
 | App | Version | x86 | ARM |
 |---|---|---|---|
-| Organic Maps | 2026.12.02-5-FDroid | works | works |
+| Kotori | 4.2.0 | works | works |
+| Organic Maps | 2026.12.23-1-FDroid | works | works |
 | OsmAnd | 5.5.4 | works | works |
 | Starling | 0.32.0 | works | works |
 | Vespucci | 22.2.1.0 | works | works |
@@ -195,7 +202,7 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 |---|---|---|---|
 | Cromite | 153.0.8010.37 | works | works |
 | DuckDuckGo | 5.307.0 | works | works |
-| Fennec | 162.0.0 | works | works |
+| Fennec | 162.0.1 | works | works |
 
 ## Apps that expect Google services
 
@@ -215,7 +222,7 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | Antimine | 17.6.3 F | works | works |
 | Baby Dots | 1.10.0 | works | works |
 | Bouncy | 0.0.1 | works | works |
-| Braincup | 3.9.0 | works | works |
+| Braincup | 3.9.1 | works | works |
 | Chess | v2.7.0 | works | works |
 | Collective Club Maze | first | works | works |
 | Cube Run | 2.9-beta1 | works | works |
@@ -234,9 +241,9 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | Jigsaw | 1.3.0 | works | works |
 | Lexica | 3.13.1 | works | works |
 | Lexica | 3.13.1 | works | works |
-| Lichess | 0.32.4 | works | works |
+| Lichess | 0.33.1 | works | works |
 | Luanti | 5.18.1 | works | works |
-| Mindustry | 8-fdroid-160.8 | works | works |
+| Mindustry | 8-fdroid-160.9 | works | works |
 | Minos | 1.0.4 | works | works |
 | mobapp-game | v0.9.8 | works | works |
 | Moonlight | 12.2 | works | works |
@@ -245,7 +252,7 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | OpenTTD | 14.1.rev128 | works | works |
 | osu! | 2026.1223.1-lazer | works | works |
 | Pixel Wheels | 1.0.1 | works | works |
-| PPSSPP | v2.0 | works | works |
+| PPSSPP | v2.0.1 | works | works |
 | Puzzles | 2025-09-12-1919-23762278-fdroid | works | works |
 | PySolFC | 3.7.0 | works | works |
 | Re:instead | 0.10 | works | works |
@@ -268,4 +275,5 @@ Working now: 202 of 202 on x86 and 199 of 199 on ARM.
 | Network Scanner | 1.1.12 | works | works |
 | PIA VPN | 4.1.6 | works | works |
 | pixelflood | 1.0.3 | works | works |
-| SyncUp | 1.1.19 | works | works |
+| SyncUp | 1.1.20 | works | works |
+| WiFi Widget | 1.9.1 | works | works |
