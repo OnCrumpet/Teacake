@@ -1417,7 +1417,7 @@ steps = ["see Privacy by default", "tap Sign in", "see Username or email", "type
 name = "PipePipe"
 package = "InfinityLoop1309.NewPipeEnhanced"
 kind = "media"
-steps = ["see Support the Project|Announcement|What's New", "try OK|NO", "wait 1", "try OK|NO", "wait 1", "try OK|NO", "wait 2", "tap 89.4 9.8", "type big buck bunny", "key Return", "see Blender|views"]
+steps = ["see Support the Project|Announcement|What's New", "try OK|NO", "wait 1", "try OK|NO", "wait 1", "try OK|NO", "wait 1", "try OK|NO", "wait 2", "tap 89.4 9.8", "type big buck bunny", "key Return", "see Blender|views"]
 
 [[app]]
 name = "DAVx5"
