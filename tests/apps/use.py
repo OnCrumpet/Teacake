@@ -30,7 +30,6 @@ import collections
 import difflib
 import itertools
 import http.client
-import io
 import json
 import os
 import platform
@@ -90,6 +89,7 @@ def fetch(url, target):
             time.sleep(pause)
 
 
+DAY = 24 * 60 * 60
 DOWNLOADING = collections.defaultdict(threading.Lock)
 
 
@@ -113,9 +113,11 @@ def app_file(app, folder):
             return None
         return download(url, folder / f"{app['package']}-{url.rsplit('/', 1)[1]}")
     package, only = app["package"], app.get("abi")
-    answer = io.BytesIO()
-    fetch(f"https://f-droid.org/api/v1/packages/{package}", answer)
-    versions = json.loads(answer.getvalue())["packages"]
+    listed = folder / f"{package}.json"
+    if not listed.exists() or time.time() - listed.stat().st_mtime > DAY:
+        listed.unlink(missing_ok=True)
+        download(f"https://f-droid.org/api/v1/packages/{package}", listed)
+    versions = json.loads(listed.read_text())["packages"]
     first = arm = missing = None
     for version in versions[:8]:
         name = f"{package}_{version['versionCode']}.apk"

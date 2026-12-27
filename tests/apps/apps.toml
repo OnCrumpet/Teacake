@@ -1353,10 +1353,22 @@ steps = ["see interactive tutorial", "tap 94 82", "gone Welcome", "tap 94 82", "
 name = "hwloc"
 package = "com.hwloc.lstopo"
 kind = "tool"
-steps = ["see Package", "tap Options", "see Factorize", "tap Physical", "tap APPLY", "gone Factorize", "see Package"]
+steps = ["see Package", "tap 12 10", "see Factorize", "tap Physical", "tap APPLY", "gone Factorize", "see Package"]
 
 [[app]]
 name = "Athena"
 package = "dev.sebaubuntu.athena"
 kind = "tool"
 steps = ["see Biometrics", "tap Build", "see Fingerprint"]
+
+[[app]]
+name = "Circadian Display"
+package = "com.circadiandisplay.app"
+kind = "tool"
+steps = ["see Dimming", "tap Preview curve", "see Simulated", "tap 86 49.7", "see 21:"]
+
+[[app]]
+name = "DroidOS Trackpad"
+package = "com.katsuyamaki.DroidOSFOSSKeyboardTrackpad"
+kind = "tool"
+steps = ["see Setup Required", "tap 50 82", "wait 2", "see Setup Required"]
