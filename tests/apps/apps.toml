@@ -1393,3 +1393,40 @@ name = "Poet Assistant"
 package = "ca.rmen.android.poetassistant"
 kind = "learning"
 steps = ["see COMPOSER", "tap 63.3 20.3", "see beautiful poetry", "tap 50 37.9", "type The moon", "type  is bright", "see The moon is bright"]
+
+# F-Droid's most downloaded apps. In F-Droid itself the texts of an app's page are shortened, with links in them
+[[app]]
+name = "F-Droid"
+package = "org.fdroid.fdroid"
+kind = "tool"
+steps = ["wait 30", "see Most downloaded", "wait 5", "tap 3.3 18.2", "wait 3", "tap 18.3 9.3", "type kiss launcher", "see TinyBit|Blazingly", "tap 17.8 20.2", "see Matthieu Bacconnier|Install"]
+
+[[app]]
+name = "Thunderbird"
+package = "net.thunderbird.android"
+kind = "communication"
+steps = ["tap Get started", "see Add Account", "tap 50 33.6", "tap Email address", "type someone@example.org", "tap 78 93", "see Password|Incoming|Configuration"]
+
+[[app]]
+name = "Proton VPN"
+package = "ch.protonvpn.android"
+kind = "network"
+steps = ["see Privacy by default", "tap Sign in", "see Username or email", "type someone", "see someone"]
+
+[[app]]
+name = "PipePipe"
+package = "InfinityLoop1309.NewPipeEnhanced"
+kind = "media"
+steps = ["see Support the Project", "tap 54.5 59.3", "wait 2", "tap 89.4 9.8", "type big buck bunny", "key Return", "see Blender|bunny"]
+
+[[app]]
+name = "DAVx5"
+package = "at.bitfire.davdroid"
+kind = "tool"
+steps = ["see Take control", "tap 96.5 94.8", "see Tasks support", "tap 96.5 94.8", "wait 2", "tap 96.5 94.8", "wait 2", "tap 96.5 94.8", "see keep your calendars", "tap 91.8 94.2", "see Generic login"]
+
+[[app]]
+name = "NouTube"
+package = "jp.nonbili.noutube"
+kind = "media"
+steps = ["wait 4", "tap 2.5 8.6", "wait 2", "see Channels|Playlists"]

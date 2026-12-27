@@ -90,6 +90,8 @@ def fetch(url, target):
 
 
 DAY = 24 * 60 * 60
+# seconds before an app that could not be downloaded is tried again
+LATER = (0, 120, 300)
 DOWNLOADING = collections.defaultdict(threading.Lock)
 
 
@@ -101,6 +103,11 @@ def download(url, path):
                 fetch(url, target)
             part.rename(path)
     return path
+
+
+def app_file_later(app, folder, pause):
+    time.sleep(pause)
+    return app_file(app, folder)
 
 
 def app_file(app, folder):
@@ -419,16 +426,17 @@ def main():
     bad = 0
     # the next apps come while one is used: F-Droid sends some of them slower than they are tested
     pool = ThreadPoolExecutor(4)
-    waiting = collections.deque((app, pool.submit(app_file, app, options.downloads), True) for app in apps)
+    waiting = collections.deque((app, pool.submit(app_file, app, options.downloads), LATER) for app in apps)
     while waiting:
-        app, file, first = waiting.popleft()
+        app, file, pauses = waiting.popleft()
         if options.fresh:
             teacake("uninstall", app["package"])
         result = use(app, options.shots, file, options.look)
-        if result["result"] == "not tested" and first:
-            # F-Droid can be out of reach for minutes: once more after all others
+        if result["result"] == "not tested" and pauses:
+            # F-Droid can be out of reach for minutes: again after all others
             print(f"{result['name']} later: {result['reason']}", flush=True)
-            waiting.append((app, pool.submit(app_file, app, options.downloads), False))
+            again = pool.submit(app_file_later, app, options.downloads, pauses[0])
+            waiting.append((app, again, pauses[1:]))
             continue
         bad += result["result"] in ("fails", "not tested")
         print("RESULT", json.dumps(result, ensure_ascii=False), flush=True)
