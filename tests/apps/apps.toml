@@ -1315,3 +1315,9 @@ name = "Aves"
 package = "deckers.thibault.aves.libre"
 kind = "media"
 steps = ["see Terms of Service", "tap 93 57", "wait 1", "tap 70 63.5", "see COLLECTION|Collection"]
+
+[[app]]
+name = "Debitum"
+package = "org.ebur.debitum"
+kind = "tool"
+steps = ["see Changelog", "see translations update", "tap 28.5 9.7", "see TOTAL", "gone Changelog"]
