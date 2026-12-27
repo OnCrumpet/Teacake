@@ -1321,3 +1321,24 @@ name = "Debitum"
 package = "org.ebur.debitum"
 kind = "tool"
 steps = ["see Changelog", "see translations update", "tap 28.5 9.7", "see TOTAL", "gone Changelog"]
+
+# puts the path of its database together from Environment.getDataDirectory()
+[[app]]
+name = "ChemistryLab"
+package = "com.chemistry.admin.chemistrylab"
+kind = "learning"
+steps = ["wait 2", "tap 3.6 10.6", "wait 1", "tap 3.6 10.6", "see TOOLS", "tap TOOLS", "see Flask", "tap LIQUID", "see NaCl"]
+
+# draws its labels on a worker thread
+[[app]]
+name = "NoiseCapture"
+package = "org.noise_planet.noisecapture"
+kind = "tool"
+steps = ["see PRIVACY", "tap 4.3 88", "tap 4.3 91.9", "wait 1", "tap CONTINUE", "tap have some knowledge", "tap ACKNOWLEDGE", "see microphone", "last Allow", "see SPECTROGRAM"]
+
+# Compose, with a side list that is cut to a rounded shape
+[[app]]
+name = "Readrops"
+package = "com.readrops.app"
+kind = "reading"
+steps = ["see Choose an account", "tap Local account", "wait 2", "see Articles"]

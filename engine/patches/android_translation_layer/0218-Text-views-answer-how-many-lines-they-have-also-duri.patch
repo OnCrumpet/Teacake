@@ -1,0 +1,151 @@
+From 14cce1929873ba74d003ef935ce7b1aebee2b9a3 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 04:32:42 +0000
+Subject: [PATCH] Text views answer how many lines they have, also during their
+ parent's measure; SecurityStateManager
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../android/app/SystemServiceRegistry.java    |  8 ++++
+ .../android/os/SecurityStateManager.java      | 26 ++++++++++++
+ src/api-impl/android/widget/TextView.java     | 40 ++++++++++++++++---
+ src/api-impl/meson.build                      |  1 +
+ 4 files changed, 70 insertions(+), 5 deletions(-)
+ create mode 100644 src/api-impl/android/os/SecurityStateManager.java
+
+diff --git a/src/api-impl/android/app/SystemServiceRegistry.java b/src/api-impl/android/app/SystemServiceRegistry.java
+index 9d3bb81..164bdd3 100644
+--- a/src/api-impl/android/app/SystemServiceRegistry.java
++++ b/src/api-impl/android/app/SystemServiceRegistry.java
+@@ -63,6 +63,7 @@ import android.nfc.NfcManager;
+ import android.os.BatteryManager;
+ import android.os.DropBoxManager;
+ import android.os.HardwarePropertiesManager;
++import android.os.SecurityStateManager;
+ import android.os.PowerManager;
+ import android.os.UserManager;
+ import android.os.Vibrator;
+@@ -755,6 +756,13 @@ public final class SystemServiceRegistry {
+             public HardwarePropertiesManager createService(ContextImpl ctx) {
+                 return new HardwarePropertiesManager(ctx);
+             }});
++
++        registerService(Context.SECURITY_STATE_SERVICE, SecurityStateManager.class,
++                new CachedServiceFetcher<SecurityStateManager>() {
++            @Override
++            public SecurityStateManager createService(ContextImpl ctx) {
++                return new SecurityStateManager();
++            }});
+     }
+ 
+     /** Returns an array of service objects, one per cached service fetcher. */
+diff --git a/src/api-impl/android/os/SecurityStateManager.java b/src/api-impl/android/os/SecurityStateManager.java
+new file mode 100644
+index 0000000..27edadf
+--- /dev/null
++++ b/src/api-impl/android/os/SecurityStateManager.java
+@@ -0,0 +1,26 @@
++package android.os;
++
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++/* AOSP SecurityStateManager with what SecurityStateManagerService answers; the system has no vendor part and no
++ * packages with a patch level of their own */
++public class SecurityStateManager {
++	public static final String KEY_SYSTEM_SPL = "system_spl";
++	public static final String KEY_VENDOR_SPL = "vendor_spl";
++	public static final String KEY_KERNEL_VERSION = "kernel_version";
++
++	private static final Pattern KERNEL_RELEASE_PATTERN = Pattern.compile("(\\d+\\.\\d+\\.\\d+)(.*)");
++
++	/** @hide */
++	public SecurityStateManager() {}
++
++	public Bundle getGlobalSecurityState() {
++		Bundle state = new Bundle();
++		state.putString(KEY_SYSTEM_SPL, Build.VERSION.SECURITY_PATCH);
++		state.putString(KEY_VENDOR_SPL, "");
++		Matcher matcher = KERNEL_RELEASE_PATTERN.matcher(System.getProperty("os.version", ""));
++		state.putString(KEY_KERNEL_VERSION, matcher.matches() ? matcher.group(1) : "");
++		return state;
++	}
++}
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 816f939..94dc7f7 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -527,7 +527,7 @@ public class TextView extends View implements android.view.ViewTreeObserver.OnPr
+ 	}
+ 
+ 	private Layout paragraphLayout() {
+-		int width = getWidth() - getCompoundPaddingLeft() - getCompoundPaddingRight();
++		int width = (getWidth() == 0 || isLayoutRequested() ? getMeasuredWidth() : getWidth()) - getCompoundPaddingLeft() - getCompoundPaddingRight();
+ 		return mParagraphLayout != null && mParagraphLayout.getWidth() == Math.max(0, width) ? mParagraphLayout : makeParagraphLayout(width);
+ 	}
+ 
+@@ -1599,7 +1599,8 @@ public class TextView extends View implements android.view.ViewTreeObserver.OnPr
+ 	public InputFilter[] getFilters() { return filters; }
+ 
+ 	public int getLineCount() {
+-		return mParagraphText ? paragraphLayout().getLineCount() : 1;
++		Layout layout = getLayout();
++		return layout != null ? layout.getLineCount() : 0;
+ 	}
+ 
+ 	/* as AOSP: the movement method, null unless set (or the default of a subclass) */
+@@ -1743,9 +1744,38 @@ public class TextView extends View implements android.view.ViewTreeObserver.OnPr
+ 	public Layout getLayout() {
+ 		if (!mFirstTextSet)
+ 			return null; // as AOSP: apps' setText(), called from the constructor, tell by it that their own fields are not set yet
+-		if (mParagraphText)
+-			return paragraphLayout();
+-		return new BoringLayout(getText(), getPaint(), getWidth(), Layout.Alignment.ALIGN_NORMAL, 1, 0, new BoringLayout.Metrics(), false);
++		/* AOSP: null until the first measure; the parent may ask right after it, before this view has its place */
++		if (getMeasuredWidth() == 0 && getWidth() == 0)
++			return null;
++		return mParagraphText ? paragraphLayout() : labelLayout();
++	}
++
++	/* the text as the GtkLabel shows it, for apps that ask for its lines; kept while nothing it depends on changes */
++	private Layout mLabelLayout;
++	private Object[] mLabelLayoutState;
++
++	private Layout labelLayout() {
++		int width = Math.max(0, (getMeasuredWidth() != 0 ? getMeasuredWidth() : getWidth()) - getCompoundPaddingLeft() - getCompoundPaddingRight());
++		TextPaint paint = getPaint();
++		CharSequence text = mTransformed != null ? mTransformed : "";
++		boolean ellipsized = mEllipsize != null && mEllipsize != TextUtils.TruncateAt.MARQUEE;
++		boolean spanned = text instanceof Spanned; // its spans may change without a word
++		Object[] state = {spanned ? new Object() : text.toString(), width, paint.getTextSize(), paint.getTypeface(), paint.getLetterSpacing(),
++		                  getLayoutAlignment(), mSpacingAdd, mSpacingMult, include_padding, mSingleLine, mMaxMode, mMaximum, mEllipsize};
++		if (mLabelLayout != null && Arrays.equals(state, mLabelLayoutState))
++			return mLabelLayout;
++		/* AOSP: a single line without an ellipsis goes on past the view's edge */
++		if (mSingleLine && !ellipsized)
++			width = Math.max(width, (int)Math.ceil(Layout.getDesiredWidth(text, paint)));
++		mLabelLayout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, width)
++		                   .setAlignment(getLayoutAlignment())
++		                   .setLineSpacing(mSpacingAdd, mSpacingMult)
++		                   .setIncludePad(include_padding)
++		                   .setMaxLines(!ellipsized ? Integer.MAX_VALUE : mSingleLine ? 1 : mMaxMode == LINES ? mMaximum : Integer.MAX_VALUE)
++		                   .setEllipsize(mEllipsize)
++		                   .build();
++		mLabelLayoutState = state;
++		return mLabelLayout;
+ 	}
+ 
+ 	public int getCurrentTextColor() {
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 89c2d1b..549bac2 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -1653,6 +1653,7 @@ srcs = [
+ 	'android/os/RemoteCallbackList.java',
+ 	'android/os/RemoteException.java',
+ 	'android/os/ResultReceiver.java',
++	'android/os/SecurityStateManager.java',
+ 	'android/os/ServiceManager.java',
+ 	'android/os/SharedMemory.java',
+ 	'android/os/SimpleClock.java',
