@@ -1447,7 +1447,7 @@ steps = ["see 100 bpm", "tap 74.5 17.4", "moves"]
 name = "PDF Docket"
 package = "me.d3sox.pdfwallet"
 kind = "tool"
-steps = ["see No documents yet", "tap 15.3 68", "wait 4", "type ~/Documents/testpage.pdf", "wait 1", "key Return", "see Teacake test page"]
+steps = ["see No documents yet", "tap 15.3 68", "see Cancel", "wait 2", "type ~/Documents/testpage.pdf", "wait 2", "key Return", "see Teacake test page"]
 
 [[app]]
 name = "Fossify Music Player"
@@ -1479,3 +1479,10 @@ name = "Catima"
 package = "me.hackerchick.catima"
 kind = "tool"
 steps = ["see Welcome to Catima", "tap 95.8 94.2", "tap More options", "tap Add a card with no barcode", "see Enter the ID", "type 4711", "wait 1", "last OK", "see Same as ID", "tap 50 24", "type Bakery", "wait 1", "tap 95.8 94.2", "gone Same as ID", "see Bakery"]
+
+[[app]]
+name = "Kodi"
+package = "org.xbmc.kodi"
+kind = "media"
+asks = true
+steps = ["see access to your device media", "tap 50 60.2", "see use the microphone", "tap Don't allow", "gone use the microphone", "see use your files", "tap 86 75", "see library is currently empty", "tap 8.5 88.5", "wait 2", "see Add videos"]

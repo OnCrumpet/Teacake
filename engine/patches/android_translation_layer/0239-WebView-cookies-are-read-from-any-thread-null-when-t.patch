@@ -1,0 +1,247 @@
+From 1e763ea811cd182e3871bce8099b7bb30a25defe Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 13:05:21 +0000
+Subject: [PATCH] WebView cookies are read from any thread, null when there are
+ none; a bare host name is taken for a URL
+
+HTTP libraries ask CookieManager on their own threads for the cookies of a login in a WebView; they got an empty
+text there, which crashed V2compose and lost such logins.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../widgets/android_webkit_WebView.c          | 135 +++++++++++-------
+ .../android/webkit/CookieManager.java         |  32 ++++-
+ 2 files changed, 112 insertions(+), 55 deletions(-)
+
+diff --git a/src/api-impl-jni/widgets/android_webkit_WebView.c b/src/api-impl-jni/widgets/android_webkit_WebView.c
+index 65df2af..78cf9aa 100644
+--- a/src/api-impl-jni/widgets/android_webkit_WebView.c
++++ b/src/api-impl-jni/widgets/android_webkit_WebView.c
+@@ -3093,59 +3093,98 @@ JNIEXPORT jobjectArray JNICALL Java_android_webkit_WebView_native_1getHistory(JN
+ 	return array;
+ }
+ 
+-struct get_cookies_data {
++/* WebKit answers for its cookie store on the main thread only, while Android's CookieManager answers at once on
++ * any thread; HTTP libraries ask it on their own threads for the cookies of a login in a WebView */
++struct cookie_list {
++	gint refs; // the asking thread and the request
++	char *uri; // NULL: the cookies of all sites
++	GMutex lock;
++	GCond cond;
+ 	gboolean done;
+ 	GList *cookies;
+ };
+ 
+-static void get_cookies_cb(GObject *cookie_manager, GAsyncResult *res, gpointer user_data)
++static void cookie_list_unref(struct cookie_list *list)
+ {
+-	struct get_cookies_data *data = user_data;
+-	data->cookies = webkit_cookie_manager_get_cookies_finish(WEBKIT_COOKIE_MANAGER(cookie_manager), res, NULL);
+-	data->done = TRUE;
++	if (!g_atomic_int_dec_and_test(&list->refs))
++		return;
++	g_list_free_full(list->cookies, (GDestroyNotify)soup_cookie_free);
++	g_mutex_clear(&list->lock);
++	g_cond_clear(&list->cond);
++	g_free(list->uri);
++	g_free(list);
+ }
+ 
+-JNIEXPORT jstring JNICALL Java_android_webkit_CookieManager_native_1getCookie(JNIEnv *env, jobject this, jstring url)
++static void cookie_list_cb(GObject *source, GAsyncResult *res, gpointer user_data)
+ {
+-	if (!url)
+-		return NULL;
+-	if (!getenv("ATL_UGLY_ENABLE_WEBVIEW"))
+-		return _JSTRING("");
+-
+-	// Android's getCookie is synchronous, so we need to iterate the main loop until WebKit replies
+-	if (g_thread_self() != main_thread_id) {
+-		fprintf(stderr, "CookieManager.getCookie: not supported off the main thread\n");
+-		return _JSTRING("");
+-	}
+-
+-	struct get_cookies_data data = {0};
+-	const char *uri = _CSTRING(url);
+-	WebKitCookieManager *cookie_manager = webkit_network_session_get_cookie_manager(webkit_network_session_get_default());
+-	webkit_cookie_manager_get_cookies(cookie_manager, uri, NULL, get_cookies_cb, &data);
+-	(*env)->ReleaseStringUTFChars(env, url, uri);
+-	while (!data.done)
+-		g_main_context_iteration(g_main_context_default(), TRUE);
++	struct cookie_list *list = user_data;
++	WebKitCookieManager *manager = WEBKIT_COOKIE_MANAGER(source);
++	g_mutex_lock(&list->lock);
++	list->cookies = list->uri ? webkit_cookie_manager_get_cookies_finish(manager, res, NULL) : webkit_cookie_manager_get_all_cookies_finish(manager, res, NULL);
++	list->done = TRUE;
++	g_cond_signal(&list->cond);
++	g_mutex_unlock(&list->lock);
++	cookie_list_unref(list);
++}
+ 
+-	if (!data.cookies)
+-		return NULL;
++static gboolean cookie_list_on_main(gpointer user_data)
++{
++	struct cookie_list *list = user_data;
++	WebKitCookieManager *manager = webkit_network_session_get_cookie_manager(webkit_network_session_get_default());
++	if (list->uri)
++		webkit_cookie_manager_get_cookies(manager, list->uri, NULL, cookie_list_cb, list);
++	else
++		webkit_cookie_manager_get_all_cookies(manager, NULL, cookie_list_cb, list);
++	return G_SOURCE_REMOVE;
++}
+ 
+-	GString *cookie_string = g_string_new(NULL);
+-	for (GList *l = data.cookies; l; l = l->next) {
+-		SoupCookie *cookie = l->data;
+-		g_string_append_printf(cookie_string, "%s%s=%s", l == data.cookies ? "" : "; ", soup_cookie_get_name(cookie), soup_cookie_get_value(cookie));
++/* the caller drops its reference; list->done stays FALSE without an answer */
++static struct cookie_list *cookie_list_get(const char *uri)
++{
++	struct cookie_list *list = g_new0(struct cookie_list, 1);
++	list->refs = 2;
++	list->uri = g_strdup(uri);
++	g_mutex_init(&list->lock);
++	g_cond_init(&list->cond);
++	if (g_thread_self() == main_thread_id) {
++		cookie_list_on_main(list);
++		while (!list->done)
++			g_main_context_iteration(g_main_context_default(), TRUE);
++		return list;
+ 	}
+-	g_list_free_full(data.cookies, (GDestroyNotify)soup_cookie_free);
+-
+-	jstring ret = _JSTRING(cookie_string->str);
+-	g_string_free(cookie_string, TRUE);
+-	return ret;
++	g_main_context_invoke(NULL, cookie_list_on_main, list);
++	/* the main thread may itself be waiting for this one, which is no deadlock on Android */
++	gint64 end = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
++	g_mutex_lock(&list->lock);
++	while (!list->done && g_cond_wait_until(&list->cond, &list->lock, end))
++		;
++	if (!list->done)
++		fprintf(stderr, "CookieManager: no answer from the main thread\n");
++	g_mutex_unlock(&list->lock);
++	return list;
+ }
+ 
+-static void get_all_cookies_cb(GObject *cookie_manager, GAsyncResult *res, gpointer user_data)
++/* CookieManager.getCookie(): the value of a Cookie header, null without any cookie */
++JNIEXPORT jstring JNICALL Java_android_webkit_CookieManager_native_1getCookie(JNIEnv *env, jobject this, jstring url)
+ {
+-	struct get_cookies_data *data = user_data;
+-	data->cookies = webkit_cookie_manager_get_all_cookies_finish(WEBKIT_COOKIE_MANAGER(cookie_manager), res, NULL);
+-	data->done = TRUE;
++	if (!url || !getenv("ATL_UGLY_ENABLE_WEBVIEW"))
++		return NULL;
++
++	const char *uri = _CSTRING(url);
++	struct cookie_list *list = cookie_list_get(uri);
++	(*env)->ReleaseStringUTFChars(env, url, uri);
++	g_mutex_lock(&list->lock);
++	jstring ret = NULL;
++	if (list->cookies) {
++		GString *header = g_string_new(NULL);
++		for (GList *l = list->cookies; l; l = l->next)
++			g_string_append_printf(header, "%s%s=%s", l == list->cookies ? "" : "; ", soup_cookie_get_name(l->data), soup_cookie_get_value(l->data));
++		ret = _JSTRING(header->str);
++		g_string_free(header, TRUE);
++	}
++	g_mutex_unlock(&list->lock);
++	cookie_list_unref(list);
++	return ret;
+ }
+ 
+ /* CookieManager.hasCookies(): whether the cookie store holds any cookie; synchronous like getCookie() */
+@@ -3154,19 +3193,11 @@ JNIEXPORT jboolean JNICALL Java_android_webkit_CookieManager_native_1hasCookies(
+ 	if (!getenv("ATL_UGLY_ENABLE_WEBVIEW"))
+ 		return JNI_FALSE;
+ 
+-	if (g_thread_self() != main_thread_id) {
+-		fprintf(stderr, "CookieManager.hasCookies: not supported off the main thread\n");
+-		return JNI_FALSE;
+-	}
+-
+-	struct get_cookies_data data = {0};
+-	WebKitCookieManager *cookie_manager = webkit_network_session_get_cookie_manager(webkit_network_session_get_default());
+-	webkit_cookie_manager_get_all_cookies(cookie_manager, NULL, get_all_cookies_cb, &data);
+-	while (!data.done)
+-		g_main_context_iteration(g_main_context_default(), TRUE);
+-
+-	jboolean ret = data.cookies != NULL;
+-	g_list_free_full(data.cookies, (GDestroyNotify)soup_cookie_free);
++	struct cookie_list *list = cookie_list_get(NULL);
++	g_mutex_lock(&list->lock);
++	jboolean ret = list->cookies != NULL;
++	g_mutex_unlock(&list->lock);
++	cookie_list_unref(list);
+ 	return ret;
+ }
+ 
+diff --git a/src/api-impl/android/webkit/CookieManager.java b/src/api-impl/android/webkit/CookieManager.java
+index 1e486e8..58683d2 100644
+--- a/src/api-impl/android/webkit/CookieManager.java
++++ b/src/api-impl/android/webkit/CookieManager.java
+@@ -4,6 +4,7 @@ import android.atl.ATLLoadedApp;
+ import android.content.Context;
+ import android.util.Log;
+ import android.webkit.WebView;
++import java.util.Locale;
+ import java.util.Objects;
+ 
+ public class CookieManager {
+@@ -75,7 +76,32 @@ public class CookieManager {
+ 	 * matches a pattern against the URL, so a null URL throws a NullPointerException */
+ 	public String getCookie(String url) {
+ 		Objects.requireNonNull(url, "url");
+-		return native_getCookie(url);
++		return native_getCookie(isHostName(url) ? "http://" + url + "/" : url);
++	}
++
++	/* AOSP (Chromium AwCookieManager.guessInputType()): apps may give a bare host name where a URL belongs */
++	private static boolean isHostName(String url) {
++		if (url.isEmpty() || url.equals("."))
++			return false;
++		for (int i = 0; i < url.length(); i++)
++			if (":/?#@[]\\ ".indexOf(url.charAt(i)) >= 0)
++				return false;
++		return true;
++	}
++
++	/* AOSP (Chromium AwCookieManager.fixupPossibleBareHostnameToUrlValue()): ".example.org" sets the cookie for the
++	 * whole domain */
++	private static boolean setFixedCookie(String url, String value) {
++		if (isHostName(url)) {
++			String host = url;
++			if (url.startsWith(".")) {
++				host = url.substring(1);
++				if (!value.toLowerCase(Locale.ROOT).matches("(?s)^.*;\\s*domain=.*$"))
++					value += (value.matches("(?s)^.*;\\s*$") ? "" : ";") + " Domain=" + url;
++			}
++			url = "http://" + host + "/";
++		}
++		return native_setCookie(url, value);
+ 	}
+ 
+ 	/* AOSP CookieManager.setCookie(): value is a Set-Cookie header, an invalid one is ignored. As Chromium's
+@@ -88,7 +114,7 @@ public class CookieManager {
+ 			return;
+ 		}
+ 		Objects.requireNonNull(url, "url");
+-		native_setCookie(url, value);
++		setFixedCookie(url, value);
+ 	}
+ 
+ 	public void setCookie(String url, String value, ValueCallback<Boolean> callback) {
+@@ -97,7 +123,7 @@ public class CookieManager {
+ 			return;
+ 		}
+ 		Objects.requireNonNull(url, "url");
+-		boolean set = native_setCookie(url, value);
++		boolean set = setFixedCookie(url, value);
+ 		if (callback != null)
+ 			callback.onReceiveValue(set);
+ 	}

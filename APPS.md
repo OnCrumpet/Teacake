@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 236 of 236 on x86 and 233 of 233 on ARM.
+Working now: 234 of 236 on x86 and 233 of 233 on ARM.
 
 ## Tools
 
@@ -29,6 +29,7 @@ Working now: 236 of 236 on x86 and 233 of 233 on ARM.
 | Breezy Weather | 6.2.3_freenet | works | works |
 | Cache Cleaner | 2.3.0 | works | works |
 | CajuScan | 1.0.11 | works | works |
+| Catima |  | not tested | not tested |
 | Chord Reader 2 | 2.4.2 | works | works |
 | Circadian Display | 2.0.5 | works | works |
 | ConnectBot | 1.12.1-oss | works | works |
@@ -94,11 +95,12 @@ Working now: 236 of 236 on x86 and 233 of 233 on ARM.
 | Obtainium | 1.7.4 | works | works |
 | OpenCalc | 3.2.0 | works | works |
 | Openreads | 2.13.0 | works | works |
+| OpenTracks |  | not tested | not tested |
 | OpenVPN for Android | 0.7.69 | works | works |
 | PaperCraft | 0.14.4 | works | works |
 | PassVault | 2.2.5 | works | works |
 | Passwords to remember | 1.0.7 | works | works |
-| PDF Docket | 1.15.0 | works | works |
+| PDF Docket | 1.15.0 | **fails**: “Teacake test page” did not appear | works |
 | Persian Calendar | 10.2.0 | works | works |
 | phiola | 2.17 | works | works |
 | Phocid | 20261214 | works | works |
@@ -133,6 +135,7 @@ Working now: 236 of 236 on x86 and 233 of 233 on ARM.
 | Kite | 1.0.119 | works | works |
 | Mastodon | 2.13.8 | works | works |
 | Nextcloud Talk | 25.2.1 | works | works |
+| Quillpad |  | not tested | not tested |
 | SchildiChat | 1.6.66.sc93 | works | works |
 | SimpleX | 7.1.10 | works | works |
 | Telegram X | 0.28.11.1800 | works | works |
@@ -176,10 +179,11 @@ Working now: 236 of 236 on x86 and 233 of 233 on ARM.
 | Image Toolbox | 4.1.0-foss | works | works |
 | Jellyfin | 2.7.3 | works | works |
 | Karasu | 1.85.0.995 | works | works |
+| Kodi |  | not tested | not tested |
 | LibreTube | 32.1 | works | works |
 | LISTEN.moe | 7.0.0 | works | works |
 | Materialious | 1.19.5 | works | works |
-| Metronome | 6.2.0 | works | works |
+| Metronome | 6.2.0 | **fails**: the picture stands still | works |
 | Musekit | 3.1.1 | works | works |
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
