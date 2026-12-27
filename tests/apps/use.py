@@ -30,7 +30,6 @@ import collections
 import difflib
 import itertools
 import http.client
-import io
 import json
 import os
 import platform
@@ -90,6 +89,7 @@ def fetch(url, target):
             time.sleep(pause)
 
 
+DAY = 24 * 60 * 60
 DOWNLOADING = collections.defaultdict(threading.Lock)
 
 
@@ -113,9 +113,11 @@ def app_file(app, folder):
             return None
         return download(url, folder / f"{app['package']}-{url.rsplit('/', 1)[1]}")
     package, only = app["package"], app.get("abi")
-    answer = io.BytesIO()
-    fetch(f"https://f-droid.org/api/v1/packages/{package}", answer)
-    versions = json.loads(answer.getvalue())["packages"]
+    listed = folder / f"{package}.json"
+    if not listed.exists() or time.time() - listed.stat().st_mtime > DAY:
+        listed.unlink(missing_ok=True)
+        download(f"https://f-droid.org/api/v1/packages/{package}", listed)
+    versions = json.loads(listed.read_text())["packages"]
     first = arm = missing = None
     for version in versions[:8]:
         name = f"{package}_{version['versionCode']}.apk"
@@ -417,11 +419,17 @@ def main():
     bad = 0
     # the next apps come while one is used: F-Droid sends some of them slower than they are tested
     pool = ThreadPoolExecutor(4)
-    files = [pool.submit(app_file, app, options.downloads) for app in apps]
-    for app, file in zip(apps, files):
+    waiting = collections.deque((app, pool.submit(app_file, app, options.downloads), True) for app in apps)
+    while waiting:
+        app, file, first = waiting.popleft()
         if options.fresh:
             teacake("uninstall", app["package"])
         result = use(app, options.shots, file, options.look)
+        if result["result"] == "not tested" and first:
+            # F-Droid can be out of reach for minutes: once more after all others
+            print(f"{result['name']} later: {result['reason']}", flush=True)
+            waiting.append((app, pool.submit(app_file, app, options.downloads), False))
+            continue
         bad += result["result"] in ("fails", "not tested")
         print("RESULT", json.dumps(result, ensure_ascii=False), flush=True)
         if options.log:

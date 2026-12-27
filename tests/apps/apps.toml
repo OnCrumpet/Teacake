@@ -1321,3 +1321,54 @@ name = "Debitum"
 package = "org.ebur.debitum"
 kind = "tool"
 steps = ["see Changelog", "see translations update", "tap 28.5 9.7", "see TOTAL", "gone Changelog"]
+
+# puts the path of its database together from Environment.getDataDirectory()
+[[app]]
+name = "ChemistryLab"
+package = "com.chemistry.admin.chemistrylab"
+kind = "learning"
+steps = ["wait 2", "tap 3.6 10.6", "wait 1", "tap 3.6 10.6", "see TOOLS", "tap TOOLS", "see Flask", "tap LIQUID", "see NaCl"]
+
+# draws its labels on a worker thread
+[[app]]
+name = "NoiseCapture"
+package = "org.noise_planet.noisecapture"
+kind = "tool"
+steps = ["see PRIVACY", "tap 4.3 88", "tap 4.3 91.9", "wait 1", "tap CONTINUE", "tap have some knowledge", "tap ACKNOWLEDGE", "see microphone", "last Allow", "see SPECTROGRAM"]
+
+# Compose, with a side list that is cut to a rounded shape
+[[app]]
+name = "Readrops"
+package = "com.readrops.app"
+kind = "reading"
+steps = ["see Choose an account", "tap Local account", "wait 2", "see Articles"]
+
+[[app]]
+name = "PixaPencil"
+package = "com.therealbluepandabear.pixapencil"
+kind = "drawing"
+steps = ["see interactive tutorial", "tap 94 82", "gone Welcome", "tap 94 82", "see New Project", "tap 50 19", "type Cat", "tap 50 28", "type 16", "tap 50 36.5", "type 16", "tap 94 94.5", "wait 3", "gone New Project", "changes drag 40 40 60 60"]
+
+[[app]]
+name = "hwloc"
+package = "com.hwloc.lstopo"
+kind = "tool"
+steps = ["see Package", "tap 12 10", "see Factorize", "tap Physical", "tap APPLY", "gone Factorize", "see Package"]
+
+[[app]]
+name = "Athena"
+package = "dev.sebaubuntu.athena"
+kind = "tool"
+steps = ["see Biometrics", "tap Build", "see Fingerprint"]
+
+[[app]]
+name = "Circadian Display"
+package = "com.circadiandisplay.app"
+kind = "tool"
+steps = ["see Dimming", "tap Preview curve", "see Simulated", "tap 86 49.7", "see 21:"]
+
+[[app]]
+name = "DroidOS Trackpad"
+package = "com.katsuyamaki.DroidOSFOSSKeyboardTrackpad"
+kind = "tool"
+steps = ["see Setup Required", "tap 50 82", "wait 2", "see Setup Required"]
