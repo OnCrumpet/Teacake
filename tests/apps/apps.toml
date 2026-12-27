@@ -1430,3 +1430,21 @@ name = "NouTube"
 package = "jp.nonbili.noutube"
 kind = "media"
 steps = ["wait 4", "tap 2.5 8.6", "wait 2", "see Channels|Playlists"]
+
+[[app]]
+name = "Sponka"
+package = "com.neddy.nnotes"
+kind = "drawing"
+steps = ["tap Quick setup", "tap Use App Storage", "wait 1", "tap 68.4 95.1", "tap New Canvas", "see Cancel", "tap 56.1 58.7", "wait 3", "changes drag 33 35 66 58"]
+
+[[app]]
+name = "Metronome"
+package = "de.moekadu.metronomenext"
+kind = "media"
+steps = ["see 100 bpm", "tap 74.5 17.4", "moves"]
+
+[[app]]
+name = "PDF Docket"
+package = "me.d3sox.pdfwallet"
+kind = "tool"
+steps = ["see No documents yet", "tap 15.3 68", "wait 4", "type ~/Documents/testpage.pdf", "wait 1", "key Return", "see Teacake test page"]
