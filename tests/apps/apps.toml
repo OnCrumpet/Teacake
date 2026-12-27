@@ -1301,3 +1301,10 @@ name = "Renkin"
 package = "dev.renkinProject.renkin"
 kind = "tool"
 steps = ["see Choose your icons", "see Choose your icon pack"]
+
+# its pages hand views on to the next one by android:transitionName
+[[app]]
+name = "SchildiChat"
+package = "de.spiritcroc.riotx"
+kind = "communication"
+steps = ["tap Get started", "tap Custom server", "see Address|Continue"]
