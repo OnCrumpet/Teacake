@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 223 of 223 on x86 and 220 of 220 on ARM.
+Working now: 230 of 231 on x86 and 227 of 228 on ARM.
 
 ## Tools
 
@@ -37,12 +37,14 @@ Working now: 223 of 223 on x86 and 220 of 220 on ARM.
 | Dashchan | 3.1.4 | works | works |
 | DataBackup | 2.0.12 | works | works |
 | DataStats | 4.1.0 | works | works |
+| DAVx5 | 4.5.24.1-ose | works | works |
 | Debitum | 1.7.2 | works | works |
 | DroidOS Trackpad | 3.0 | works | works |
 | Electrum | 4.9.0 | works | works |
 | Emacs | 31.1 | works | works |
 | engender | 1.5.1 | works | works |
 | Etar | 1.0.59 | works | works |
+| F-Droid | 2.1.0-alpha1 | works | works |
 | Ferngeist | 1.8.5 | works | works |
 | Focus | 1.1.128 | works | works |
 | ForgetMeNot | 1.2 | works | works |
@@ -54,7 +56,7 @@ Working now: 223 of 223 on x86 and 220 of 220 on ARM.
 | GeoNotes | 1.8.0 | works | works |
 | GitNex | 15.1.0 | works | works |
 | Grace Launcher | 1.3.2 | works | works |
-| Groce |  | not tested | not tested |
+| Groce | 1.0.3 | works | works |
 | Guitar Fretboard Trainer | 1.1 | works | works |
 | GymMane | 2.9.0 | works | works |
 | Home Assistant (with Google services) | 2026.12.3-full | works | works |
@@ -132,6 +134,7 @@ Working now: 223 of 223 on x86 and 220 of 220 on ARM.
 | SchildiChat | 1.6.66.sc93 | works | works |
 | SimpleX | 7.1.10 | works | works |
 | Telegram X | 0.28.11.1800 | works | works |
+| Thunderbird | 26.1 | works | works |
 | Tusky | 33.1 | works | works |
 
 ## Reading
@@ -154,7 +157,7 @@ Working now: 223 of 223 on x86 and 220 of 220 on ARM.
 | AnkiDroid | 2.25.3 | works | works |
 | ChemistryLab | 1.1 | works | works |
 | Lecture français | 2.0 | works | works |
-| Poet Assistant |  | not tested | not tested |
+| Poet Assistant | 1.32.1 | works | works |
 | Smouldering Durtles | 1.2.8 | works | works |
 
 ## Media
@@ -177,10 +180,12 @@ Working now: 223 of 223 on x86 and 220 of 220 on ARM.
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
 | NFC Radio | 1.5.1-fdroid | works | works |
+| NouTube | 0.7.12 | works | works |
 | Nova Video Player | 6.4.3 | works | works |
 | Odeon | 2.1.1 | works | works |
 | Open Camera | 1.57.1 | works | works |
 | Phonograph Plus | 1.12.1 | works | works |
+| PipePipe | 5.7.1 | **fails**: “Blender/views” did not appear | **fails**: “Blender/views” did not appear |
 | VLC | 3.7.2 | works | works |
 | Wolf Gallery | 4.1 | works | works |
 
@@ -287,5 +292,6 @@ Working now: 223 of 223 on x86 and 220 of 220 on ARM.
 | Network Scanner | 1.1.12 | works | works |
 | PIA VPN | 4.1.6 | works | works |
 | pixelflood | 1.0.3 | works | works |
+| Proton VPN | 5.22.38.0 | works | works |
 | SyncUp | 1.1.20 | works | works |
 | WiFi Widget | 1.9.1 | works | works |
