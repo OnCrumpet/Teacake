@@ -1461,3 +1461,21 @@ name = "Privacy Friendly Finance"
 package = "org.secuso.privacyfriendlyfinancemanager"
 kind = "tool"
 steps = ["see Welcome", "tap 4.5 96.5", "see No transactions found", "tap 95.5 94", "wait 2", "see Amount"]
+
+[[app]]
+name = "OpenTracks"
+package = "de.dennisguse.opentracks"
+kind = "tool"
+steps = ["see respects your privacy", "tap 95.2 85.1", "see provide a map", "tap 95.2 85.1", "wait 2", "tap 50 87.6", "see Intervals", "see 00:05|00:06|00:07|00:08|00:09|00:10|00:12|00:15"]
+
+[[app]]
+name = "Quillpad"
+package = "io.github.quillpad"
+kind = "communication"
+steps = ["see New Color Scheme", "tap 49.8 87.2", "see notes will appear", "tap 94.5 91.8", "see Take a note", "tap 11.7 21.4", "type Buy fresh teacakes", "wait 1", "tap 3.3 9.6", "gone No Notebook", "see Buy fresh teacakes"]
+
+[[app]]
+name = "Catima"
+package = "me.hackerchick.catima"
+kind = "tool"
+steps = ["see Welcome to Catima", "tap 95.8 94.2", "tap More options", "tap Add a card with no barcode", "see Enter the ID", "type 4711", "wait 1", "last OK", "see Same as ID", "tap 50 24", "type Bakery", "wait 1", "tap 95.8 94.2", "gone Same as ID", "see Bakery"]

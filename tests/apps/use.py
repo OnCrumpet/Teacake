@@ -304,9 +304,9 @@ class Screen:
             if self.wait_for(rest, PATIENCE, there=False) is False:
                 raise Failed(f"“{rest}” stayed")
         elif verb == "moves":
-            for _ in range(5):
+            for i in range(5):
                 before = self.photo("before")
-                time.sleep(2)
+                time.sleep(2 + i * 0.17)  # not a whole number of a metronome's beats
                 if self.difference(before) > 0.2:
                     break
             else:
