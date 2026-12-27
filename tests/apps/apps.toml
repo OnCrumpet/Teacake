@@ -1478,7 +1478,7 @@ steps = ["see New Color Scheme", "tap 49.8 87.2", "see notes will appear", "tap 
 name = "Catima"
 package = "me.hackerchick.catima"
 kind = "tool"
-steps = ["see Welcome to Catima", "tap 95.8 94.2", "tap More options", "tap Add a card with no barcode", "see Enter the ID", "type 4711", "wait 1", "last OK", "see Same as ID", "tap 50 24", "type Bakery", "wait 1", "tap 95.8 94.2", "gone Same as ID", "see Bakery"]
+steps = ["see Welcome to Catima", "tap 95.8 94.2", "tap More options", "tap Add a card with no barcode", "see Enter the ID", "type 4711", "wait 1", "last OK", "see Same as ID", "tap 50 24", "type Bakery", "wait 1", "tap 95.8 94.2", "gone Same as ID", "wait 1", "tap 15 27", "see 4711"]
 
 [[app]]
 name = "Kodi"
@@ -1486,3 +1486,16 @@ package = "org.xbmc.kodi"
 kind = "media"
 asks = true
 steps = ["see access to your device media", "tap 50 60.2", "see use the microphone", "tap Don't allow", "gone use the microphone", "see use your files", "tap 86 75", "see library is currently empty", "tap 8.5 88.5", "wait 2", "see Add videos"]
+
+[[app]]
+name = "Rufin"
+package = "app.rufin.rufin"
+kind = "media"
+asks = true
+steps = ["see Welcome to Rufin", "tap 94.5 40.4", "see Select a Folder|Cancel", "wait 2", "tap Select", "see library is ready", "tap 94.8 95.6", "see Auto DJ", "tap 94.8 95.6", "tap Start Listening", "tap Tracks", "see testsong|Nothing here"]
+
+[[app]]
+name = "WebLibre"
+package = "eu.weblibre.gecko"
+kind = "browser"
+steps = ["see WebLibre is ready", "tap 28.3 82", "wait 1", "tap Quick Start", "wait 1", "tap 82.5 96.5", "see Default Search", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "see Permissions", "tap 82.5 96.5", "wait 5", "tap Search or enter URL", "type example.org", "key Return", "see Example Domain|Address Not Found"]
