@@ -1372,3 +1372,10 @@ name = "DroidOS Trackpad"
 package = "com.katsuyamaki.DroidOSFOSSKeyboardTrackpad"
 kind = "tool"
 steps = ["see Setup Required", "tap 50 82", "wait 2", "see Setup Required"]
+
+# built on Mihon: the page is made anew for the other colors, and hears of the chosen folder from its settings
+[[app]]
+name = "Taison"
+package = "com.gent8.taison"
+kind = "reading"
+steps = ["see Welcome", "tap Dark", "wait 2", "see Welcome", "tap 50 96", "see Select a folder"]

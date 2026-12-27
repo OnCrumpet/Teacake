@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 214 of 214 on x86 and 211 of 211 on ARM.
+Working now: 222 of 222 on x86 and 219 of 219 on ARM.
 
 ## Tools
 
@@ -20,6 +20,7 @@ Working now: 214 of 214 on x86 and 211 of 211 on ARM.
 | AndroidMic | 2.2.12 | works | works |
 | App Manager | 4.1.1 | works | works |
 | ArrowLoop | 3.4.0 | works | works |
+| Athena | 2.0.3 | works | works |
 | Aurora Store | 4.8.6 | works | works |
 | AusweisApp | 2.5.5 | works | works |
 | Automation | 1.8.8 | works | works |
@@ -29,6 +30,7 @@ Working now: 214 of 214 on x86 and 211 of 211 on ARM.
 | Cache Cleaner | 2.3.0 | works | works |
 | CajuScan | 1.0.11 | works | works |
 | Chord Reader 2 | 2.4.2 | works | works |
+| Circadian Display | 2.0.5 | works | works |
 | ConnectBot | 1.12.1-oss | works | works |
 | dahliaOS Calculator | 1.2.1 | works | works |
 | Daily Dozen | 30 | works | works |
@@ -36,6 +38,7 @@ Working now: 214 of 214 on x86 and 211 of 211 on ARM.
 | DataBackup | 2.0.12 | works | works |
 | DataStats | 4.1.0 | works | works |
 | Debitum | 1.7.2 | works | works |
+| DroidOS Trackpad | 3.0 | works | works |
 | Electrum | 4.9.0 | works | works |
 | Emacs | 31.1 | works | works |
 | engender | 1.5.1 | works | works |
@@ -55,6 +58,7 @@ Working now: 214 of 214 on x86 and 211 of 211 on ARM.
 | GymMane | 2.9.0 | works | works |
 | Home Assistant (with Google services) | 2026.12.3-full | works | works |
 | Huallet | 1.3.8 | works | works |
+| hwloc | 2.16.0-1-1.6.3 | works | works |
 | Identiconizer | 1.4 | works | works |
 | Invoice Ninja | 5.1.48 | works | works |
 | IR Blaster Remote | 3.3.2 | works | works |
@@ -81,7 +85,7 @@ Working now: 214 of 214 on x86 and 211 of 211 on ARM.
 | Midistrum | 0.2.11 | works | works |
 | Muzei | 3.7.1 | works | works |
 | Nextcloud | 35.1.1 | works | works |
-| NoiseCapture |  | not tested | not tested |
+| NoiseCapture | 1.3.2 | works | works |
 | Nomad | 0.8.16 | works | works |
 | Noto | 2.2.3 | works | works |
 | Obtainium | 1.7.4 | works | works |
@@ -137,7 +141,8 @@ Working now: 214 of 214 on x86 and 211 of 211 on ARM.
 | Feeder | 2.26.0 | works | works |
 | KOReader | v2026.07.1 | works | works |
 | Librera | 10.3.0-fdroid | works | works |
-| Readrops |  | not tested | not tested |
+| Readrops | 2.1.1 | works | works |
+| Taison |  | not tested | not tested |
 | Wikipedia | r/50625-r-2026-12-14 | works | works |
 | wuDict | 3.7.12 | works | works |
 
@@ -146,7 +151,7 @@ Working now: 214 of 214 on x86 and 211 of 211 on ARM.
 | App | Version | x86 | ARM |
 |---|---|---|---|
 | AnkiDroid | 2.25.3 | works | works |
-| ChemistryLab |  | not tested | not tested |
+| ChemistryLab | 1.1 | works | works |
 | Lecture français | 2.0 | works | works |
 | Smouldering Durtles | 1.2.8 | works | works |
 
@@ -184,6 +189,7 @@ Working now: 214 of 214 on x86 and 211 of 211 on ARM.
 | DrawAnywhere | 2.3 | works | works |
 | HabsGleich | 1.8.2 | works | works |
 | Krita | 5.1.5 | works | works |
+| PixaPencil | 0.1.8 | works | works |
 | Pocket Paint | 2.14.0 | works | works |
 | Poleidoscope | 0.1.0 | works | works |
 | Saber | 1.37.1 | works | works |
