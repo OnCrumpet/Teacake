@@ -1,0 +1,1260 @@
+From 79568664f05a18f856abf931e29afabda5dcaacd Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 11:55:06 +0000
+Subject: [PATCH] Crypto: RSA and EC key pairs, RSA and ECDSA signatures, RSA
+ ciphers and ECDH in libcrypto
+
+Bouncy Castle looked for the primes of an RSA key in Java. In a new app that still runs interpreted this took 20 seconds
+and more, so apps that make a key at their first start seemed to hang; now it takes less than a tenth of a second.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../android_atl_crypto_NativeCrypto.c         | 169 ++++++++-
+ .../android/atl/crypto/NativeCrypto.java      |  37 +-
+ .../android/atl/crypto/NativeKeys.java        | 193 ++++++++++
+ .../android/atl/crypto/OpenSSLProvider.java   | 109 ++++--
+ ...SASignature.java => OpenSSLSignature.java} | 128 +++----
+ .../android/atl/crypto/RSACipher.java         | 331 ++++++++++++++++++
+ src/api-impl/meson.build                      |   4 +-
+ 7 files changed, 871 insertions(+), 100 deletions(-)
+ create mode 100644 src/api-impl/android/atl/crypto/NativeKeys.java
+ rename src/api-impl/android/atl/crypto/{OpenSSLRSASignature.java => OpenSSLSignature.java} (55%)
+ create mode 100644 src/api-impl/android/atl/crypto/RSACipher.java
+
+diff --git a/src/api-impl-jni/security/android_atl_crypto_NativeCrypto.c b/src/api-impl-jni/security/android_atl_crypto_NativeCrypto.c
+index a7ea99d..57a7938 100644
+--- a/src/api-impl-jni/security/android_atl_crypto_NativeCrypto.c
++++ b/src/api-impl-jni/security/android_atl_crypto_NativeCrypto.c
+@@ -5,12 +5,14 @@
+  */
+ 
+ #include <errno.h>
++#include <stdbool.h>
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/random.h>
+ 
+ #include <openssl/core_names.h>
++#include <openssl/ec.h>
+ #include <openssl/err.h>
+ #include <openssl/evp.h>
+ #include <openssl/proverr.h>
+@@ -512,16 +514,16 @@ JNIEXPORT jboolean JNICALL Java_android_atl_crypto_NativeCrypto_ED25519_1verify(
+ 	return ok;
+ }
+ 
+-/* ---- RSA signatures ---- */
++/* ---- RSA and EC ---- */
+ 
+-/* a context for signing (private key as PKCS#8) or verifying (public key as X.509) a digest */
+-static EVP_PKEY_CTX *rsa_context(JNIEnv *env, jboolean sign, jbyteArray encoded_key, jint md, jboolean pss, jint mgf_md, jint salt_length)
++/* the key from PKCS#8 (private) or X.509 (public); NULL without an exception if it is neither */
++static EVP_PKEY *parse_key(JNIEnv *env, jboolean private, jbyteArray encoded)
+ {
+-	jsize len = (*env)->GetArrayLength(env, encoded_key);
+-	jbyte *bytes = (*env)->GetByteArrayElements(env, encoded_key, NULL);
++	jsize len = (*env)->GetArrayLength(env, encoded);
++	jbyte *bytes = (*env)->GetByteArrayElements(env, encoded, NULL);
+ 	const unsigned char *p = (const unsigned char *)bytes;
+ 	EVP_PKEY *key = NULL;
+-	if (sign) {
++	if (private) {
+ 		PKCS8_PRIV_KEY_INFO *info = d2i_PKCS8_PRIV_KEY_INFO(NULL, &p, len);
+ 		if (info)
+ 			key = EVP_PKCS82PKEY(info);
+@@ -529,22 +531,121 @@ static EVP_PKEY_CTX *rsa_context(JNIEnv *env, jboolean sign, jbyteArray encoded_
+ 	} else {
+ 		key = d2i_PUBKEY(NULL, &p, len);
+ 	}
+-	(*env)->ReleaseByteArrayElements(env, encoded_key, bytes, JNI_ABORT);
++	(*env)->ReleaseByteArrayElements(env, encoded, bytes, JNI_ABORT);
++	return key;
++}
++
++/* {PKCS#8, X.509}; frees the key */
++static jobjectArray marshal_key_pair(JNIEnv *env, EVP_PKEY *key)
++{
++	unsigned char *private = NULL, *public = NULL;
++	PKCS8_PRIV_KEY_INFO *info = key ? EVP_PKEY2PKCS8(key) : NULL;
++	int private_len = info ? i2d_PKCS8_PRIV_KEY_INFO(info, &private) : 0;
++	int public_len = info ? i2d_PUBKEY(key, &public) : 0;
++	jobjectArray result = NULL;
++	if (private_len > 0 && public_len > 0) {
++		result = (*env)->NewObjectArray(env, 2, (*env)->FindClass(env, "[B"), NULL);
++		if (result) {
++			(*env)->SetObjectArrayElement(env, result, 0, new_bytes(env, private, private_len));
++			(*env)->SetObjectArrayElement(env, result, 1, new_bytes(env, public, public_len));
++		}
++	} else {
++		throw_openssl(env, "java/lang/RuntimeException", "key generation");
++	}
++	if (private)
++		OPENSSL_clear_free(private, private_len);
++	OPENSSL_free(public);
++	PKCS8_PRIV_KEY_INFO_free(info);
++	EVP_PKEY_free(key);
++	return result;
++}
++
++JNIEXPORT jobjectArray JNICALL Java_android_atl_crypto_NativeCrypto_RSA_1generate_1key(JNIEnv *env, jclass clazz, jint bits, jbyteArray public_exponent)
++{
++	jbyte *exponent_bytes = (*env)->GetByteArrayElements(env, public_exponent, NULL);
++	BIGNUM *exponent = BN_bin2bn((unsigned char *)exponent_bytes, (*env)->GetArrayLength(env, public_exponent), NULL);
++	(*env)->ReleaseByteArrayElements(env, public_exponent, exponent_bytes, JNI_ABORT);
++	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, NULL);
++	EVP_PKEY *key = NULL;
++	if (ctx && exponent && EVP_PKEY_keygen_init(ctx) > 0 && EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, bits) > 0 &&
++	    EVP_PKEY_CTX_set1_rsa_keygen_pubexp(ctx, exponent) > 0 && EVP_PKEY_generate(ctx, &key) <= 0)
++		key = NULL;
++	EVP_PKEY_CTX_free(ctx);
++	BN_free(exponent);
++	return marshal_key_pair(env, key);
++}
++
++/* by its name, NIST's name or its OID */
++static int curve_nid(JNIEnv *env, jstring curve)
++{
++	const char *name = (*env)->GetStringUTFChars(env, curve, NULL);
++	int nid = EC_curve_nist2nid(name);
++	if (nid == NID_undef)
++		nid = OBJ_txt2nid(name);
++	(*env)->ReleaseStringUTFChars(env, curve, name);
++	ERR_clear_error();
++	return nid;
++}
++
++JNIEXPORT jboolean JNICALL Java_android_atl_crypto_NativeCrypto_EC_1curve_1exists(JNIEnv *env, jclass clazz, jstring curve)
++{
++	int nid = curve_nid(env, curve);
++	EC_GROUP *group = nid != NID_undef ? EC_GROUP_new_by_curve_name(nid) : NULL;
++	bool exists = group != NULL;
++	EC_GROUP_free(group);
++	ERR_clear_error();
++	return exists;
++}
++
++JNIEXPORT jobjectArray JNICALL Java_android_atl_crypto_NativeCrypto_EC_1generate_1key(JNIEnv *env, jclass clazz, jstring curve)
++{
++	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, NULL);
++	EVP_PKEY *key = NULL;
++	if (ctx && EVP_PKEY_keygen_init(ctx) > 0 && EVP_PKEY_CTX_set_ec_paramgen_curve_nid(ctx, curve_nid(env, curve)) > 0 &&
++	    EVP_PKEY_generate(ctx, &key) <= 0)
++		key = NULL;
++	EVP_PKEY_CTX_free(ctx);
++	return marshal_key_pair(env, key);
++}
++
++JNIEXPORT jbyteArray JNICALL Java_android_atl_crypto_NativeCrypto_ECDH(JNIEnv *env, jclass clazz, jbyteArray pkcs8, jbyteArray x509)
++{
++	EVP_PKEY *own = parse_key(env, JNI_TRUE, pkcs8);
++	EVP_PKEY *peer = own ? parse_key(env, JNI_FALSE, x509) : NULL;
++	EVP_PKEY_CTX *ctx = peer ? EVP_PKEY_CTX_new(own, NULL) : NULL;
++	unsigned char secret[66 + 6]; // the largest curves have 571 bits
++	size_t len = sizeof(secret);
++	jbyteArray result = NULL;
++	if (ctx && EVP_PKEY_derive_init(ctx) > 0 && EVP_PKEY_derive_set_peer(ctx, peer) > 0 && EVP_PKEY_derive(ctx, secret, &len) > 0)
++		result = new_bytes(env, secret, len);
++	ERR_clear_error();
++	OPENSSL_cleanse(secret, sizeof(secret));
++	EVP_PKEY_CTX_free(ctx);
++	EVP_PKEY_free(peer);
++	EVP_PKEY_free(own);
++	return result;
++}
++
++/* a context for signing (private key as PKCS#8) or verifying (public key as X.509) a digest */
++static EVP_PKEY_CTX *signature_context(JNIEnv *env, jboolean sign, jbyteArray encoded_key, jint md, jboolean pss, jint mgf_md, jint salt_length)
++{
++	EVP_PKEY *key = parse_key(env, sign, encoded_key);
+ 	EVP_PKEY_CTX *ctx = key ? EVP_PKEY_CTX_new(key, NULL) : NULL;
++	bool rsa = key && EVP_PKEY_get_base_id(key) == EVP_PKEY_RSA;
+ 	EVP_PKEY_free(key); // the context keeps its own reference
+ 	if (ctx && (sign ? EVP_PKEY_sign_init(ctx) : EVP_PKEY_verify_init(ctx)) > 0 &&
+-	    EVP_PKEY_CTX_set_rsa_padding(ctx, pss ? RSA_PKCS1_PSS_PADDING : RSA_PKCS1_PADDING) > 0 &&
++	    (!rsa || EVP_PKEY_CTX_set_rsa_padding(ctx, pss ? RSA_PKCS1_PSS_PADDING : RSA_PKCS1_PADDING) > 0) &&
+ 	    EVP_PKEY_CTX_set_signature_md(ctx, get_md(md)) > 0 &&
+ 	    (!pss || (EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, get_md(mgf_md)) > 0 && EVP_PKEY_CTX_set_rsa_pss_saltlen(ctx, salt_length) > 0)))
+ 		return ctx;
+ 	EVP_PKEY_CTX_free(ctx);
+-	throw_openssl(env, "java/lang/RuntimeException", "RSA key");
++	throw_openssl(env, "java/lang/RuntimeException", "signature key");
+ 	return NULL;
+ }
+ 
+-JNIEXPORT jbyteArray JNICALL Java_android_atl_crypto_NativeCrypto_RSA_1sign(JNIEnv *env, jclass clazz, jbyteArray pkcs8, jint md, jboolean pss, jint mgf_md, jint salt_length, jbyteArray digest)
++JNIEXPORT jbyteArray JNICALL Java_android_atl_crypto_NativeCrypto_EVP_1PKEY_1sign(JNIEnv *env, jclass clazz, jbyteArray pkcs8, jint md, jboolean pss, jint mgf_md, jint salt_length, jbyteArray digest)
+ {
+-	EVP_PKEY_CTX *ctx = rsa_context(env, JNI_TRUE, pkcs8, md, pss, mgf_md, salt_length);
++	EVP_PKEY_CTX *ctx = signature_context(env, JNI_TRUE, pkcs8, md, pss, mgf_md, salt_length);
+ 	if (!ctx)
+ 		return NULL;
+ 	unsigned char digest_bytes[EVP_MAX_MD_SIZE];
+@@ -564,9 +665,9 @@ JNIEXPORT jbyteArray JNICALL Java_android_atl_crypto_NativeCrypto_RSA_1sign(JNIE
+ 	return result;
+ }
+ 
+-JNIEXPORT jboolean JNICALL Java_android_atl_crypto_NativeCrypto_RSA_1verify(JNIEnv *env, jclass clazz, jbyteArray x509, jint md, jboolean pss, jint mgf_md, jint salt_length, jbyteArray digest, jbyteArray signature)
++JNIEXPORT jboolean JNICALL Java_android_atl_crypto_NativeCrypto_EVP_1PKEY_1verify(JNIEnv *env, jclass clazz, jbyteArray x509, jint md, jboolean pss, jint mgf_md, jint salt_length, jbyteArray digest, jbyteArray signature)
+ {
+-	EVP_PKEY_CTX *ctx = rsa_context(env, JNI_FALSE, x509, md, pss, mgf_md, salt_length);
++	EVP_PKEY_CTX *ctx = signature_context(env, JNI_FALSE, x509, md, pss, mgf_md, salt_length);
+ 	if (!ctx)
+ 		return JNI_FALSE;
+ 	jbyte *digest_bytes = (*env)->GetByteArrayElements(env, digest, NULL);
+@@ -580,6 +681,48 @@ JNIEXPORT jboolean JNICALL Java_android_atl_crypto_NativeCrypto_RSA_1verify(JNIE
+ 	return ok;
+ }
+ 
++JNIEXPORT jbyteArray JNICALL Java_android_atl_crypto_NativeCrypto_RSA_1crypt(JNIEnv *env, jclass clazz, jbyteArray encoded_key, jboolean private, jboolean encrypt, jint padding, jint md, jint mgf_md, jbyteArray label, jbyteArray input)
++{
++	static const int paddings[] = {RSA_PKCS1_PADDING, RSA_NO_PADDING, RSA_PKCS1_OAEP_PADDING}; // as NativeCrypto.RSA_*_PADDING
++	EVP_PKEY *key = parse_key(env, private, encoded_key);
++	size_t len = key ? EVP_PKEY_get_size(key) : 0;
++	EVP_PKEY_CTX *ctx = key ? EVP_PKEY_CTX_new(key, NULL) : NULL;
++	EVP_PKEY_free(key); // the context keeps its own reference
++	/* the block of a signature is made with the private key and opened with the public one */
++	int (*init)(EVP_PKEY_CTX *) = encrypt ? (private ? EVP_PKEY_sign_init : EVP_PKEY_encrypt_init)
++	                                      : (private ? EVP_PKEY_decrypt_init : EVP_PKEY_verify_recover_init);
++	int (*crypt)(EVP_PKEY_CTX *, unsigned char *, size_t *, const unsigned char *, size_t) =
++	    encrypt ? (private ? EVP_PKEY_sign : EVP_PKEY_encrypt) : (private ? EVP_PKEY_decrypt : EVP_PKEY_verify_recover);
++	int ok = ctx && init(ctx) > 0 && EVP_PKEY_CTX_set_rsa_padding(ctx, paddings[padding]) > 0;
++	if (ok && padding == 2) {
++		ok = EVP_PKEY_CTX_set_rsa_oaep_md(ctx, get_md(md)) > 0 && EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, get_md(mgf_md)) > 0;
++		jsize label_len = label ? (*env)->GetArrayLength(env, label) : 0;
++		if (ok && label_len) {
++			unsigned char *label_bytes = OPENSSL_malloc(label_len); // the context takes it
++			(*env)->GetByteArrayRegion(env, label, 0, label_len, (jbyte *)label_bytes);
++			ok = EVP_PKEY_CTX_set0_rsa_oaep_label(ctx, label_bytes, label_len) > 0;
++		}
++	}
++	/* a wrong key is an error, as in BoringSSL; OpenSSL would make up a text instead */
++	if (ok && padding == 0 && private && !encrypt)
++		EVP_PKEY_CTX_ctrl_str(ctx, "rsa_pkcs1_implicit_rejection", "0");
++	unsigned char *output = ok ? malloc(len) : NULL;
++	jbyte *input_bytes = (*env)->GetByteArrayElements(env, input, NULL);
++	if (output)
++		ok = crypt(ctx, output, &len, (unsigned char *)input_bytes, (*env)->GetArrayLength(env, input)) > 0;
++	(*env)->ReleaseByteArrayElements(env, input, input_bytes, JNI_ABORT);
++	jbyteArray result = NULL;
++	if (output && ok)
++		result = new_bytes(env, output, len);
++	else if (!ctx)
++		throw_openssl(env, "java/lang/RuntimeException", "RSA key");
++	else
++		throw_openssl(env, encrypt ? "javax/crypto/IllegalBlockSizeException" : "javax/crypto/BadPaddingException", "RSA");
++	free(output);
++	EVP_PKEY_CTX_free(ctx);
++	return result;
++}
++
+ /* ---- scrypt ---- */
+ 
+ JNIEXPORT jbyteArray JNICALL Java_android_atl_crypto_NativeCrypto_Scrypt_1generate_1key(JNIEnv *env, jclass clazz, jbyteArray password, jbyteArray salt, jint n, jint r, jint p, jint length)
+diff --git a/src/api-impl/android/atl/crypto/NativeCrypto.java b/src/api-impl/android/atl/crypto/NativeCrypto.java
+index c3d244c..f9196a2 100644
+--- a/src/api-impl/android/atl/crypto/NativeCrypto.java
++++ b/src/api-impl/android/atl/crypto/NativeCrypto.java
+@@ -15,6 +15,22 @@ final class NativeCrypto {
+ 	static final int SHA384 = 4;
+ 	static final int SHA512 = 5;
+ 
++	static final String[] DIGESTS = {"MD5", "SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512"};
++	static final int[] DIGEST_SIZES = {16, 20, 28, 32, 48, 64};
++	private static final String[] DIGEST_OIDS = {"1.2.840.113549.2.5", "1.3.14.3.2.26", "2.16.840.1.101.3.4.2.4",
++	                                             "2.16.840.1.101.3.4.2.1", "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3"};
++
++	/** the digest of an algorithm name in parameters */
++	static int digest(String name) throws java.security.InvalidAlgorithmParameterException {
++		String upper = name.toUpperCase(java.util.Locale.US);
++		for (int i = 0; i < DIGESTS.length; i++)
++			if (upper.equals(DIGESTS[i]) || upper.equals(DIGESTS[i].replace("-", "")) || upper.equals(DIGEST_OIDS[i]))
++				return i;
++		if (upper.equals("SHA"))
++			return SHA1;
++		throw new java.security.InvalidAlgorithmParameterException("Unsupported digest algorithm: " + name);
++	}
++
+ 	static native long EVP_MD_CTX_create(int md);
+ 	static native void EVP_DigestUpdate(long ctx, byte[] input, int offset, int len);
+ 	/** writes the digest and starts over; returns its length */
+@@ -66,9 +82,24 @@ final class NativeCrypto {
+ 	static native byte[] ED25519_sign(byte[] privateKey, byte[] message);
+ 	static native boolean ED25519_verify(byte[] publicKey, byte[] message, byte[] signature);
+ 
+-	/** PKCS#1 v1.5, or PSS with MGF1 of the digest mgfMd and the salt length */
+-	static native byte[] RSA_sign(byte[] pkcs8, int md, boolean pss, int mgfMd, int saltLength, byte[] digest);
+-	static native boolean RSA_verify(byte[] x509, int md, boolean pss, int mgfMd, int saltLength, byte[] digest, byte[] signature);
++	/** {PKCS#8, X.509} */
++	static native byte[][] RSA_generate_key(int bits, byte[] publicExponent);
++	static native byte[][] EC_generate_key(String curve);
++	static native boolean EC_curve_exists(String curve);
++	/** null if the keys do not fit together */
++	static native byte[] ECDH(byte[] pkcs8, byte[] x509);
++
++	/** ECDSA, or RSA with PKCS#1 v1.5 or, for pss, PSS with MGF1 of the digest mgfMd and the salt length */
++	static native byte[] EVP_PKEY_sign(byte[] pkcs8, int md, boolean pss, int mgfMd, int saltLength, byte[] digest);
++	static native boolean EVP_PKEY_verify(byte[] x509, int md, boolean pss, int mgfMd, int saltLength, byte[] digest, byte[] signature);
++
++	static final int RSA_PKCS1_PADDING = 0;
++	static final int RSA_NO_PADDING = 1;
++	static final int RSA_OAEP_PADDING = 2;
++
++	/** encrypting with a private key makes the block of a signature, decrypting with a public one opens it */
++	static native byte[] RSA_crypt(byte[] key, boolean privateKey, boolean encrypt, int padding, int md, int mgfMd, byte[] label, byte[] input)
++	    throws javax.crypto.BadPaddingException, javax.crypto.IllegalBlockSizeException;
+ 
+ 	static native byte[] Scrypt_generate_key(byte[] password, byte[] salt, int n, int r, int p, int length);
+ 
+diff --git a/src/api-impl/android/atl/crypto/NativeKeys.java b/src/api-impl/android/atl/crypto/NativeKeys.java
+new file mode 100644
+index 0000000..4a3e991
+--- /dev/null
++++ b/src/api-impl/android/atl/crypto/NativeKeys.java
+@@ -0,0 +1,193 @@
++package android.atl.crypto;
++
++import java.math.BigInteger;
++import java.security.AlgorithmParameters;
++import java.security.GeneralSecurityException;
++import java.security.InvalidAlgorithmParameterException;
++import java.security.InvalidKeyException;
++import java.security.InvalidParameterException;
++import java.security.Key;
++import java.security.KeyFactory;
++import java.security.KeyPair;
++import java.security.KeyPairGeneratorSpi;
++import java.security.NoSuchAlgorithmException;
++import java.security.PrivateKey;
++import java.security.ProviderException;
++import java.security.PublicKey;
++import java.security.SecureRandom;
++import java.security.spec.AlgorithmParameterSpec;
++import java.security.spec.ECGenParameterSpec;
++import java.security.spec.ECParameterSpec;
++import java.security.spec.PKCS8EncodedKeySpec;
++import java.security.spec.RSAKeyGenParameterSpec;
++import java.security.spec.X509EncodedKeySpec;
++import javax.crypto.KeyAgreementSpi;
++import javax.crypto.SecretKey;
++import javax.crypto.ShortBufferException;
++import javax.crypto.spec.SecretKeySpec;
++
++/**
++ * RSA and EC key pairs and ECDH in libcrypto, like Conscrypt's OpenSSLRSAKeyPairGenerator, OpenSSLECKeyPairGenerator and
++ * OpenSSLECDHKeyAgreement. The keys are Bouncy Castle's. Its own generator looks for the primes of an RSA key in Java,
++ * which took 20 seconds and more at the first start of an app (Privacy Friendly Finance).
++ */
++public final class NativeKeys {
++	private NativeKeys() {}
++
++	/** the key as the native code takes it: PKCS#8 or X.509 */
++	static byte[] encoded(Key key, String algorithm) throws InvalidKeyException {
++		if (key == null)
++			throw new InvalidKeyException(algorithm + " private or public key is null");
++		String format = key instanceof PrivateKey ? "PKCS#8" : key instanceof PublicKey ? "X.509" : null;
++		if (format == null)
++			throw new InvalidKeyException("Need " + algorithm + " private or public key; was " + key.getClass().getName());
++		byte[] encoded = format.equals(key.getFormat()) ? key.getEncoded() : null;
++		if (encoded == null) { // a key that has only the numbers
++			try {
++				encoded = OpenSSLProvider.bouncyCastleKeyFactory(algorithm).translateKey(key).getEncoded();
++			} catch (NoSuchAlgorithmException e) {
++				throw new InvalidKeyException(e);
++			}
++		}
++		if (encoded == null)
++			throw new InvalidKeyException("Key cannot be encoded");
++		return encoded;
++	}
++
++	private static KeyPair keyPair(String algorithm, byte[][] encoded) {
++		try {
++			KeyFactory factory = OpenSSLProvider.bouncyCastleKeyFactory(algorithm);
++			return new KeyPair(factory.generatePublic(new X509EncodedKeySpec(encoded[1])), factory.generatePrivate(new PKCS8EncodedKeySpec(encoded[0])));
++		} catch (GeneralSecurityException e) {
++			throw new ProviderException(e);
++		}
++	}
++
++	public static final class RSAKeyPairGenerator extends KeyPairGeneratorSpi {
++		private int bits = 2048;
++		private BigInteger exponent = RSAKeyGenParameterSpec.F4;
++
++		@Override
++		public void initialize(int bits, SecureRandom random) {
++			if (bits < 512 || bits > 16384)
++				throw new InvalidParameterException("RSA key size of " + bits + " bits");
++			this.bits = bits;
++		}
++
++		@Override
++		public void initialize(AlgorithmParameterSpec params, SecureRandom random) throws InvalidAlgorithmParameterException {
++			if (!(params instanceof RSAKeyGenParameterSpec))
++				throw new InvalidAlgorithmParameterException("Only RSAKeyGenParameterSpec supported");
++			RSAKeyGenParameterSpec spec = (RSAKeyGenParameterSpec)params;
++			initialize(spec.getKeysize(), random);
++			if (spec.getPublicExponent() != null)
++				exponent = spec.getPublicExponent();
++		}
++
++		@Override
++		public KeyPair generateKeyPair() {
++			return keyPair("RSA", NativeCrypto.RSA_generate_key(bits, exponent.toByteArray()));
++		}
++	}
++
++	public static final class ECKeyPairGenerator extends KeyPairGeneratorSpi {
++		private String curve = "prime256v1";
++
++		@Override
++		public void initialize(int bits, SecureRandom random) {
++			switch (bits) {
++				case 224: curve = "secp224r1"; break;
++				case 256: curve = "prime256v1"; break;
++				case 384: curve = "secp384r1"; break;
++				case 521: curve = "secp521r1"; break;
++				default: throw new InvalidParameterException("unknown key size " + bits);
++			}
++		}
++
++		@Override
++		public void initialize(AlgorithmParameterSpec params, SecureRandom random) throws InvalidAlgorithmParameterException {
++			String name;
++			if (params instanceof ECGenParameterSpec) {
++				name = ((ECGenParameterSpec)params).getName();
++			} else if (params instanceof ECParameterSpec) {
++				try {
++					AlgorithmParameters ec = AlgorithmParameters.getInstance("EC");
++					ec.init(params);
++					name = ec.getParameterSpec(ECGenParameterSpec.class).getName();
++				} catch (GeneralSecurityException e) {
++					throw new InvalidAlgorithmParameterException("unknown curve", e);
++				}
++			} else {
++				throw new InvalidAlgorithmParameterException("parameter must be ECParameterSpec or ECGenParameterSpec");
++			}
++			if (name.equalsIgnoreCase("secp256r1")) // libcrypto has it only by its older name
++				name = "prime256v1";
++			if (!NativeCrypto.EC_curve_exists(name))
++				throw new InvalidAlgorithmParameterException("unknown curve name: " + name);
++			curve = name;
++		}
++
++		@Override
++		public KeyPair generateKeyPair() {
++			return keyPair("EC", NativeCrypto.EC_generate_key(curve));
++		}
++	}
++
++	public static final class ECDHKeyAgreement extends KeyAgreementSpi {
++		private byte[] privateKey;
++		private byte[] secret;
++
++		@Override
++		protected void engineInit(Key key, SecureRandom random) throws InvalidKeyException {
++			if (!(key instanceof PrivateKey))
++				throw new InvalidKeyException("Not a private key: " + (key == null ? null : key.getClass().getName()));
++			privateKey = encoded(key, "EC");
++			secret = null;
++		}
++
++		@Override
++		protected void engineInit(Key key, AlgorithmParameterSpec params, SecureRandom random)
++		    throws InvalidKeyException, InvalidAlgorithmParameterException {
++			if (params != null)
++				throw new InvalidAlgorithmParameterException("No algorithm parameters supported");
++			engineInit(key, random);
++		}
++
++		@Override
++		protected Key engineDoPhase(Key key, boolean lastPhase) throws InvalidKeyException {
++			if (privateKey == null)
++				throw new IllegalStateException("Not initialized");
++			if (!lastPhase)
++				throw new IllegalStateException("DH only has one phase");
++			if (!(key instanceof PublicKey))
++				throw new InvalidKeyException("Not a public key: " + (key == null ? null : key.getClass().getName()));
++			secret = NativeCrypto.ECDH(privateKey, encoded(key, "EC"));
++			if (secret == null)
++				throw new InvalidKeyException("Error running ECDH");
++			return null;
++		}
++
++		@Override
++		protected byte[] engineGenerateSecret() {
++			if (secret == null)
++				throw new IllegalStateException("Not initialized");
++			byte[] result = secret;
++			secret = null; // ready for the next doPhase() with the same private key
++			return result;
++		}
++
++		@Override
++		protected int engineGenerateSecret(byte[] output, int offset) throws ShortBufferException {
++			if (secret != null && output.length - offset < secret.length)
++				throw new ShortBufferException("Needed: " + secret.length + ", available: " + (output.length - offset));
++			byte[] result = engineGenerateSecret();
++			System.arraycopy(result, 0, output, offset, result.length);
++			return result.length;
++		}
++
++		@Override
++		protected SecretKey engineGenerateSecret(String algorithm) {
++			return new SecretKeySpec(engineGenerateSecret(), algorithm);
++		}
++	}
++}
+diff --git a/src/api-impl/android/atl/crypto/OpenSSLProvider.java b/src/api-impl/android/atl/crypto/OpenSSLProvider.java
+index bb93b33..87b5d18 100644
+--- a/src/api-impl/android/atl/crypto/OpenSSLProvider.java
++++ b/src/api-impl/android/atl/crypto/OpenSSLProvider.java
+@@ -1,14 +1,16 @@
+ package android.atl.crypto;
+ 
++import java.security.KeyFactory;
++import java.security.NoSuchAlgorithmException;
+ import java.security.Provider;
+ 
+ /**
+  * The first security provider, as Conscrypt's ("AndroidOpenSSL") is on Android: digests, HMAC, AES (ECB, CBC, CTR,
+- * GCM, GCM-SIV, CMAC), ChaCha20, SecureRandom, secret key generation, X25519, Ed25519 and RSA-PSS in OpenSSL's libcrypto, with Conscrypt's algorithm
++ * GCM, GCM-SIV, CMAC), ChaCha20, SecureRandom, key generation, RSA, ECDSA, ECDH, X25519 and Ed25519 in OpenSSL's libcrypto, with Conscrypt's algorithm
+  * names, aliases and key constraints. Without it these come from Bouncy Castle, which computes them in Java; that is
+  * much slower whenever Java runs slowly (interpreter, method trace, debugger), and an app that hashes or decrypts on
+- * one thread then takes much longer for it than on Android. Other signatures, key agreement, key pairs and the rest
+- * of what Conscrypt has stay with Bouncy Castle, also when an app removes that (see getService()).
++ * one thread then takes much longer for it than on Android. The rest of what Conscrypt has stays with Bouncy Castle,
++ * also when an app removes that (see getService()).
+  */
+ public final class OpenSSLProvider extends Provider {
+ 	private static final String PREFIX = OpenSSLProvider.class.getPackage().getName() + ".";
+@@ -88,11 +90,38 @@ public final class OpenSSLProvider extends Provider {
+ 		for (String service : new String[] {"KeyAgreement.XDH", "Signature.EdDSA"})
+ 			put(service + " SupportedKeyFormats", "PKCS#8|X.509");
+ 
+-		/* === RSA signatures that Bouncy Castle does not have === */
+-		putRSASignature("SHA224withRSA", "SHA224", "SHA224withRSAEncryption", "SHA224/RSA", "1.2.840.113549.1.1.14", "OID.1.2.840.113549.1.1.14",
+-		                "2.16.840.1.101.3.4.2.4with1.2.840.113549.1.1.1", "2.16.840.1.101.3.4.2.4with1.2.840.113549.1.1.14");
+-		for (String digest : new String[] {"SHA1", "SHA224", "SHA256", "SHA384", "SHA512"})
+-			putRSASignature(digest + "withRSA/PSS", digest + "PSS", digest + "withRSAandMGF1");
++		/* === RSA and EC === (the keys are Bouncy Castle's, whose key factories make them) */
++		put("KeyPairGenerator.RSA", PREFIX + "NativeKeys$RSAKeyPairGenerator");
++		putAliases("KeyPairGenerator", "RSA", "1.2.840.113549.1.1.1", "1.2.840.113549.1.1.7", "2.5.8.1.1");
++		put("KeyPairGenerator.EC", PREFIX + "NativeKeys$ECKeyPairGenerator");
++		putAliases("KeyPairGenerator", "EC", "1.2.840.10045.2.1", "1.3.133.16.840.63.0.2");
++		put("KeyAgreement.ECDH", PREFIX + "NativeKeys$ECDHKeyAgreement");
++		put("KeyAgreement.ECDH SupportedKeyClasses", EC_KEYS);
++
++		final String rsa = "1.2.840.113549.1.1.", ecdsa = "1.2.840.10045.4.", sha = "2.16.840.1.101.3.4.2.";
++		putRSASignature("MD5", rsa + "4", "1.2.840.113549.2.5");
++		putRSASignature("SHA1", rsa + "5", "1.3.14.3.2.26");
++		putAliases("Signature", "SHA1withRSA", "SHA-1/RSA", "1.3.14.3.2.29", "OID.1.3.14.3.2.29");
++		putRSASignature("SHA224", rsa + "14", sha + "4");
++		putRSASignature("SHA256", rsa + "11", sha + "1");
++		putRSASignature("SHA384", rsa + "12", sha + "2");
++		putRSASignature("SHA512", rsa + "13", sha + "3");
++		putECDSASignature("SHA1", ecdsa + "1", "1.3.14.3.2.26");
++		putAliases("Signature", "SHA1withECDSA", "ECDSA", "ECDSAwithSHA1");
++		putECDSASignature("SHA224", ecdsa + "3.1", sha + "4");
++		putECDSASignature("SHA256", ecdsa + "3.2", sha + "1");
++		putECDSASignature("SHA384", ecdsa + "3.3", sha + "2");
++		putECDSASignature("SHA512", ecdsa + "3.4", sha + "3");
++		for (String digest : new String[] {"SHA1", "SHA224", "SHA256", "SHA384", "SHA512"}) {
++			putSignature(digest + "withRSA/PSS", digest + "PSS", RSA_KEYS);
++			putAliases("Signature", digest + "withRSA/PSS", digest + "withRSAandMGF1");
++		}
++
++		putRSACipher("NoPadding", "Raw");
++		putRSACipher("PKCS1Padding", "PKCS1");
++		putRSACipher("OAEPPadding", "OAEP_SHA1");
++		for (String digest : new String[] {"1", "224", "256", "384", "512"})
++			putRSACipher("OAEPWithSHA-" + digest + "AndMGF1Padding", "OAEP_SHA" + digest);
+ 
+ 		/* === SecureRandom === (the provider's only one, hence also what new SecureRandom() gets) */
+ 		put("SecureRandom.SHA1PRNG", PREFIX + "OpenSSLRandom");
+@@ -147,7 +176,25 @@ public final class OpenSSLProvider extends Provider {
+ 	    "AlgorithmParameters", "CertificateFactory", "Cipher", "KeyAgreement", "KeyFactory", "KeyPairGenerator", "Signature");
+ 
+ 	private static final String BC_CLASS = "com.android.org.bouncycastle.jce.provider.BouncyCastleProvider";
+-	private Provider bouncyCastle;
++	private static Provider bouncyCastle;
++
++	/* the system's Bouncy Castle, also when an app removed it or put its own copy in its place */
++	private static synchronized Provider bouncyCastle() throws ReflectiveOperationException {
++		Provider bc = java.security.Security.getProvider("BC");
++		if (bc != null && bc.getClass().getName().equals(BC_CLASS))
++			return bc;
++		if (bouncyCastle == null)
++			bouncyCastle = (Provider)Class.forName(BC_CLASS).newInstance();
++		return bouncyCastle;
++	}
++
++	static KeyFactory bouncyCastleKeyFactory(String algorithm) throws NoSuchAlgorithmException {
++		try {
++			return KeyFactory.getInstance(algorithm, bouncyCastle());
++		} catch (ReflectiveOperationException e) {
++			throw new NoSuchAlgorithmException(e);
++		}
++	}
+ 
+ 	/* Apps remove the system's provider "BC" to put their own copy of Bouncy Castle in its place (F-Droid Nearby). On
+ 	 * Android they still get RSA and EC keys from Conscrypt then. */
+@@ -159,15 +206,11 @@ public final class OpenSSLProvider extends Provider {
+ 		Provider bc = java.security.Security.getProvider("BC");
+ 		if (bc != null && bc.getClass().getName().equals(BC_CLASS))
+ 			return null; // it is asked next
+-		synchronized (this) {
+-			try {
+-				if (bouncyCastle == null)
+-					bouncyCastle = (Provider)Class.forName(BC_CLASS).newInstance();
+-			} catch (ReflectiveOperationException e) {
+-				return null;
+-			}
++		try {
++			return bouncyCastle().getService(type, algorithm);
++		} catch (ReflectiveOperationException e) {
++			return null;
+ 		}
+-		return bouncyCastle.getService(type, algorithm);
+ 	}
+ 
+ 	private void putAliases(String type, String algorithm, String... aliases) {
+@@ -181,11 +224,33 @@ public final class OpenSSLProvider extends Provider {
+ 		put("Cipher." + transformation + " SupportedKeyFormats", "RAW");
+ 	}
+ 
+-	/* like Conscrypt: only encodable keys, so AndroidKeyStore's private keys go to their own provider */
+-	private void putRSASignature(String algorithm, String className, String... aliases) {
+-		put("Signature." + algorithm, PREFIX + "OpenSSLRSASignature$" + className);
+-		put("Signature." + algorithm + " SupportedKeyFormats", "PKCS#8|X.509");
+-		putAliases("Signature", algorithm, aliases);
++	/* Keys with the numbers for libcrypto: AndroidKeyStore's private keys have their own provider, and an RSA key without
++	 * its primes stays with Bouncy Castle */
++	private static final String RSA_KEYS = "java.security.interfaces.RSAPrivateCrtKey|java.security.interfaces.RSAPublicKey";
++	private static final String EC_KEYS = "java.security.interfaces.ECPrivateKey|java.security.interfaces.ECPublicKey";
++
++	private void putSignature(String algorithm, String className, String keyClasses) {
++		put("Signature." + algorithm, PREFIX + "OpenSSLSignature$" + className);
++		put("Signature." + algorithm + " SupportedKeyClasses", keyClasses);
++	}
++
++	private void putRSASignature(String digest, String oid, String digestOid) {
++		String algorithm = digest + "withRSA";
++		putSignature(algorithm, digest + "RSA", RSA_KEYS);
++		putAliases("Signature", algorithm, algorithm + "Encryption", digest + "/RSA", oid, "OID." + oid,
++		           digestOid + "with1.2.840.113549.1.1.1", digestOid + "with" + oid);
++	}
++
++	private void putECDSASignature(String digest, String oid, String digestOid) {
++		String algorithm = digest + "withECDSA";
++		putSignature(algorithm, digest + "ECDSA", EC_KEYS);
++		putAliases("Signature", algorithm, digest + "/ECDSA", oid, "OID." + oid, digestOid + "with1.2.840.10045.2.1");
++	}
++
++	private void putRSACipher(String padding, String className) {
++		put("Cipher.RSA/ECB/" + padding, PREFIX + "RSACipher$" + className);
++		put("Cipher.RSA/ECB/" + padding + " SupportedKeyClasses", RSA_KEYS);
++		put("Alg.Alias.Cipher.RSA/None/" + padding, "RSA/ECB/" + padding);
+ 	}
+ 
+ 	private void putMac(String algorithm, String... aliases) {
+diff --git a/src/api-impl/android/atl/crypto/OpenSSLRSASignature.java b/src/api-impl/android/atl/crypto/OpenSSLSignature.java
+similarity index 55%
+rename from src/api-impl/android/atl/crypto/OpenSSLRSASignature.java
+rename to src/api-impl/android/atl/crypto/OpenSSLSignature.java
+index bf6a14b..a14e8d1 100644
+--- a/src/api-impl/android/atl/crypto/OpenSSLRSASignature.java
++++ b/src/api-impl/android/atl/crypto/OpenSSLSignature.java
+@@ -4,30 +4,22 @@ import java.security.AlgorithmParameters;
+ import java.security.InvalidAlgorithmParameterException;
+ import java.security.InvalidKeyException;
+ import java.security.InvalidParameterException;
+-import java.security.Key;
+-import java.security.KeyFactory;
+ import java.security.GeneralSecurityException;
+ import java.security.PrivateKey;
+ import java.security.ProviderException;
+ import java.security.PublicKey;
+ import java.security.SignatureException;
+ import java.security.SignatureSpi;
+-import java.security.interfaces.RSAKey;
+ import java.security.spec.AlgorithmParameterSpec;
+ import java.security.spec.MGF1ParameterSpec;
+ import java.security.spec.PSSParameterSpec;
+-import java.util.Locale;
+ 
+ /**
+- * RSA signatures in libcrypto, like Conscrypt's OpenSSLSignature: those that Android's Bouncy Castle does not have
+- * (the PSS ones and SHA224withRSA).
++ * RSA and ECDSA signatures in libcrypto, like Conscrypt's OpenSSLSignature. Android's Bouncy Castle lacks the PSS ones
++ * and computes the others in Java, which is slow with a private key.
+  */
+-public abstract class OpenSSLRSASignature extends SignatureSpi {
+-	private static final String[] DIGESTS = {"MD5", "SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512"};
+-	private static final String[] DIGEST_OIDS = {"1.2.840.113549.2.5", "1.3.14.3.2.26", "2.16.840.1.101.3.4.2.4",
+-	                                             "2.16.840.1.101.3.4.2.1", "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3"};
+-	private static final int[] SIZES = {16, 20, 28, 32, 48, 64};
+-
++public abstract class OpenSSLSignature extends SignatureSpi {
++	private final String algorithm; // of the key
+ 	private final int md;
+ 	private final boolean pss;
+ 	private int mgfMd;
+@@ -36,41 +28,25 @@ public abstract class OpenSSLRSASignature extends SignatureSpi {
+ 	private byte[] privateKey; // PKCS#8
+ 	private byte[] publicKey; // X.509
+ 
+-	private OpenSSLRSASignature(int md, boolean pss) {
++	private OpenSSLSignature(String algorithm, int md, boolean pss) {
++		this.algorithm = algorithm;
+ 		this.md = md;
+ 		this.pss = pss;
+ 		this.mgfMd = md;
+-		this.saltLength = SIZES[md];
++		this.saltLength = NativeCrypto.DIGEST_SIZES[md];
+ 		this.ctx = NativeCrypto.EVP_MD_CTX_create(md);
+ 	}
+ 
+-	/* the encoded key; of a key that only has the numbers through the RSA key factory */
+-	private static byte[] encoded(Key key, String format) throws InvalidKeyException {
+-		if (!(key instanceof RSAKey) && !(key != null && "RSA".equalsIgnoreCase(key.getAlgorithm())))
+-			throw new InvalidKeyException("Need RSA key; was " + (key == null ? null : key.getClass().getName()));
+-		byte[] bytes = format.equals(key.getFormat()) ? key.getEncoded() : null;
+-		if (bytes == null) {
+-			try {
+-				bytes = KeyFactory.getInstance("RSA").translateKey(key).getEncoded();
+-			} catch (GeneralSecurityException e) {
+-				throw new InvalidKeyException("Key cannot be encoded", e);
+-			}
+-		}
+-		if (bytes == null)
+-			throw new InvalidKeyException("Key cannot be encoded");
+-		return bytes;
+-	}
+-
+ 	@Override
+ 	protected void engineInitSign(PrivateKey key) throws InvalidKeyException {
+-		privateKey = encoded(key, "PKCS#8");
++		privateKey = NativeKeys.encoded(key, algorithm);
+ 		publicKey = null;
+ 		NativeCrypto.EVP_DigestReset(ctx);
+ 	}
+ 
+ 	@Override
+ 	protected void engineInitVerify(PublicKey key) throws InvalidKeyException {
+-		publicKey = encoded(key, "X.509");
++		publicKey = NativeKeys.encoded(key, algorithm);
+ 		privateKey = null;
+ 		NativeCrypto.EVP_DigestReset(ctx);
+ 	}
+@@ -86,7 +62,7 @@ public abstract class OpenSSLRSASignature extends SignatureSpi {
+ 	}
+ 
+ 	private byte[] digest() {
+-		byte[] digest = new byte[SIZES[md]];
++		byte[] digest = new byte[NativeCrypto.DIGEST_SIZES[md]];
+ 		NativeCrypto.EVP_DigestFinal(ctx, digest, 0); // also starts over
+ 		return digest;
+ 	}
+@@ -96,7 +72,7 @@ public abstract class OpenSSLRSASignature extends SignatureSpi {
+ 		if (privateKey == null)
+ 			throw new SignatureException("Not initialized for signing");
+ 		try {
+-			return NativeCrypto.RSA_sign(privateKey, md, pss, mgfMd, saltLength, digest());
++			return NativeCrypto.EVP_PKEY_sign(privateKey, md, pss, mgfMd, saltLength, digest());
+ 		} catch (RuntimeException e) {
+ 			throw new SignatureException(e);
+ 		}
+@@ -107,22 +83,12 @@ public abstract class OpenSSLRSASignature extends SignatureSpi {
+ 		if (publicKey == null)
+ 			throw new SignatureException("Not initialized for verifying");
+ 		try {
+-			return NativeCrypto.RSA_verify(publicKey, md, pss, mgfMd, saltLength, digest(), signature);
++			return NativeCrypto.EVP_PKEY_verify(publicKey, md, pss, mgfMd, saltLength, digest(), signature);
+ 		} catch (RuntimeException e) {
+ 			throw new SignatureException(e);
+ 		}
+ 	}
+ 
+-	private static int digestIndex(String name) throws InvalidAlgorithmParameterException {
+-		String upper = name.toUpperCase(Locale.US);
+-		for (int i = 0; i < DIGESTS.length; i++)
+-			if (upper.equals(DIGESTS[i]) || upper.equals(DIGESTS[i].replace("-", "")) || upper.equals(DIGEST_OIDS[i]))
+-				return i;
+-		if (upper.equals("SHA"))
+-			return NativeCrypto.SHA1;
+-		throw new InvalidAlgorithmParameterException("Unsupported digest algorithm: " + name);
+-	}
+-
+ 	@Override
+ 	protected void engineSetParameter(AlgorithmParameterSpec params) throws InvalidAlgorithmParameterException {
+ 		if (!pss) {
+@@ -133,7 +99,7 @@ public abstract class OpenSSLRSASignature extends SignatureSpi {
+ 		if (!(params instanceof PSSParameterSpec))
+ 			throw new InvalidAlgorithmParameterException("Unsupported parameter: " + params + ". Only " + PSSParameterSpec.class.getName() + " supported");
+ 		PSSParameterSpec spec = (PSSParameterSpec)params;
+-		if (digestIndex(spec.getDigestAlgorithm()) != md)
++		if (NativeCrypto.digest(spec.getDigestAlgorithm()) != md)
+ 			throw new InvalidAlgorithmParameterException("Changing content digest algorithm not supported");
+ 		String mgf = spec.getMGFAlgorithm();
+ 		if (!"MGF1".equalsIgnoreCase(mgf) && !"1.2.840.113549.1.1.8".equals(mgf))
+@@ -142,7 +108,7 @@ public abstract class OpenSSLRSASignature extends SignatureSpi {
+ 			throw new InvalidAlgorithmParameterException("Unsupported MGF parameters: " + spec.getMGFParameters() + ". Only " + MGF1ParameterSpec.class.getName() + " supported");
+ 		if (spec.getTrailerField() != 1)
+ 			throw new InvalidAlgorithmParameterException("Unsupported trailer field: " + spec.getTrailerField() + ". Only 1 supported");
+-		mgfMd = digestIndex(((MGF1ParameterSpec)spec.getMGFParameters()).getDigestAlgorithm());
++		mgfMd = NativeCrypto.digest(((MGF1ParameterSpec)spec.getMGFParameters()).getDigestAlgorithm());
+ 		saltLength = spec.getSaltLength();
+ 	}
+ 
+@@ -152,7 +118,7 @@ public abstract class OpenSSLRSASignature extends SignatureSpi {
+ 			return null;
+ 		try {
+ 			AlgorithmParameters params = AlgorithmParameters.getInstance("PSS");
+-			params.init(new PSSParameterSpec(DIGESTS[md], "MGF1", new MGF1ParameterSpec(DIGESTS[mgfMd]), saltLength, 1));
++			params.init(new PSSParameterSpec(NativeCrypto.DIGESTS[md], "MGF1", new MGF1ParameterSpec(NativeCrypto.DIGESTS[mgfMd]), saltLength, 1));
+ 			return params;
+ 		} catch (GeneralSecurityException e) {
+ 			throw new ProviderException("Failed to create PSS AlgorithmParameters", e);
+@@ -181,27 +147,67 @@ public abstract class OpenSSLRSASignature extends SignatureSpi {
+ 		}
+ 	}
+ 
+-	public static final class SHA224 extends OpenSSLRSASignature {
+-		public SHA224() { super(NativeCrypto.SHA224, false); }
++	public static final class MD5RSA extends OpenSSLSignature {
++		public MD5RSA() { super("RSA", NativeCrypto.MD5, false); }
++	}
++
++	public static final class SHA1RSA extends OpenSSLSignature {
++		public SHA1RSA() { super("RSA", NativeCrypto.SHA1, false); }
++	}
++
++	public static final class SHA224RSA extends OpenSSLSignature {
++		public SHA224RSA() { super("RSA", NativeCrypto.SHA224, false); }
++	}
++
++	public static final class SHA256RSA extends OpenSSLSignature {
++		public SHA256RSA() { super("RSA", NativeCrypto.SHA256, false); }
++	}
++
++	public static final class SHA384RSA extends OpenSSLSignature {
++		public SHA384RSA() { super("RSA", NativeCrypto.SHA384, false); }
++	}
++
++	public static final class SHA512RSA extends OpenSSLSignature {
++		public SHA512RSA() { super("RSA", NativeCrypto.SHA512, false); }
++	}
++
++	public static final class SHA1PSS extends OpenSSLSignature {
++		public SHA1PSS() { super("RSA", NativeCrypto.SHA1, true); }
++	}
++
++	public static final class SHA224PSS extends OpenSSLSignature {
++		public SHA224PSS() { super("RSA", NativeCrypto.SHA224, true); }
++	}
++
++	public static final class SHA256PSS extends OpenSSLSignature {
++		public SHA256PSS() { super("RSA", NativeCrypto.SHA256, true); }
++	}
++
++	public static final class SHA384PSS extends OpenSSLSignature {
++		public SHA384PSS() { super("RSA", NativeCrypto.SHA384, true); }
++	}
++
++	public static final class SHA512PSS extends OpenSSLSignature {
++		public SHA512PSS() { super("RSA", NativeCrypto.SHA512, true); }
+ 	}
+ 
+-	public static final class SHA1PSS extends OpenSSLRSASignature {
+-		public SHA1PSS() { super(NativeCrypto.SHA1, true); }
++	public static final class SHA1ECDSA extends OpenSSLSignature {
++		public SHA1ECDSA() { super("EC", NativeCrypto.SHA1, false); }
+ 	}
+ 
+-	public static final class SHA224PSS extends OpenSSLRSASignature {
+-		public SHA224PSS() { super(NativeCrypto.SHA224, true); }
++	public static final class SHA224ECDSA extends OpenSSLSignature {
++		public SHA224ECDSA() { super("EC", NativeCrypto.SHA224, false); }
+ 	}
+ 
+-	public static final class SHA256PSS extends OpenSSLRSASignature {
+-		public SHA256PSS() { super(NativeCrypto.SHA256, true); }
++	public static final class SHA256ECDSA extends OpenSSLSignature {
++		public SHA256ECDSA() { super("EC", NativeCrypto.SHA256, false); }
+ 	}
+ 
+-	public static final class SHA384PSS extends OpenSSLRSASignature {
+-		public SHA384PSS() { super(NativeCrypto.SHA384, true); }
++	public static final class SHA384ECDSA extends OpenSSLSignature {
++		public SHA384ECDSA() { super("EC", NativeCrypto.SHA384, false); }
+ 	}
+ 
+-	public static final class SHA512PSS extends OpenSSLRSASignature {
+-		public SHA512PSS() { super(NativeCrypto.SHA512, true); }
++	public static final class SHA512ECDSA extends OpenSSLSignature {
++		public SHA512ECDSA() { super("EC", NativeCrypto.SHA512, false); }
+ 	}
+ }
+diff --git a/src/api-impl/android/atl/crypto/RSACipher.java b/src/api-impl/android/atl/crypto/RSACipher.java
+new file mode 100644
+index 0000000..9c42a22
+--- /dev/null
++++ b/src/api-impl/android/atl/crypto/RSACipher.java
+@@ -0,0 +1,331 @@
++package android.atl.crypto;
++
++import java.security.AlgorithmParameters;
++import java.security.GeneralSecurityException;
++import java.security.InvalidAlgorithmParameterException;
++import java.security.InvalidKeyException;
++import java.security.InvalidParameterException;
++import java.security.Key;
++import java.security.KeyFactory;
++import java.security.NoSuchAlgorithmException;
++import java.security.PrivateKey;
++import java.security.PublicKey;
++import java.security.SecureRandom;
++import java.security.interfaces.RSAKey;
++import java.security.spec.AlgorithmParameterSpec;
++import java.security.spec.InvalidKeySpecException;
++import java.security.spec.InvalidParameterSpecException;
++import java.security.spec.MGF1ParameterSpec;
++import java.security.spec.PKCS8EncodedKeySpec;
++import java.security.spec.X509EncodedKeySpec;
++import java.util.Arrays;
++import javax.crypto.BadPaddingException;
++import javax.crypto.Cipher;
++import javax.crypto.CipherSpi;
++import javax.crypto.IllegalBlockSizeException;
++import javax.crypto.NoSuchPaddingException;
++import javax.crypto.ShortBufferException;
++import javax.crypto.spec.OAEPParameterSpec;
++import javax.crypto.spec.PSource;
++import javax.crypto.spec.SecretKeySpec;
++
++/**
++ * RSA encryption in libcrypto, after Conscrypt's OpenSSLCipherRSA. Bouncy Castle computes the same in Java, for which a
++ * slow computer takes a second or more with a private key.
++ */
++public abstract class RSACipher extends CipherSpi {
++	private static final byte[] EMPTY = new byte[0];
++
++	final int padding;
++	private byte[] key; // PKCS#8 or X.509
++	private boolean privateKey;
++	private boolean encrypting;
++	private byte[] buffer;
++	private int buffered;
++	private boolean inputTooLarge;
++
++	RSACipher(int padding) {
++		this.padding = padding;
++	}
++
++	/* the bytes of a block that the padding needs */
++	abstract int overhead();
++
++	byte[] crypt(byte[] input) throws BadPaddingException, IllegalBlockSizeException {
++		return NativeCrypto.RSA_crypt(key, privateKey, encrypting, padding, 0, 0, null, input);
++	}
++
++	final byte[] encodedKey() {
++		return key;
++	}
++
++	final boolean isEncrypting() {
++		return encrypting;
++	}
++
++	private int keySize() {
++		if (buffer == null)
++			throw new IllegalStateException("cipher is not initialized");
++		return buffer.length;
++	}
++
++	@Override
++	protected void engineSetMode(String mode) throws NoSuchAlgorithmException {
++		if (!mode.equalsIgnoreCase("NONE") && !mode.equalsIgnoreCase("ECB"))
++			throw new NoSuchAlgorithmException("mode not supported: " + mode);
++	}
++
++	/* every padding has its own transformation */
++	@Override
++	protected void engineSetPadding(String padding) throws NoSuchPaddingException {
++		throw new NoSuchPaddingException("padding not supported: " + padding);
++	}
++
++	@Override
++	protected int engineGetBlockSize() {
++		return encrypting ? keySize() - overhead() : keySize();
++	}
++
++	@Override
++	protected int engineGetOutputSize(int inputLen) {
++		return encrypting ? keySize() : keySize() - overhead();
++	}
++
++	@Override
++	protected byte[] engineGetIV() {
++		return null;
++	}
++
++	@Override
++	protected AlgorithmParameters engineGetParameters() {
++		return null;
++	}
++
++	void checkKey(boolean encrypting, Key key) throws InvalidKeyException {}
++
++	final void init(int opmode, Key key) throws InvalidKeyException {
++		if (opmode == Cipher.ENCRYPT_MODE || opmode == Cipher.WRAP_MODE)
++			encrypting = true;
++		else if (opmode == Cipher.DECRYPT_MODE || opmode == Cipher.UNWRAP_MODE)
++			encrypting = false;
++		else
++			throw new InvalidParameterException("Unsupported opmode " + opmode);
++		checkKey(encrypting, key);
++		privateKey = key instanceof PrivateKey;
++		this.key = NativeKeys.encoded(key, "RSA");
++		buffer = new byte[(((RSAKey)key).getModulus().bitLength() + 7) / 8];
++		buffered = 0;
++		inputTooLarge = false;
++	}
++
++	@Override
++	protected int engineGetKeySize(Key key) throws InvalidKeyException {
++		if (!(key instanceof RSAKey))
++			throw new InvalidKeyException("Need RSA private or public key");
++		return ((RSAKey)key).getModulus().bitLength();
++	}
++
++	@Override
++	protected void engineInit(int opmode, Key key, SecureRandom random) throws InvalidKeyException {
++		init(opmode, key);
++	}
++
++	@Override
++	protected void engineInit(int opmode, Key key, AlgorithmParameterSpec params, SecureRandom random)
++	    throws InvalidKeyException, InvalidAlgorithmParameterException {
++		if (params != null)
++			throw new InvalidAlgorithmParameterException("unknown param type: " + params.getClass().getName());
++		init(opmode, key);
++	}
++
++	@Override
++	protected void engineInit(int opmode, Key key, AlgorithmParameters params, SecureRandom random)
++	    throws InvalidKeyException, InvalidAlgorithmParameterException {
++		if (params != null)
++			throw new InvalidAlgorithmParameterException("unknown param type: " + params.getClass().getName());
++		init(opmode, key);
++	}
++
++	@Override
++	protected byte[] engineUpdate(byte[] input, int offset, int len) {
++		if (buffered + len > buffer.length) {
++			inputTooLarge = true;
++			return EMPTY;
++		}
++		System.arraycopy(input, offset, buffer, buffered, len);
++		buffered += len;
++		return EMPTY;
++	}
++
++	@Override
++	protected int engineUpdate(byte[] input, int offset, int len, byte[] output, int outputOffset) {
++		engineUpdate(input, offset, len);
++		return 0;
++	}
++
++	@Override
++	protected byte[] engineDoFinal(byte[] input, int offset, int len) throws IllegalBlockSizeException, BadPaddingException {
++		if (input != null)
++			engineUpdate(input, offset, len);
++		int size = buffered;
++		boolean tooLarge = inputTooLarge;
++		buffered = 0;
++		inputTooLarge = false; // Conscrypt stays unusable until the next init()
++		if (tooLarge)
++			throw new IllegalBlockSizeException("input must be under " + buffer.length + " bytes");
++		byte[] block;
++		if (padding == NativeCrypto.RSA_NO_PADDING) { // a number, so a short one gets zeros in front
++			block = new byte[buffer.length];
++			System.arraycopy(buffer, 0, block, block.length - size, size);
++		} else {
++			block = Arrays.copyOf(buffer, size);
++		}
++		return crypt(block);
++	}
++
++	@Override
++	protected int engineDoFinal(byte[] input, int offset, int len, byte[] output, int outputOffset)
++	    throws ShortBufferException, IllegalBlockSizeException, BadPaddingException {
++		byte[] result = engineDoFinal(input, offset, len);
++		if (outputOffset + result.length > output.length)
++			throw new ShortBufferException("output buffer is too small " + output.length + " < " + (outputOffset + result.length));
++		System.arraycopy(result, 0, output, outputOffset, result.length);
++		return result.length;
++	}
++
++	@Override
++	protected byte[] engineWrap(Key key) throws IllegalBlockSizeException, InvalidKeyException {
++		try {
++			byte[] encoded = key.getEncoded();
++			return engineDoFinal(encoded, 0, encoded.length);
++		} catch (BadPaddingException e) {
++			IllegalBlockSizeException newE = new IllegalBlockSizeException();
++			newE.initCause(e);
++			throw newE;
++		}
++	}
++
++	@Override
++	protected Key engineUnwrap(byte[] wrappedKey, String algorithm, int type) throws InvalidKeyException, NoSuchAlgorithmException {
++		try {
++			byte[] encoded = engineDoFinal(wrappedKey, 0, wrappedKey.length);
++			switch (type) {
++				case Cipher.PUBLIC_KEY: return KeyFactory.getInstance(algorithm).generatePublic(new X509EncodedKeySpec(encoded));
++				case Cipher.PRIVATE_KEY: return KeyFactory.getInstance(algorithm).generatePrivate(new PKCS8EncodedKeySpec(encoded));
++				case Cipher.SECRET_KEY: return new SecretKeySpec(encoded, algorithm);
++				default: throw new UnsupportedOperationException("wrappedKeyType == " + type);
++			}
++		} catch (IllegalBlockSizeException | BadPaddingException | InvalidKeySpecException e) {
++			throw new InvalidKeyException(e);
++		}
++	}
++
++	public static final class Raw extends RSACipher {
++		public Raw() { super(NativeCrypto.RSA_NO_PADDING); }
++
++		@Override
++		int overhead() {
++			return 0;
++		}
++	}
++
++	public static final class PKCS1 extends RSACipher {
++		public PKCS1() { super(NativeCrypto.RSA_PKCS1_PADDING); }
++
++		@Override
++		int overhead() {
++			return 11;
++		}
++	}
++
++	public static class OAEP extends RSACipher {
++		private int md;
++		private int mgfMd;
++		private byte[] label;
++
++		OAEP(int md) {
++			super(NativeCrypto.RSA_OAEP_PADDING);
++			this.md = md;
++			this.mgfMd = md;
++		}
++
++		@Override
++		int overhead() {
++			return 2 * NativeCrypto.DIGEST_SIZES[md] + 2;
++		}
++
++		@Override
++		byte[] crypt(byte[] input) throws BadPaddingException, IllegalBlockSizeException {
++			return NativeCrypto.RSA_crypt(encodedKey(), !isEncrypting(), isEncrypting(), padding, md, mgfMd, label, input);
++		}
++
++		@Override
++		void checkKey(boolean encrypting, Key key) throws InvalidKeyException {
++			if (encrypting && !(key instanceof PublicKey))
++				throw new InvalidKeyException("Only public keys may be used to encrypt");
++			if (!encrypting && !(key instanceof PrivateKey))
++				throw new InvalidKeyException("Only private keys may be used to decrypt");
++		}
++
++		@Override
++		protected void engineInit(int opmode, Key key, AlgorithmParameterSpec params, SecureRandom random)
++		    throws InvalidKeyException, InvalidAlgorithmParameterException {
++			if (params != null) {
++				if (!(params instanceof OAEPParameterSpec))
++					throw new InvalidAlgorithmParameterException("Only OAEPParameterSpec accepted in OAEP mode");
++				OAEPParameterSpec spec = (OAEPParameterSpec)params;
++				String mgf = spec.getMGFAlgorithm();
++				if ((!"MGF1".equalsIgnoreCase(mgf) && !"1.2.840.113549.1.1.8".equals(mgf)) || !(spec.getMGFParameters() instanceof MGF1ParameterSpec))
++					throw new InvalidAlgorithmParameterException("Only MGF1 supported as mask generation function");
++				if (!(spec.getPSource() instanceof PSource.PSpecified))
++					throw new InvalidAlgorithmParameterException("Only PSpecified accepted for PSource");
++				md = NativeCrypto.digest(spec.getDigestAlgorithm());
++				mgfMd = NativeCrypto.digest(((MGF1ParameterSpec)spec.getMGFParameters()).getDigestAlgorithm());
++				label = ((PSource.PSpecified)spec.getPSource()).getValue();
++			}
++			init(opmode, key);
++		}
++
++		@Override
++		protected void engineInit(int opmode, Key key, AlgorithmParameters params, SecureRandom random)
++		    throws InvalidKeyException, InvalidAlgorithmParameterException {
++			try {
++				engineInit(opmode, key, params == null ? null : params.getParameterSpec(OAEPParameterSpec.class), random);
++			} catch (InvalidParameterSpecException e) {
++				throw new InvalidAlgorithmParameterException("Only OAEP parameters are supported", e);
++			}
++		}
++
++		@Override
++		protected AlgorithmParameters engineGetParameters() {
++			try {
++				AlgorithmParameters params = AlgorithmParameters.getInstance("OAEP");
++				params.init(new OAEPParameterSpec(NativeCrypto.DIGESTS[md], "MGF1", new MGF1ParameterSpec(NativeCrypto.DIGESTS[mgfMd]),
++				                                  label == null ? PSource.PSpecified.DEFAULT : new PSource.PSpecified(label)));
++				return params;
++			} catch (GeneralSecurityException e) {
++				throw new RuntimeException("No providers of AlgorithmParameters.OAEP available", e);
++			}
++		}
++	}
++
++	public static final class OAEP_SHA1 extends OAEP {
++		public OAEP_SHA1() { super(NativeCrypto.SHA1); }
++	}
++
++	public static final class OAEP_SHA224 extends OAEP {
++		public OAEP_SHA224() { super(NativeCrypto.SHA224); }
++	}
++
++	public static final class OAEP_SHA256 extends OAEP {
++		public OAEP_SHA256() { super(NativeCrypto.SHA256); }
++	}
++
++	public static final class OAEP_SHA384 extends OAEP {
++		public OAEP_SHA384() { super(NativeCrypto.SHA384); }
++	}
++
++	public static final class OAEP_SHA512 extends OAEP {
++		public OAEP_SHA512() { super(NativeCrypto.SHA512); }
++	}
++}
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index d3fb1b4..117bcd8 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -503,6 +503,7 @@ srcs = [
+ 	'android/atl/crypto/IvParameters.java',
+ 	'android/atl/crypto/KeyGeneratorImpl.java',
+ 	'android/atl/crypto/NativeCrypto.java',
++	'android/atl/crypto/NativeKeys.java',
+ 	'android/atl/crypto/OpenSSLAeadCipher.java',
+ 	'android/atl/crypto/OpenSSLCipher.java',
+ 	'android/atl/crypto/OpenSSLEvpCipherAES.java',
+@@ -510,8 +511,9 @@ srcs = [
+ 	'android/atl/crypto/OpenSSLMessageDigest.java',
+ 	'android/atl/crypto/OpenSSLProvider.java',
+ 	'android/atl/crypto/OpenSSLRandom.java',
+-	'android/atl/crypto/OpenSSLRSASignature.java',
++	'android/atl/crypto/OpenSSLSignature.java',
+ 	'android/atl/crypto/OpenSSLStreamCipher.java',
++	'android/atl/crypto/RSACipher.java',
+ 	'android/atl/crypto/SecretKeyFactoryImpl.java',
+ 	'android/atl/CairoCanvas.java',
+ 	'android/atl/AgslProgram.java',

@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 231 of 231 on x86 and 228 of 228 on ARM.
+Working now: 236 of 236 on x86 and 233 of 233 on ARM.
 
 ## Tools
 
@@ -98,10 +98,11 @@ Working now: 231 of 231 on x86 and 228 of 228 on ARM.
 | PaperCraft | 0.14.4 | works | works |
 | PassVault | 2.2.5 | works | works |
 | Passwords to remember | 1.0.7 | works | works |
-| PDF Docket |  | not tested | not tested |
+| PDF Docket | 1.15.0 | works | works |
 | Persian Calendar | 10.2.0 | works | works |
 | phiola | 2.17 | works | works |
 | Phocid | 20261214 | works | works |
+| Privacy Friendly Finance | 2.3.2 | works | works |
 | Pushie | 2.3.0 | works | works |
 | Renkin | 2026.11.04 | works | works |
 | Reverb | 0.1.3 | works | works |
@@ -170,6 +171,7 @@ Working now: 231 of 231 on x86 and 228 of 228 on ARM.
 | Auxio | 4.1.5 | works | works |
 | Aves | 1.15.14 | works | works |
 | Fossify Gallery | 1.14.3 | works | works |
+| Fossify Music Player | 1.8.6 | works | works |
 | Helio | 3.18 | works | works |
 | Image Toolbox | 4.1.0-foss | works | works |
 | Jellyfin | 2.7.3 | works | works |
@@ -177,7 +179,7 @@ Working now: 231 of 231 on x86 and 228 of 228 on ARM.
 | LibreTube | 32.1 | works | works |
 | LISTEN.moe | 7.0.0 | works | works |
 | Materialious | 1.19.5 | works | works |
-| Metronome |  | not tested | not tested |
+| Metronome | 6.2.0 | works | works |
 | Musekit | 3.1.1 | works | works |
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
@@ -202,7 +204,7 @@ Working now: 231 of 231 on x86 and 228 of 228 on ARM.
 | Pocket Paint | 2.14.0 | works | works |
 | Poleidoscope | 0.1.0 | works | works |
 | Saber | 1.37.1 | works | works |
-| Sponka |  | not tested | not tested |
+| Sponka | 1.22.0 | works | works |
 | Tux Paint | 0.9.35 | works | works |
 
 ## Maps
