@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 222 of 222 on x86 and 219 of 219 on ARM.
+Working now: 223 of 223 on x86 and 220 of 220 on ARM.
 
 ## Tools
 
@@ -54,6 +54,7 @@ Working now: 222 of 222 on x86 and 219 of 219 on ARM.
 | GeoNotes | 1.8.0 | works | works |
 | GitNex | 15.1.0 | works | works |
 | Grace Launcher | 1.3.2 | works | works |
+| Groce |  | not tested | not tested |
 | Guitar Fretboard Trainer | 1.1 | works | works |
 | GymMane | 2.9.0 | works | works |
 | Home Assistant (with Google services) | 2026.12.3-full | works | works |
@@ -142,7 +143,7 @@ Working now: 222 of 222 on x86 and 219 of 219 on ARM.
 | KOReader | v2026.07.1 | works | works |
 | Librera | 10.3.0-fdroid | works | works |
 | Readrops | 2.1.1 | works | works |
-| Taison |  | not tested | not tested |
+| Taison | 1.3.0 | works | works |
 | Wikipedia | r/50625-r-2026-12-14 | works | works |
 | wuDict | 3.7.12 | works | works |
 
@@ -153,6 +154,7 @@ Working now: 222 of 222 on x86 and 219 of 219 on ARM.
 | AnkiDroid | 2.25.3 | works | works |
 | ChemistryLab | 1.1 | works | works |
 | Lecture français | 2.0 | works | works |
+| Poet Assistant |  | not tested | not tested |
 | Smouldering Durtles | 1.2.8 | works | works |
 
 ## Media

@@ -1379,3 +1379,17 @@ name = "Taison"
 package = "com.gent8.taison"
 kind = "reading"
 steps = ["see Welcome", "tap Dark", "wait 2", "see Welcome", "tap 50 96", "see Select a folder"]
+
+# its list of suggestions opens below the field while the next letters are typed
+[[app]]
+name = "Groce"
+package = "com.groce.app"
+kind = "tool"
+steps = ["wait 2", "tap 95.8 94.2", "see Weekly", "tap 23 19.9", "type Chee", "type se", "see Cheese"]
+
+# a text field that is as large as its text
+[[app]]
+name = "Poet Assistant"
+package = "ca.rmen.android.poetassistant"
+kind = "learning"
+steps = ["see COMPOSER", "tap 63.3 20.3", "see beautiful poetry", "tap 50 37.9", "type The moon", "type  is bright", "see The moon is bright"]
