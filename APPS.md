@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 230 of 231 on x86 and 227 of 228 on ARM.
+Working now: 231 of 231 on x86 and 228 of 228 on ARM.
 
 ## Tools
 
@@ -98,6 +98,7 @@ Working now: 230 of 231 on x86 and 227 of 228 on ARM.
 | PaperCraft | 0.14.4 | works | works |
 | PassVault | 2.2.5 | works | works |
 | Passwords to remember | 1.0.7 | works | works |
+| PDF Docket |  | not tested | not tested |
 | Persian Calendar | 10.2.0 | works | works |
 | phiola | 2.17 | works | works |
 | Phocid | 20261214 | works | works |
@@ -176,6 +177,7 @@ Working now: 230 of 231 on x86 and 227 of 228 on ARM.
 | LibreTube | 32.1 | works | works |
 | LISTEN.moe | 7.0.0 | works | works |
 | Materialious | 1.19.5 | works | works |
+| Metronome |  | not tested | not tested |
 | Musekit | 3.1.1 | works | works |
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
@@ -185,7 +187,7 @@ Working now: 230 of 231 on x86 and 227 of 228 on ARM.
 | Odeon | 2.1.1 | works | works |
 | Open Camera | 1.57.1 | works | works |
 | Phonograph Plus | 1.12.1 | works | works |
-| PipePipe | 5.7.1 | **fails**: “Blender/views” did not appear | **fails**: “Blender/views” did not appear |
+| PipePipe | 5.7.1 | works | works |
 | VLC | 3.7.2 | works | works |
 | Wolf Gallery | 4.1 | works | works |
 
@@ -200,6 +202,7 @@ Working now: 230 of 231 on x86 and 227 of 228 on ARM.
 | Pocket Paint | 2.14.0 | works | works |
 | Poleidoscope | 0.1.0 | works | works |
 | Saber | 1.37.1 | works | works |
+| Sponka |  | not tested | not tested |
 | Tux Paint | 0.9.35 | works | works |
 
 ## Maps

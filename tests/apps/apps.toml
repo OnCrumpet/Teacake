@@ -1448,3 +1448,16 @@ name = "PDF Docket"
 package = "me.d3sox.pdfwallet"
 kind = "tool"
 steps = ["see No documents yet", "tap 15.3 68", "wait 4", "type ~/Documents/testpage.pdf", "wait 1", "key Return", "see Teacake test page"]
+
+[[app]]
+name = "Fossify Music Player"
+package = "org.fossify.musicplayer"
+kind = "media"
+asks = true
+steps = ["see use your files", "tap 86 75", "wait 4", "tap 83.8 9.7", "see 230 Hz", "tap 50 60", "see Heavy Metal", "tap Rock", "wait 1", "gone Heavy Metal", "see 230 Hz"]
+
+[[app]]
+name = "Privacy Friendly Finance"
+package = "org.secuso.privacyfriendlyfinancemanager"
+kind = "tool"
+steps = ["see Welcome", "tap 4.5 96.5", "see No transactions found", "tap 95.5 94", "wait 2", "see Amount"]
