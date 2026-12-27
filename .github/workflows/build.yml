@@ -62,6 +62,6 @@ jobs:
         run: |
           version=v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           gh release create "$version" --draft --target "$GITHUB_SHA" --title "Teacake ${version#v}" \
-            --generate-notes dist/*
+            --notes-file "packaging/notes/${version#v}.md" --generate-notes dist/*
         env:
           GH_TOKEN: ${{ github.token }}
