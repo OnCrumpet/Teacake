@@ -1342,3 +1342,21 @@ name = "Readrops"
 package = "com.readrops.app"
 kind = "reading"
 steps = ["see Choose an account", "tap Local account", "wait 2", "see Articles"]
+
+[[app]]
+name = "PixaPencil"
+package = "com.therealbluepandabear.pixapencil"
+kind = "drawing"
+steps = ["see interactive tutorial", "tap 94 82", "gone Welcome", "tap 94 82", "see New Project", "tap 50 19", "type Cat", "tap 50 28", "type 16", "tap 50 36.5", "type 16", "tap 94 94.5", "wait 3", "gone New Project", "changes drag 40 40 60 60"]
+
+[[app]]
+name = "hwloc"
+package = "com.hwloc.lstopo"
+kind = "tool"
+steps = ["see Package", "tap Options", "see Factorize", "tap Physical", "tap APPLY", "gone Factorize", "see Package"]
+
+[[app]]
+name = "Athena"
+package = "dev.sebaubuntu.athena"
+kind = "tool"
+steps = ["see Biometrics", "tap Build", "see Fingerprint"]

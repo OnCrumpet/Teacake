@@ -417,11 +417,17 @@ def main():
     bad = 0
     # the next apps come while one is used: F-Droid sends some of them slower than they are tested
     pool = ThreadPoolExecutor(4)
-    files = [pool.submit(app_file, app, options.downloads) for app in apps]
-    for app, file in zip(apps, files):
+    waiting = collections.deque((app, pool.submit(app_file, app, options.downloads), True) for app in apps)
+    while waiting:
+        app, file, first = waiting.popleft()
         if options.fresh:
             teacake("uninstall", app["package"])
         result = use(app, options.shots, file, options.look)
+        if result["result"] == "not tested" and first:
+            # F-Droid can be out of reach for minutes: once more after all others
+            print(f"{result['name']} later: {result['reason']}", flush=True)
+            waiting.append((app, pool.submit(app_file, app, options.downloads), False))
+            continue
         bad += result["result"] in ("fails", "not tested")
         print("RESULT", json.dumps(result, ensure_ascii=False), flush=True)
         if options.log:
