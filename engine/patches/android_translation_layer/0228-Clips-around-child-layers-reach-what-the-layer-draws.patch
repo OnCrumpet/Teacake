@@ -1,0 +1,46 @@
+From 140a2e0f730d51823d7d11ec6cd56bd425bfd818 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 09:29:10 +0000
+Subject: [PATCH] Clips around child layers reach what the layer draws,
+ Activity.hasWindowFocus() tells the truth
+
+A render node recorded into another one leaves a stub that its real content replaces later. The stub had no size, and
+GtkSnapshot leaves out a clip whose content lies within it, so a clip that has the corner (0,0) inside was lost: the
+refresh spinner that Compose keeps above a page showed as a circle over the page's head (MusicSearch).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl-jni/graphics/android_view_RenderNode.c | 4 +++-
+ src/api-impl/android/app/Activity.java              | 3 ++-
+ 2 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl-jni/graphics/android_view_RenderNode.c b/src/api-impl-jni/graphics/android_view_RenderNode.c
+index b7d0a57..cbb282b 100644
+--- a/src/api-impl-jni/graphics/android_view_RenderNode.c
++++ b/src/api-impl-jni/graphics/android_view_RenderNode.c
+@@ -272,7 +272,9 @@ JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativeAddStubNode(JNIEnv *e
+ 		.blue = 0.f,
+ 		.alpha = 0.f,
+ 	};
+-	GskRenderNode *stub_node = gsk_color_node_new(&rgba, &GRAPHENE_RECT_INIT(0.0f, 0.0f, 0.0f, 0.0f));
++	/* GtkSnapshot leaves out a clip that its content does not reach, so the stub, whose child may come to lie
++	 * anywhere, has to reach beyond every clip (the refresh spinner above a page in Compose showed) */
++	GskRenderNode *stub_node = gsk_color_node_new(&rgba, &GRAPHENE_RECT_INIT(-4e6f, -4e6f, 8e6f, 8e6f));
+ 	gtk_snapshot_append_node(snapshot, stub_node);
+ 	gsk_render_node_unref(stub_node);
+ 	return _INTPTR(stub_node);
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 5f32d5f..d962962 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -1754,7 +1754,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 	}
+ 
+ 	public boolean hasWindowFocus() {
+-		return true; // FIXME?
++		View decor = window != null ? window.peekDecorView() : null;
++		return decor != null && decor.hasWindowFocus();
+ 	}
+ 
+ 	/* AOSP Activity.isResumed() (@hide, final there): mResumed, here as in dump(). Not final here, so an app

@@ -19,7 +19,7 @@ steps = ["tap 97.5 96.5", "wait 2", "tap 97.5 96.5", "wait 2", "tap 97.5 96.5", 
 name = "NewPipe"
 package = "org.schabi.newpipe"
 kind = "media"
-steps = ["try OK", "tap 96.5 12.5", "type big buck bunny", "key Return", "see Blender|bunny"]
+steps = ["try OK", "tap 96.5 12.5", "type big buck bunny", "key Return", "see Blender|views"]
 
 [[app]]
 name = "AntennaPod"
@@ -1399,7 +1399,7 @@ steps = ["see COMPOSER", "tap 63.3 20.3", "see beautiful poetry", "tap 50 37.9",
 name = "F-Droid"
 package = "org.fdroid.fdroid"
 kind = "tool"
-steps = ["wait 30", "see Most downloaded", "wait 5", "tap 3.3 18.2", "wait 3", "tap 18.3 9.3", "type kiss launcher", "see TinyBit|Blazingly", "tap 17.8 20.2", "see Matthieu Bacconnier|Install"]
+steps = ["wait 8", "tap 49 94.7", "wait 3", "tap 49 94.7", "wait 20", "see Most downloaded", "wait 5", "tap 3.3 18.2", "wait 3", "tap 18.3 9.3", "type kiss launcher", "see TinyBit|Blazingly", "tap 17.8 20.2", "see Matthieu Bacconnier|Install"]
 
 [[app]]
 name = "Thunderbird"
@@ -1417,7 +1417,7 @@ steps = ["see Privacy by default", "tap Sign in", "see Username or email", "type
 name = "PipePipe"
 package = "InfinityLoop1309.NewPipeEnhanced"
 kind = "media"
-steps = ["see Support the Project", "tap 54.5 59.3", "wait 2", "tap 89.4 9.8", "type big buck bunny", "key Return", "see Blender|bunny"]
+steps = ["see Support the Project|Announcement|What's New", "try OK|NO", "wait 1", "try OK|NO", "wait 1", "try OK|NO", "wait 2", "tap 89.4 9.8", "type big buck bunny", "key Return", "see Blender|views"]
 
 [[app]]
 name = "DAVx5"
