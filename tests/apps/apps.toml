@@ -1178,7 +1178,8 @@ steps = ["see Home screen", "tap App list", "gone Widget screen"]
 name = "AELF"
 package = "co.epitre.aelf_lectures"
 kind = "reading"
-steps = ["see AUJOURD"]
+# it opens yesterday's last prayer shortly after midnight
+steps = ["see AUJOURD|HIER"]
 
 [[app]]
 name = "UnicodePad"
@@ -1308,3 +1309,9 @@ name = "SchildiChat"
 package = "de.spiritcroc.riotx"
 kind = "communication"
 steps = ["tap Get started", "tap Custom server", "see Address|Continue"]
+
+[[app]]
+name = "Aves"
+package = "deckers.thibault.aves.libre"
+kind = "media"
+steps = ["see Terms of Service", "tap 93 57", "wait 1", "tap 70 63.5", "see COLLECTION|Collection"]
