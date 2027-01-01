@@ -109,6 +109,33 @@ impl Droidloom {
         .is_ok_and(|answer| answer["state"] == "running")
     }
 
+    /// Watches an app that has just opened until it shows something. False also
+    /// when that cannot be seen.
+    pub fn stays_blank(&self, package: &str) -> bool {
+        let Ok(adb) = self.adb() else { return false };
+        let deadline = Instant::now() + Duration::from_secs(25);
+        loop {
+            // It takes Android a few seconds, and fails while the app draws.
+            let screen = adb.run(Code::General, |c| {
+                c.args(["exec-out", "uiautomator", "dump", "/dev/tty"]);
+            });
+            let shows = screen.ok().and_then(|screen| shows(&screen, package));
+            if shows == Some(true) || Instant::now() >= deadline {
+                return shows == Some(false);
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    pub fn close(&self, package: &str) {
+        if let Ok(adb) = self.adb() {
+            // If this fails, the app stays as it is.
+            let _ = adb.run(Code::General, |c| {
+                c.args(["shell", "am", "force-stop", package]);
+            });
+        }
+    }
+
     /// Whether Android surely does not have this app.
     fn lacks(&self, package: &str) -> bool {
         self.installed()
@@ -136,6 +163,20 @@ impl Droidloom {
             }
         }
     }
+}
+
+/// Whether there is a word or a described picture on the screen; none when this
+/// app is not in front.
+fn shows(screen: &str, package: &str) -> Option<bool> {
+    let any = |attribute: &str| {
+        screen
+            .split(attribute)
+            .skip(1)
+            .any(|value| !value.starts_with('"'))
+    };
+    screen
+        .contains(&format!("package=\"{package}\""))
+        .then(|| any(" text=\"") || any(" content-desc=\""))
 }
 
 fn not_installed(package: &str) -> Error {
@@ -394,6 +435,19 @@ mod tests {
         ] {
             assert_eq!(used_by(settings.as_bytes()), expected);
         }
+    }
+
+    #[test]
+    fn tells_a_blank_window() {
+        let screen = |text: &str| {
+            format!(
+                r#"<hierarchy rotation="0"><node index="0" text="" package="a.a" content-desc=""><node index="0" text="{text}" package="a.a" content-desc="" /></node></hierarchy>"#
+            )
+        };
+        assert_eq!(shows(&screen(""), "a.a"), Some(false));
+        assert_eq!(shows(&screen("Sign in"), "a.a"), Some(true));
+        assert_eq!(shows(&screen(""), "b.b"), None);
+        assert_eq!(shows("ERROR: null root node", "a.a"), None);
     }
 
     #[test]

@@ -158,7 +158,15 @@ pub fn open(package: &str) -> Result<()> {
         return Err(Error::new(code, problem.reason()));
     }
     // Droidloom opens no https links in apps, so not the page's web address.
-    engine.launch(STORE, Some(&format!("market://details?id={package}")))
+    let page = format!("market://details?id={package}");
+    engine.launch(STORE, Some(&page))?;
+    // Opened together with a new Android, its window now and then stays blank
+    // for good, until it is closed and opened again.
+    if !status.running && engine.stays_blank(STORE) {
+        engine.close(STORE);
+        engine.launch(STORE, Some(&page))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
