@@ -51,6 +51,8 @@ ENGINE = "io.github.Jimbambuli.ApkStarter"
 ABI = {"x86_64": "x86_64", "aarch64": "arm64-v8a"}[platform.machine()]
 FIRST_WINDOW = 120
 PATIENCE = 45
+MICROG = "com.google.android.gms"
+INSTALLED = Path("installed")                   # instead of an app's file: microG, which the engine installs itself
 
 
 class Failed(Exception):
@@ -114,6 +116,8 @@ def app_file(app, folder):
     """The app's file; the newest one on F-Droid with code for this computer, or
     with code for `abi` only. When none fits, the newest one for 64-bit ARM, which
     needs a translator here, or the newest one, which cannot run."""
+    if app["package"] == MICROG:
+        return INSTALLED
     if url := app.get("url", {}):
         url = url if isinstance(url, str) else url.get(ABI)
         if url is None:
@@ -151,11 +155,18 @@ def app_file(app, folder):
     return arm or first
 
 
+def microg(*command):
+    """Has the engine set up or remove microG, its stand-in for Google's services."""
+    answer = run("flatpak", "run", "--branch=teacake", "--env=APK_STARTER_MENU_ENTRIES=0", ENGINE, *command)
+    if answer.returncode:
+        raise Failed(f"microG, {command[0]}: {answer.stderr.strip()[-300:]}")
+
+
 def allow_files(package):
-    """Answers the engine's question about the user's files beforehand, for the apps whose steps do not."""
+    """Answers the engine's questions about files, location and camera beforehand, for the apps whose steps do not."""
     settings = Path.home() / ".var/app" / ENGINE / "data/settings.json"
     known = json.loads(settings.read_text()) if settings.exists() else {}
-    known.setdefault("apps", {}).setdefault(package, {})["allowed"] = ["storage"]
+    known.setdefault("apps", {}).setdefault(package, {})["allowed"] = ["storage", "location", "camera"]
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps(known))
 
@@ -365,8 +376,10 @@ def use(app, shots, file, look):
             teacake("uninstall", app["package"])
         if not app.get("asks"):
             allow_files(app["package"])
+        if app.get("microg"):
+            microg("--setup-microg")
         start = time.monotonic()
-        answer = teacake("open", str(path))
+        answer = teacake("launch", app["package"]) if path == INSTALLED else teacake("open", str(path))
         if not answer["ok"]:
             raise Failed(answer["error"]["message"])
         result |= {key: answer["data"].get(key) for key in ("version_name", "abis", "engine")}
@@ -401,6 +414,8 @@ def use(app, shots, file, look):
             if not windows():
                 break
             time.sleep(0.25)
+        if app.get("microg"):                           # the other apps are tested without it
+            run("flatpak", "run", "--branch=teacake", "--env=APK_STARTER_MENU_ENTRIES=0", ENGINE, "--remove", MICROG, "--purge")
 
 
 def engine_log(path):
@@ -411,11 +426,11 @@ def engine_log(path):
     lines = [line for line in text.splitlines() if "packed reloc" not in line]
     problem = r"bionic_linker|Exception|Error|FATAL|[Ff]atal|SIG[A-Z]|Caused|^\s+at |#\d\d pc "
     stacks = re.split(r'^.*?(?="[^"]+" (?:daemon )?prio=)', threads, flags=re.MULTILINE)
-    wanted = [stack for name in ("main", "SDL", "GL", "Thread-") for stack in stacks if stack.startswith(f'"{name}')]
+    wanted = [stack for name in ("main", "SDL", "GL", "Thread-", "pool-") for stack in stacks if stack.startswith(f'"{name}')]
     problems = [line for line in lines if re.search(problem, line)]
     if len(problems) > 100:                             # the first one is often the cause of all the others
         problems = problems[:50] + ["…"] + problems[-50:]
-    chosen = problems + ["…"] + lines[-15:] + [line for stack in wanted[:6] for line in stack.splitlines()[:40]]
+    chosen = problems + ["…"] + lines[-25:] + [line for stack in wanted[:6] for line in stack.splitlines()[:40]]
     return [f"LOG {line[:600]}" for line in chosen]
 
 

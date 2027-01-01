@@ -1,7 +1,7 @@
 # The apps that Teacake is tested with, and what "works" means for each: steps
 # that use what the app is for. use.py explains them. An app that fails stays
 # here. With `asks` the steps answer the question about the user's files; for all
-# others it is answered before. Apps come from F-Droid, or from their makers' own releases with `url`.
+# others it is answered before. With `microg` the engine gets microG for this test. Apps come from F-Droid, or from their makers' own releases with `url`.
 
 [[app]]
 name = "VLC"
@@ -193,6 +193,13 @@ package = "com.x8bit.bitwarden"
 kind = "Google services"
 url = "https://github.com/bitwarden/android/releases/latest/download/com.x8bit.bitwarden.apk"
 steps = ["try I understand|Understood", "tap Log in|Create account", "see Email"]
+
+[[app]]
+name = "microG settings"
+package = "com.google.android.gms"
+kind = "Google services"
+microg = true
+steps = ["tap Self-Check", "see Package signature|spoofing|correct signature", "wait 1"]
 
 [[app]]
 name = "Immich"
@@ -486,6 +493,7 @@ steps = ["wait 100", "see First-run setup|Welcome", "tap 62 94", "wait 5", "see 
 
 [[app]]
 name = "Home Assistant (with Google services)"
+microg = true
 package = "io.homeassistant.companion.android"
 kind = "tool"
 url = "https://github.com/home-assistant/android/releases/latest/download/app-full-release.apk"
@@ -1542,3 +1550,9 @@ name = "8-Bit Wonders"
 package = "de.rainerhock.eightbitwonders"
 kind = "game"
 steps = ["wait 3", "try OK", "wait 1", "tap 9 22", "wait 15", "type print 234567+1", "key Return", "wait 1", "see 234568"]
+
+[[app]]
+name = "LiveTempo"
+package = "it.livetempo.app"
+kind = "media"
+steps = ["see Manage your playlists", "see English"]
