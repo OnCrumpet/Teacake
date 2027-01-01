@@ -1,0 +1,30 @@
+From 6f2cfa57d40152439f9a3a1adf8326b2c85c03a5 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 14:23:01 +0000
+Subject: [PATCH] Gecko draws pages in the app's own process, without a profile
+ made for it
+
+Its GPU service is refused, as on phones where it cannot start. WebLibre took the profile
+folder that the starter prepared for an old one and stopped.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/app/ContextImpl.java | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index 6c32efc..e6de266 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -324,6 +324,10 @@ public final class ContextImpl extends Context {
+ 		if (targetApp == null) {
+ 			return false;
+ 		}
++		/* Gecko's GPU process would draw into the window, which exists in this process only. Gecko goes on without it
++		 * when it cannot be started. */
++		if (intent.getComponent() != null && "org.mozilla.gecko.process.GeckoChildProcessServices$gpu".equals(intent.getComponent().getClassName()))
++			return false;
+ 		String processName = otherServiceProcess(targetApp, intent);
+ 		if (processName != null)
+ 			return ATLProcess.bindService(intent, serviceConnection, processName, null);

@@ -26,13 +26,16 @@ moves it to the other. You can also choose for each app.
   starts the app, and a newer file updates it.
 - Starts Droidloom when an app needs it.
 - Puts each app into the desktop's menu, without asking.
+- Checks each app's signature before it installs it, as Android does. It refuses
+  apps that were changed after their maker signed them, and updates that come
+  from someone else than the installed app.
 - Says in plain words why an app cannot run, such as code for 32-bit
   processors only.
 
 ## Install
 
 Teacake is an early version. Take the file for your system from the
-[releases](https://github.com/AndrewGBest/teacake/releases), or make them
+[releases](https://github.com/OnCrumpet/Teacake/releases), or make them
 yourself with `packaging/build.sh`:
 
 - Debian, Ubuntu, Mint: `sudo apt install ./teacake_*_amd64.deb`
@@ -47,9 +50,13 @@ a double-click on an app opens it with Teacake (`install.sh` does it for you):
     teacake register
 
 On the first double-click without an engine, Teacake offers to install APK
-Starter. It takes the build with [Teacake's fixes](engine/README.md), and the
-official one if a release has none. For Droidloom, run
+Starter. It takes the build with [Teacake's fixes](engine/README.md) that belongs
+to your version, and checks it. After an update of Teacake, run `teacake setup` to
+get the new one; `teacake engines` tells whether you have it. For Droidloom, run
 `teacake setup droidloom` in a terminal.
+
+Each release has the checksums of its files in `SHA256SUMS`. To check what you
+downloaded: `sha256sum --check --ignore-missing SHA256SUMS`
 
 ## Commands
 
@@ -72,11 +79,12 @@ an X11 display, as of December 2026:
 
 | | |
 |---|---|
-| 90 apps in APK Starter with Teacake's fixes | Each is installed, opened and used by a script that taps, types and looks at the screen. 89 pass on x86-64 and 85 of 87 on ARM. [APPS.md](APPS.md) has the list and why the others fail |
+| 142 apps in APK Starter with Teacake's fixes | Each is installed, opened and used by a script that taps, types and looks at the screen. 141 pass on x86-64 and 138 of 139 on ARM. [APPS.md](APPS.md) has the list and why the other one fails |
 | Apps with code for 64-bit ARM only, on x86-64 | Work through APK Starter's translator, for example the game osu! |
 | A double-click in Thunar (Xfce), Nautilus (GNOME) and Dolphin (KDE) | Opens the test app |
-| First open of an app | 1.5 to 30 seconds until the window; games with their own large files take longest |
-| Opening it again | Under a second for the test app |
+| Speed on a machine with 4 processor cores and no graphics card: Fossify Calendar, AntennaPod and Tasks | A new app shows its first picture after 2 to 3 seconds (the published APK Starter 0.9.6: 12 to 15), later starts take 0.8 to 0.9 seconds (1.3 to 1.7). Games with large files of their own take longer |
+| The same with only 1 core: Fossify Calendar and Tasks | 7 to 8 seconds the first time (30 to 36), later 1.3 to 1.5 (2 to 5) |
+| Memory of these apps | 256 to 294 MB (351 to 390) |
 | NVIDIA graphics (an RTX 2080 Ti on Ubuntu 26.04, GNOME and Wayland), with NVIDIA's own driver 595 | A race in SuperTuxKart, osu!, RetroArch, VLC and the browser Cromite work. Teacake fetches the driver's Flatpak part by itself |
 | Webcam and location in APK Starter with Teacake's fixes, on GNOME 50 | The desktop asks for permission the first time. Two QR code scanners and a camera app work with a (simulated) webcam, which is both the back and the front camera; two location apps show the desktop's position |
 | Droidloom on the same NVIDIA computer | A script opened the 81 apps of a list much like the one in APPS.md: 80 show their first screen, each in its own window. The last one, the emulator Dolphin, needs USB support that Droidloom lacks; Teacake opens it in APK Starter instead. A new app opens after 2 to 19 seconds, or 10 seconds for a small one when Android is not running yet |
@@ -107,7 +115,14 @@ Known not to work:
 - In APK Starter, apps that lock themselves ask for one PIN, which you choose the
   first time. It keeps others at your computer out of the app; it does not
   encrypt the app's files.
-- Teacake does not check apps for bad intentions. The next section says what
+- In APK Starter, alarms and reminders of an app also come when its window is
+  closed: a small process (about 9 MB) waits for them. While an alarm is set,
+  your desktop also starts that process when you log in (seen in its settings,
+  where you can turn it off). Desktops without that service, such as plain
+  window managers, start it once you have opened the app again.
+- In APK Starter, apps find printers, players and other devices in your network by
+  themselves. A firewall that blocks multicast DNS (UDP port 5353) hides them.
+- Teacake checks who signed an app, but not whether it has bad intentions. The next section says what
   they can and cannot reach.
 
 ## Security and privacy
@@ -119,20 +134,33 @@ In APK Starter with Teacake's fixes, on Linux 5.19 or newer, every app has an
 area of its own that the Linux kernel guards (Landlock and seccomp):
 
 - It cannot read the data of other apps, or your home folder.
-- Pictures, Videos, Music and Documents are open to it (read only), and
-  Downloads, only if its manifest names Android's permission for them. An app
-  without it gets a folder of its own in Downloads.
+- Your files are closed to it until you allow them. An app that wants them asks,
+  as on Android, and APK Starter shows the question, so the app cannot answer it
+  itself. After a yes it can read Pictures, Videos, Music and Documents and use
+  Downloads. Without it, it has a folder of its own in Downloads. What an app
+  saves in Music, Pictures, Movies or Documents goes to that folder too, so apps
+  never change your files there.
+- An app that asks for the calendar or the contacts gets a calendar and a contact
+  list of its own, empty at first. It sees neither those of your desktop nor
+  those of other apps, and other apps do not see what it saves there. When it
+  adds an event or a contact through Android's own form, your desktop's calendar
+  or address book opens with it and asks you whether to take it in.
 - It is offline unless its manifest asks for the internet.
+- It cannot start programs outside of its area. The desktop offers that to
+  Flatpak apps; APK Starter keeps it from the Android apps by looking at every
+  connection that they make (from Linux 7.1 on, the kernel does that itself).
+- It cannot record sound until you allow it. An app that wants the microphone
+  asks, and APK Starter shows the question, as for your files. Apps reach the
+  desktop's sound server only through APK Starter, which refuses to record
+  without your yes. What other programs play, and their names, stay hidden.
 - For the webcam and the location the desktop asks you first.
 
 What this does not do yet:
 
-- Android asks you when an app wants a permission. Here, what the manifest names
-  is granted; you can switch permissions off for each app in APK Starter's window.
-- An app that is made to break out still has ways: it can ask the desktop to
-  start another program in APK Starter's Flatpak, which can read the data of the
-  other Android apps there. On X11, any program can also watch the keyboard.
-- The microphone is not guarded against an app's own native code.
+- Bluetooth, notifications and, on computers with a modem, text messages are
+  granted when the manifest names them. You can switch them off for each app in
+  APK Starter's window.
+- On X11, any program can watch the keyboard. Wayland does not have this fault.
 
 Droidloom runs a real Android system with Android's own rules for apps.
 
@@ -140,7 +168,7 @@ Droidloom runs a real Android system with Android's own rules for apps.
 
 Start it from a terminal with `TEACAKE_LOG=log.txt teacake open app.apk`; the
 file then holds what the engine and the app said. Please add it to the
-[issue](https://github.com/AndrewGBest/teacake/issues).
+[issue](https://github.com/OnCrumpet/Teacake/issues).
 
 ## Build
 

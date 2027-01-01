@@ -1,0 +1,28 @@
+From 91efe3615a0917fce1932a91fc28bed5a99a4aaa Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 02:21:12 +0000
+Subject: [PATCH] NinePatchDrawable: no padding reported when all sides are
+ zero
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/graphics/drawable/NinePatchDrawable.java | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+index b984b10..c3bd3ba 100644
+--- a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
++++ b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+@@ -90,9 +90,9 @@ public class NinePatchDrawable extends Drawable {
+ 	public boolean getPadding(Rect padding) {
+ 		if (mPadding != null) {
+ 			padding.set(mPadding);
+-			return true;
++			return (mPadding.left | mPadding.top | mPadding.right | mPadding.bottom) != 0;
+ 		}
+-		return false;
++		return super.getPadding(padding);
+ 	}
+ 
+ 	private ColorStateList tintList;

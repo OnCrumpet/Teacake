@@ -33,6 +33,19 @@ pub struct Installed {
     pub label: String,
 }
 
+/// Which engine it is, for programs that have to know what they get.
+#[derive(Debug, Default, Serialize)]
+pub struct State {
+    pub version: Option<String>,
+    /// The exact build, for a Flatpak: its commit.
+    pub build: Option<String>,
+    /// Whether it has Teacake's fixes. None for engines that need none.
+    pub fixes: Option<bool>,
+    /// Whether it is the build that belongs to this version of Teacake; if not,
+    /// `setup` installs that. None when no build belongs to it.
+    pub matches: Option<bool>,
+}
+
 /// What the desktop's menu needs to know about an installed app.
 pub struct MenuEntry {
     pub icon: Option<PathBuf>,
@@ -45,8 +58,18 @@ pub trait Engine {
     fn install(&self, file: &AppFile, launch: bool) -> Result<()>;
     /// Starts an installed app and returns once the engine has taken it.
     fn launch(&self, package: &str, link: Option<&str>) -> Result<()>;
-    fn uninstall(&self, package: &str) -> Result<()>;
+    fn uninstall(&self, package: &str, keep_data: bool) -> Result<()>;
     fn installed(&self) -> Result<Vec<Installed>>;
+    /// The installed app's own file, for an engine that leaves it to this
+    /// program to compare the signers of an update.
+    fn installed_file(&self, _package: &str) -> Option<PathBuf> {
+        None
+    }
+    /// Whether it has Teacake's fixes. None for engines that need none.
+    fn fixes(&self) -> Option<bool> {
+        None
+    }
+    fn state(&self) -> State;
     /// The menu entry to make for an installed app; none when the engine
     /// makes it.
     fn menu_entry(&self, _package: &str) -> Option<MenuEntry> {
@@ -73,10 +96,11 @@ impl EngineId {
         }
     }
 
-    pub fn setup(self) -> Result<()> {
+    /// `official` takes the engine as its makers publish it.
+    pub fn setup(self, official: bool) -> Result<()> {
         match self {
             EngineId::Droidloom => droidloom::setup(),
-            EngineId::ApkStarter => apk_starter::setup(),
+            EngineId::ApkStarter => apk_starter::setup(official),
         }
     }
 }

@@ -176,6 +176,7 @@ pub fn manifest(data: &[u8]) -> Option<Manifest> {
     let mut strings = None;
     let mut ids: Vec<u32> = Vec::new();
     let mut found = Manifest::default();
+    let mut in_application = false;
     for chunk in chunks(data.get(header..)?) {
         match chunk.kind {
             CHUNK_STRINGS if strings.is_none() => strings = Strings::new(&chunk),
@@ -189,6 +190,11 @@ pub fn manifest(data: &[u8]) -> Option<Manifest> {
             }
             CHUNK_START_ELEMENT => {
                 let (element, attributes) = start_element(&chunk, strings.as_ref()?, &ids)?;
+                in_application |= element == "application";
+                // What the app asks to see of others (<queries>) also has categories.
+                if element == "category" && !in_application {
+                    continue;
+                }
                 read_element(&mut found, &element, &attributes);
                 if found.has_start {
                     break;
@@ -247,8 +253,16 @@ fn read_element(found: &mut Manifest, element: &str, attributes: &[Attribute]) {
                 found.split_required |= a.value != 0;
             }
             ("application", Some(ATTR_LABEL), _) => found.label = a.text(),
-            ("action", Some(ATTR_NAME), _) => {
-                found.has_start |= a.text.as_deref() == Some("android.intent.action.MAIN");
+            // MAIN alone does not start an app from a menu
+            ("category", Some(ATTR_NAME), _) => {
+                found.has_start |= matches!(
+                    a.text.as_deref(),
+                    Some(
+                        "android.intent.category.LAUNCHER"
+                            | "android.intent.category.LEANBACK_LAUNCHER"
+                            | "android.intent.category.HOME"
+                    )
+                );
             }
             _ => {}
         }

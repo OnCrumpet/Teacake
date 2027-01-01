@@ -12,6 +12,7 @@ Steps:
     tap X Y         clicks at a place, in percent of the window
     hold X Y        presses there for a second
     drag X Y X Y    drags from the first place to the second
+    last TEXT       like tap, where the text is more than once: the last one
     try TEXT        like tap, but goes on when the text does not come
     type TEXT       types with the keyboard
     key KEY         presses a key, by its X name
@@ -25,16 +26,17 @@ Steps:
 
 import argparse
 import base64
+import collections
 import difflib
 import itertools
 import http.client
-import io
 import json
 import os
 import platform
 import re
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import urllib.request
@@ -87,13 +89,25 @@ def fetch(url, target):
             time.sleep(pause)
 
 
+DAY = 24 * 60 * 60
+# seconds before an app that could not be downloaded is tried again
+LATER = (0, 120, 300)
+DOWNLOADING = collections.defaultdict(threading.Lock)
+
+
 def download(url, path):
-    if not path.exists():
-        part = path.with_suffix(".part")
-        with open(part, "wb") as target:
-            fetch(url, target)
-        part.rename(path)
+    with DOWNLOADING[path]:
+        if not path.exists():
+            part = path.with_suffix(".part")
+            with open(part, "wb") as target:
+                fetch(url, target)
+            part.rename(path)
     return path
+
+
+def app_file_later(app, folder, pause):
+    time.sleep(pause)
+    return app_file(app, folder)
 
 
 def app_file(app, folder):
@@ -106,13 +120,25 @@ def app_file(app, folder):
             return None
         return download(url, folder / f"{app['package']}-{url.rsplit('/', 1)[1]}")
     package, only = app["package"], app.get("abi")
-    answer = io.BytesIO()
-    fetch(f"https://f-droid.org/api/v1/packages/{package}", answer)
-    versions = json.loads(answer.getvalue())["packages"]
-    arm = None
+    listed = folder / f"{package}.json"
+    if not listed.exists() or time.time() - listed.stat().st_mtime > DAY:
+        listed.unlink(missing_ok=True)
+        download(f"https://f-droid.org/api/v1/packages/{package}", listed)
+    versions = json.loads(listed.read_text())["packages"]
+    first = arm = missing = None
     for version in versions[:8]:
+        if version["versionCode"] in app.get("broken", []):
+            continue  # a release that cannot work anywhere
         name = f"{package}_{version['versionCode']}.apk"
-        path = download(f"https://f-droid.org/repo/{name}", folder / name)
+        try:
+            path = download(f"https://f-droid.org/repo/{name}", folder / name)
+        except urllib.error.HTTPError as error:
+            # listed, but gone or not there yet while F-Droid publishes
+            if error.code != 404:
+                raise
+            missing = error
+            continue
+        first = first or path
         abis = teacake("info", str(path)).get("data", {}).get("abis", [])
         if abis == [only] if only else not abis or ABI in abis:
             return path
@@ -120,7 +146,18 @@ def app_file(app, folder):
             arm = path
     if only:
         raise Failed(f"F-Droid has no version for {only} alone")
-    return arm or folder / f"{package}_{versions[0]['versionCode']}.apk"
+    if missing and not first:
+        raise missing
+    return arm or first
+
+
+def allow_files(package):
+    """Answers the engine's question about the user's files beforehand, for the apps whose steps do not."""
+    settings = Path.home() / ".var/app" / ENGINE / "data/settings.json"
+    known = json.loads(settings.read_text()) if settings.exists() else {}
+    known.setdefault("apps", {}).setdefault(package, {})["allowed"] = ["storage"]
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps(known))
 
 
 # The screen
@@ -176,11 +213,12 @@ def plain(text):
     return re.sub(r"[^\w]", "", text).lower()
 
 
-def find(text, readings):
-    """Where the text is, forgiving small reading mistakes."""
+def find(text, readings, last=False):
+    """Where the text is, the first time or the last, forgiving small reading mistakes."""
     for choice, found in itertools.product(text.split("|"), readings):
         wanted = [plain(word) for word in choice.split() if plain(word)]
-        for i in range(len(found) - len(wanted) + 1):
+        places = range(len(found) - len(wanted) + 1)
+        for i in reversed(places) if last else places:
             part = found[i : i + len(wanted)]
             if all(
                 difflib.SequenceMatcher(None, want, plain(have)).ratio() >= (0.8 if len(want) > 3 else 1)
@@ -211,10 +249,10 @@ class Screen:
     def click(self, x, y):
         run("xdotool", "mousemove", str(x), str(y), "sleep", "0.1", "click", "1")
 
-    def wait_for(self, text, patience, there=True):
+    def wait_for(self, text, patience, there=True, last=False):
         end = time.monotonic() + patience
         while True:
-            place = find(text, words(picture(self.scratch / "screen.png")))
+            place = find(text, words(picture(self.scratch / "screen.png")), last)
             if bool(place) == there:
                 return place
             if time.monotonic() > end:
@@ -242,11 +280,11 @@ class Screen:
         numbers = bool(places) and all(re.fullmatch(r"[\d.]+", place) for place in places)
         if verb == "tap" and numbers:
             self.click(*self.place(*places))
-        elif verb in ("tap", "try"):
-            place = self.wait_for(rest, PATIENCE if verb == "tap" else 6)
+        elif verb in ("tap", "last", "try"):
+            place = self.wait_for(rest, 6 if verb == "try" else PATIENCE, last=verb == "last")
             if place:
                 self.click(*place)
-            elif verb == "tap":
+            elif verb != "try":
                 raise Failed(f"no “{rest}” to tap")
         elif verb == "hold":
             x, y = self.place(*places)
@@ -258,7 +296,7 @@ class Screen:
                 run("xdotool", "mousemove", str(x + (to_x - x) * i // 20), str(y + (to_y - y) * i // 20), "sleep", "0.02")
             run("xdotool", "mouseup", "1")
         elif verb == "type":
-            run("xdotool", "type", "--delay", "60", rest)
+            run("xdotool", "type", "--delay", "100", rest)
         elif verb == "key":
             run("xdotool", "key", rest)
         elif verb == "see":
@@ -268,9 +306,9 @@ class Screen:
             if self.wait_for(rest, PATIENCE, there=False) is False:
                 raise Failed(f"“{rest}” stayed")
         elif verb == "moves":
-            for _ in range(5):
+            for i in range(5):
                 before = self.photo("before")
-                time.sleep(2)
+                time.sleep(2 + i * 0.17)  # not a whole number of a metronome's beats
                 if self.difference(before) > 0.2:
                     break
             else:
@@ -294,7 +332,7 @@ class Screen:
         time.sleep(1)
 
 
-def use(app, shots, downloads, look):
+def use(app, shots, file, look):
     name = app.get("name", app["package"])
     result = {"name": name, "package": app["package"], "kind": app.get("kind", ""), "machine": platform.machine()}
     screen, done = Screen(shots), []
@@ -303,7 +341,7 @@ def use(app, shots, downloads, look):
         picture(shots / f"{name.replace(' ', '-')}-{label}.png")
 
     try:
-        path = app_file(app, downloads)
+        path = file.result()
         if path is None:
             return result | {"result": "skipped", "reason": f"no version for {ABI}"}
         if app.get("parts"):
@@ -312,6 +350,8 @@ def use(app, shots, downloads, look):
             path = bundle.split(path, download)
             # the same app in one file may be there from an earlier test
             teacake("uninstall", app["package"])
+        if not app.get("asks"):
+            allow_files(app["package"])
         start = time.monotonic()
         answer = teacake("open", str(path))
         if not answer["ok"]:
@@ -351,14 +391,18 @@ def use(app, shots, downloads, look):
 
 
 def engine_log(path):
-    """What the engine and the app said about problems, their last words, and what the
-    main thread did if it was still running (use() asks for that)."""
+    """What the engine and the app said about problems, their last words, and what the main thread and
+    those that draw did if the app was still running (use() asks for that)."""
     text = path.read_text(errors="replace") if path.exists() else ""
     text, _, threads = text.partition("reacting to signal 3")
     lines = [line for line in text.splitlines() if "packed reloc" not in line]
     problem = r"bionic_linker|Exception|Error|FATAL|[Ff]atal|SIG[A-Z]|Caused|^\s+at |#\d\d pc "
-    _, main, stack = threads.partition('"main"')
-    chosen = [line for line in lines if re.search(problem, line)][-80:] + ["…"] + lines[-15:] + (main + stack).splitlines()[:40]
+    stacks = re.split(r'^.*?(?="[^"]+" (?:daemon )?prio=)', threads, flags=re.MULTILINE)
+    wanted = [stack for name in ("main", "SDL", "GL", "Thread-") for stack in stacks if stack.startswith(f'"{name}')]
+    problems = [line for line in lines if re.search(problem, line)]
+    if len(problems) > 100:                             # the first one is often the cause of all the others
+        problems = problems[:50] + ["…"] + problems[-50:]
+    chosen = problems + ["…"] + lines[-15:] + [line for stack in wanted[:6] for line in stack.splitlines()[:40]]
     return [f"LOG {line[:600]}" for line in chosen]
 
 
@@ -382,10 +426,20 @@ def main():
     if options.names:
         apps = [app for app in apps if {app["package"], app.get("name")} & set(options.names)]
     bad = 0
-    for app in apps:
+    # the next apps come while one is used: F-Droid sends some of them slower than they are tested
+    pool = ThreadPoolExecutor(4)
+    waiting = collections.deque((app, pool.submit(app_file, app, options.downloads), LATER) for app in apps)
+    while waiting:
+        app, file, pauses = waiting.popleft()
         if options.fresh:
             teacake("uninstall", app["package"])
-        result = use(app, options.shots, options.downloads, options.look)
+        result = use(app, options.shots, file, options.look)
+        if result["result"] == "not tested" and pauses:
+            # F-Droid can be out of reach for minutes: again after all others
+            print(f"{result['name']} later: {result['reason']}", flush=True)
+            again = pool.submit(app_file_later, app, options.downloads, pauses[0])
+            waiting.append((app, again, pauses[1:]))
+            continue
         bad += result["result"] in ("fails", "not tested")
         print("RESULT", json.dumps(result, ensure_ascii=False), flush=True)
         if options.log:

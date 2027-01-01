@@ -1,0 +1,167 @@
+From 52bde1e4679bc4fdbe4c15d0dcf2bcde6a1907e7 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 02:43:31 +0000
+Subject: [PATCH] Children are drawn through a view group's own drawChild():
+ shade beside open drawers, scrims of collapsing toolbars
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl-jni/views/android_view_View.c    | 48 +++++++++++++++++--
+ .../views/android_view_ViewGroup.c            |  3 +-
+ src/api-impl-jni/widgets/WrapperWidget.c      |  8 ++++
+ src/api-impl-jni/widgets/WrapperWidget.h      |  5 ++
+ src/api-impl/android/view/ViewGroup.java      |  1 +
+ 5 files changed, 61 insertions(+), 4 deletions(-)
+
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index 0f8ebfa..2e6fbf3 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -91,6 +91,44 @@ static void java_widget_dispose(GObject *java_widget)
+ 	/* GtkWidget's dispose releases the layout manager (with the view's weak reference) and the controllers */
+ 	G_OBJECT_CLASS(java_widget_parent_class)->dispose(java_widget);
+ }
++GtkWidget *drawing_child_of = NULL;
++
++/* AOSP ViewGroup.dispatchDraw(): each child is drawn by drawChild(), which layouts override to draw something below or
++ * above a child: the shade beside an open drawer, the color of a collapsed toolbar */
++static void draw_children_in_java(GtkWidget *widget, WrapperWidget *wrapper, GdkSnapshot *snapshot)
++{
++	JNIEnv *env = get_jni_env();
++	jobject canvas = wrapper->children_canvas;
++	GtkWidget *outer = drawing_child_of;
++	_SET_LONG_FIELD(canvas, "snapshot", _INTPTR(snapshot));
++	_SET_INT_FIELD(canvas, "width", wrapper->real_width);
++	_SET_INT_FIELD(canvas, "height", wrapper->real_height);
++	jlong time = g_get_monotonic_time() / 1000;
++	for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
++		if (!gtk_widget_get_mapped(child))
++			continue;
++		jobject view = WRAPPER_IS_WIDGET(child) && WRAPPER_WIDGET(child)->jobj ? (*env)->NewLocalRef(env, WRAPPER_WIDGET(child)->jobj) : NULL;
++		if (!view) {
++			gtk_widget_snapshot_child(widget, child, snapshot);
++			continue;
++		}
++		drawing_child_of = widget;
++		J__ViewGroup__drawChild(env, wrapper->jobj, canvas, view, time);
++		if ((*env)->ExceptionCheck(env)) {
++			(*env)->ExceptionDescribe(env);
++			(*env)->ExceptionClear(env);
++		}
++		(*env)->DeleteLocalRef(env, view);
++	}
++	drawing_child_of = outer;
++	J__GskCanvas__finishRecording(env, canvas, wrapper->jobj);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++	_SET_LONG_FIELD(canvas, "snapshot", 0);
++}
++
+ /* like GtkWidget's default, with the elevation shadow of each child below it */
+ static void java_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ {
+@@ -106,9 +144,13 @@ static void java_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ 		gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(origin.x, origin.y,
+ 		                                                    MAX((wrapper->laid_out ? wrapper->real_width : gtk_widget_get_width(parent)) - padding->left - padding->right, 0),
+ 		                                                    MAX((wrapper->laid_out ? wrapper->real_height : gtk_widget_get_height(parent)) - padding->top - padding->bottom, 0)));
+-	for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
+-		wrapper_widget_snapshot_shadow(widget, child, snapshot);
+-		gtk_widget_snapshot_child(widget, child, snapshot);
++	if (wrapper && wrapper->children_canvas && wrapper->jobj) {
++		draw_children_in_java(widget, wrapper, snapshot);
++	} else {
++		for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
++			wrapper_widget_snapshot_shadow(widget, child, snapshot);
++			gtk_widget_snapshot_child(widget, child, snapshot);
++		}
+ 	}
+ 	if (clip)
+ 		gtk_snapshot_pop(snapshot);
+diff --git a/src/api-impl-jni/views/android_view_ViewGroup.c b/src/api-impl-jni/views/android_view_ViewGroup.c
+index 3ff1386..a70f6c7 100644
+--- a/src/api-impl-jni/views/android_view_ViewGroup.c
++++ b/src/api-impl-jni/views/android_view_ViewGroup.c
+@@ -85,7 +85,8 @@ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChild(JNIEnv *env
+ 	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
+ 	GtkWidget *child = gtk_widget_get_parent(GTK_WIDGET(_PTR(child_ptr)));
+ 	GdkSnapshot *snapshot = GDK_SNAPSHOT(_PTR(snapshot_ptr));
+-	gtk_widget_queue_draw(child); // FIXME: why didn't compose UI invalidate the child?
++	if (drawing_child_of != widget)
++		gtk_widget_queue_draw(child); // FIXME: why didn't compose UI invalidate the child?
+ 	wrapper_widget_snapshot_shadow(widget, child, snapshot);
+ 	gtk_widget_snapshot_child(widget, child, snapshot);
+ }
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
+index 6a2251f..563d243 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.c
++++ b/src/api-impl-jni/widgets/WrapperWidget.c
+@@ -129,6 +129,9 @@ static void wrapper_widget_dispose(GObject *wrapper_widget)
+ 		if (wrapper->canvas)
+ 			_UNREF(wrapper->canvas);
+ 		wrapper->canvas = NULL;
++		if (wrapper->children_canvas)
++			_UNREF(wrapper->children_canvas);
++		wrapper->children_canvas = NULL;
+ 	}
+ 	G_OBJECT_CLASS(wrapper_widget_parent_class)->dispose(wrapper_widget);
+ }
+@@ -1452,6 +1455,9 @@ static int find_view_traits(JNIEnv *env, jobject jobj)
+ 	    || ((*env)->IsAssignableFrom(env, class, viewgroup_class)
+ 	        && _METHOD(class, "onInterceptHoverEvent", "(Landroid/view/MotionEvent;)Z") != _CACHED_METHOD(ViewGroup__onInterceptHoverEvent)))
+ 		traits |= VIEW_TAKES_HOVER;
++	if ((*env)->IsAssignableFrom(env, class, viewgroup_class)
++	    && _METHOD(class, "drawChild", "(Landroid/graphics/Canvas;Landroid/view/View;J)Z") != _CACHED_METHOD(ViewGroup__drawChild))
++		traits |= VIEW_DRAWS_CHILDREN;
+ 	(*env)->DeleteLocalRef(env, viewgroup_class);
+ 	(*env)->DeleteLocalRef(env, class);
+ 	return traits;
+@@ -1491,6 +1497,8 @@ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject job
+ 
+ 	if (traits & VIEW_COMPUTES_SCROLL)
+ 		wrapper->have_custom_computeScroll = true;
++	if ((traits & VIEW_DRAWS_CHILDREN) && !wrapper->children_canvas)
++		wrapper->children_canvas = _REF(J_new__GskCanvas(env, 0));
+ 
+ 	if (traits & VIEW_TAKES_KEYS) {
+ 		wrapper_widget_add_key_controller(wrapper, FALSE);
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
+index d53eb54..e0f0611 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.h
++++ b/src/api-impl-jni/widgets/WrapperWidget.h
+@@ -76,6 +76,8 @@ struct _WrapperWidget {
+ 	graphene_point_t effect_offset;
+ 	/* the view's matrix has no inverse (scale 0): laid out without it and not drawn (see native_layout()) */
+ 	gboolean singular_matrix;
++	/* the class overrides drawChild(): the children are drawn through it, on a canvas of its own */
++	jobject children_canvas;
+ };
+ 
+ struct _WrapperWidgetClass {
+@@ -98,9 +100,12 @@ enum view_traits {
+ 	VIEW_TAKES_KEYS = 1 << 5,
+ 	VIEW_TAKES_GENERIC_MOTION = 1 << 6,
+ 	VIEW_TAKES_HOVER = 1 << 7,
++	VIEW_DRAWS_CHILDREN = 1 << 8,
+ };
+ int view_traits(JNIEnv *env, jobject view);
+ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj);
++/* the group whose drawChild() is drawing a child now */
++extern GtkWidget *drawing_child_of;
+ void wrapper_widget_draw_through_java(WrapperWidget *wrapper, JNIEnv *env);
+ void wrapper_widget_queue_draw(WrapperWidget *wrapper);
+ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int height);
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index ee1bb9b..1986552 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -1860,6 +1860,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 		this.transition = transition;
+ 	}
+ 
++	@Export
+ 	public boolean drawChild(Canvas canvas, View child, long drawingTime) {
+ 		if (widget != 0 && child.widget != 0) // a child built on another thread gets its widget when added
+ 			GtkDrawing.draw(canvas, getWidth(), getHeight(), snapshot -> native_drawChild(widget, child.widget, snapshot));

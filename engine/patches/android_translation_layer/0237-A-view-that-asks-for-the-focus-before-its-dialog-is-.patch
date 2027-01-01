@@ -1,0 +1,27 @@
+From 4871a7add4e1b86b3f1f6d120611686d4d8535b1 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 12:38:48 +0000
+Subject: [PATCH] A view that asks for the focus before its dialog is shown
+ keeps it (Catima's card number)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl-jni/app/android_app_Activity.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
+index 8e0a3ae..c405f9a 100644
+--- a/src/api-impl-jni/app/android_app_Activity.c
++++ b/src/api-impl-jni/app/android_app_Activity.c
+@@ -730,6 +730,10 @@ static void pages_show(JNIEnv *env, GtkWidget *page)
+ 
+ 	if ((focus && !had_focus) || old_page == page)
+ 		return;
++	/* a view asked for the focus before its window was added (nativeRequestFocus()'s pending_focus) */
++	GtkWidget *new_focus = root ? gtk_root_get_focus(root) : NULL;
++	if (new_focus && gtk_widget_is_ancestor(new_focus, page))
++		return;
+ 	GWeakRef *ref = g_object_get_data(G_OBJECT(page), "atl-last-focus");
+ 	if (!ref) {
+ 		if (!had_focus)

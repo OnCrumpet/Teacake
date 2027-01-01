@@ -18,7 +18,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 SOURCE = "https://github.com/Jimbambuli/apk-starter.git"
-COMMIT = "24b2dc3"
+COMMIT = "f5b3a947651d80099fd2f4d6a60170b6fc65cc5e"
 ID = "io.github.Jimbambuli.ApkStarter"
 BRANCH = "teacake"
 # The same files (their checksums are checked) at places that answer reliably.
@@ -49,6 +49,10 @@ def main():
             if mirror := MIRRORS.get(part.get("url")):
                 part["mirror-urls"] = [part["url"]]
                 part["url"] = mirror
+            # A commit says it all, and stays valid when its branch moves on.
+            if part.get("commit"):
+                part.pop("branch", None)
+                part.pop("tag", None)
         if module["name"] == "apk-starter":
             continue
         for patch in sorted((HERE / "patches" / module["name"]).glob("*.patch")):

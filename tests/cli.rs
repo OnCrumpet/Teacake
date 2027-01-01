@@ -46,6 +46,27 @@ if [ "$1" = --install ] && [ -f "$HOME/no-menu" ]; then
 fi
 "#;
 
+/// Flatpak with the engine branches named in `$HOME/branches`.
+const FLATPAK: &str = r#"#!/bin/sh
+echo "flatpak $*" >>"$HOME/calls"
+case "$*" in
+list*) [ ! -f "$HOME/branches" ] || while read -r branch; do
+    printf 'io.github.Jimbambuli.ApkStarter\t%s\t0.9.6\n' "$branch"; done <"$HOME/branches" ;;
+info*) echo 0123abcd ;;
+*" --remove "*)
+    app=$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps/org.example.hello.apk
+    [ -f "$app" ] || { echo "not installed" >&2; exit 2; }
+    rm "$app" ;;
+esac
+"#;
+
+/// Downloads nothing.
+const CURL: &str = r#"#!/bin/sh
+echo "curl $*" >>"$HOME/calls"
+echo "curl: (22) The requested URL returned error: 404" >&2
+exit 22
+"#;
+
 struct Computer {
     folder: TempDir,
 }
@@ -255,7 +276,10 @@ fn failures_have_their_own_codes() {
         "INSTALL_FAILED_UPDATE_INCOMPATIBLE",
     )
     .unwrap();
-    check(&computer, &["open", &fixture("hello.apk")], 6, "install");
+    let update = ["open", &fixture("hello.apk")];
+    check(&computer, &update, 11, "other_signer");
+    fs::write(computer.path("refuse"), "INSTALL_FAILED_INTERNAL_ERROR").unwrap();
+    check(&computer, &update, 6, "install");
     check(
         &Computer::new(&[]),
         &["open", &fixture("hello.apk")],
@@ -371,4 +395,150 @@ fn uninstall_forgets_the_app() {
     );
     let (_, answer) = computer.json(&["open", &file]);
     assert_eq!(answer["data"]["installed"], true);
+}
+
+#[test]
+fn info_names_the_signer() {
+    let computer = Computer::new(&[]);
+    let signature = |file: &str| computer.json(&["info", file]).1["data"]["signature"].clone();
+    // As `apksigner verify --print-certs` gives it.
+    let hello = "d09db7571ac80d43cb40f3b2afaa2efac2121319a7c5e0ea0c3327890f0703fd";
+    for file in ["hello.apk", "hello.apks", "hello.xapk"] {
+        let expected = serde_json::json!({"valid": true, "scheme": "v3", "signers": [hello]});
+        assert_eq!(signature(&fixture(file)), expected, "{file}");
+    }
+    let jar = signature(&fixture("jar-signed.apk"));
+    assert_eq!(
+        (&jar["valid"], &jar["scheme"]),
+        (&true.into(), &"v1".into())
+    );
+    assert_ne!(signature(&fixture("other-signer.apk"))["signers"][0], hello);
+}
+
+#[test]
+fn a_changed_file_is_refused() {
+    let computer = droidloom();
+    for name in ["hello.apk", "jar-signed.apk"] {
+        let mut data = fs::read(fixture(name)).unwrap();
+        // In the program code, which nothing here reads.
+        let name_at = data.windows(11).position(|w| w == b"classes.dex");
+        let at = name_at.unwrap() + 100;
+        data[at] ^= 1;
+        let file = computer.path(name);
+        fs::write(&file, data).unwrap();
+        let file = file.to_str().unwrap();
+        let (_, answer) = computer.json(&["info", file]);
+        assert_eq!(answer["data"]["signature"]["valid"], false, "{answer}");
+        let (status, answer) = computer.json(&["open", file]);
+        assert_eq!(
+            (status, &answer["error"]["code"]),
+            (10, &"bad_signature".into()),
+            "{answer}"
+        );
+    }
+    assert!(computer.calls().is_empty());
+}
+
+#[test]
+fn an_update_from_another_signer_is_refused() {
+    let computer = Computer::new(&[("flatpak", FLATPAK)]);
+    fs::write(computer.path("branches"), "teacake\n").unwrap();
+    let apps = computer.path(".var/app/io.github.Jimbambuli.ApkStarter/data/apps");
+    fs::create_dir_all(&apps).unwrap();
+    let there = apps.join("org.example.hello.apk");
+    fs::copy(fixture("hello.apk"), &there).unwrap();
+    let open = |file: &str| computer.json(&["open", "--no-launch", &fixture(file)]);
+    let (status, answer) = open("other-signer.apk");
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (11, &"other_signer".into()),
+        "{answer}"
+    );
+    assert!(!computer.calls().iter().any(|c| c.contains("--install")));
+    assert_eq!(open("compact.apk").0, 0);
+    // Nobody can tell whose app it is, so nobody gets its data.
+    fs::write(&there, "damaged").unwrap();
+    assert_eq!(open("hello.apk").0, 11);
+}
+
+#[test]
+fn setup_never_takes_the_official_engine_unasked() {
+    let computer = Computer::new(&[("flatpak", FLATPAK), ("curl", CURL)]);
+    let (status, answer) = computer.json(&["setup"]);
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (4, &"no_engine".into()),
+        "{answer}"
+    );
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("404"), "{message}");
+    assert!(!computer.calls().iter().any(|c| c.contains("install")));
+    assert_eq!(computer.json(&["setup", "apk-starter", "--official"]).0, 0);
+    assert!(computer.calls()[0].ends_with(".flatpakref"));
+}
+
+#[test]
+fn engines_tell_which_build_they_are() {
+    let computer = Computer::new(&[("flatpak", FLATPAK)]);
+    let engine = || computer.json(&["engines"]).1["data"][1].clone();
+    assert_eq!(engine()["installed"], false);
+    assert_eq!(engine()["version"], Value::Null);
+    for (branches, fixes) in [("stable\n", false), ("stable\nteacake\n", true)] {
+        fs::write(computer.path("branches"), branches).unwrap();
+        let engine = engine();
+        assert_eq!(engine["installed"], true);
+        assert_eq!(engine["version"], "0.9.6");
+        assert_eq!(engine["build"], "0123abcd");
+        assert_eq!(engine["fixes"], fixes);
+        // This is no release, so no build belongs to it.
+        assert_eq!(engine["matches"], Value::Null);
+    }
+}
+
+/// A computer with Teacake's engine and the test app in it.
+fn with_app_in_flatpak() -> (Computer, PathBuf) {
+    let computer = Computer::new(&[("flatpak", FLATPAK)]);
+    fs::write(computer.path("branches"), "teacake\n").unwrap();
+    let data = computer.path(".var/app/io.github.Jimbambuli.ApkStarter/data");
+    fs::create_dir_all(data.join("apps")).unwrap();
+    let (status, answer) = computer.json(&["open", "--no-launch", &fixture("hello.apk")]);
+    assert_eq!(status, 0, "{answer}");
+    // What the engine does.
+    let there = data.join("apps/org.example.hello.apk");
+    fs::copy(fixture("hello.apk"), there).unwrap();
+    fs::create_dir_all(data.join("data/org.example.hello")).unwrap();
+    (computer, data)
+}
+
+#[test]
+fn an_app_from_the_engine_with_fixes_does_not_start_in_the_other() {
+    let (computer, _) = with_app_in_flatpak();
+    assert_eq!(computer.json(&["launch", "org.example.hello"]).0, 0);
+    fs::write(computer.path("branches"), "stable\n").unwrap();
+    computer.calls();
+    let file = fixture("hello.apk");
+    for arguments in [["launch", "org.example.hello"], ["open", &file]] {
+        let (status, answer) = computer.json(&arguments);
+        assert_eq!(status, 4, "{answer}");
+    }
+    assert!(!computer.calls().iter().any(|c| c.contains("flatpak run")));
+}
+
+#[test]
+fn kept_data_is_only_for_the_same_signer() {
+    let (computer, data) = with_app_in_flatpak();
+    let app = "org.example.hello";
+    assert_eq!(computer.json(&["uninstall", app, "--keep-data"]).0, 0);
+    assert!(!computer.calls().iter().any(|c| c.contains("--purge")));
+    let open = |file: &str| computer.json(&["open", "--no-launch", &fixture(file)]).0;
+    assert_eq!(open("other-signer.apk"), 11);
+    // Then without the data, which removes what was kept.
+    assert_eq!(computer.json(&["uninstall", app]).0, 0);
+    assert!(!data.join("data").join(app).exists());
+    assert_eq!(open("other-signer.apk"), 0);
+    let (status, answer) = computer.json(&["uninstall", app]);
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (9, &"not_installed".into())
+    );
 }

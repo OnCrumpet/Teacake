@@ -13,18 +13,23 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Engine, Installed, MenuEntry, abis, output, program, said};
+use super::{Engine, Installed, MenuEntry, State, abis, output, program, said};
 use crate::app::AppFile;
+use crate::brand;
 use crate::desktop::{Progress, has_new_entry_for_window};
 use crate::error::{Code, Error, Result};
 
 const FLATPAK: &str = "io.github.Jimbambuli.ApkStarter";
-/// Without Teacake's own build, the official one.
+/// The official build, for those who ask for it.
 const FLATPAK_REF: &str =
     "https://jimbambuli.github.io/apk-starter/io.github.Jimbambuli.ApkStarter.flatpakref";
 /// The branch of the build with Teacake's fixes (`engine/`), preferred when it
 /// is installed. The other one can stay next to it.
 const BRANCH: &str = "teacake";
+/// The commit in Flatpak of the build that belongs to this version, and the
+/// checksum of its file. Only a release knows them (`packaging/build.sh`).
+const COMMIT: Option<&str> = known(option_env!("TEACAKE_ENGINE_COMMIT"));
+const SHA256: Option<&str> = known(option_env!("TEACAKE_ENGINE_SHA256"));
 /// An app that ends with an error this soon after its start did not start.
 const EARLY: Duration = Duration::from_secs(3);
 
@@ -32,36 +37,57 @@ pub struct ApkStarter {
     flatpak: bool,
     /// Whether the Flatpak is Teacake's own build.
     own: bool,
+    /// Of a Flatpak, as its list has it: to ask the engine would start it.
+    version: Option<String>,
 }
 
-pub fn find() -> Option<ApkStarter> {
-    if program("apk-starter").is_some() {
-        return Some(ApkStarter {
-            flatpak: false,
-            own: false,
-        });
+const fn known(value: Option<&'static str>) -> Option<&'static str> {
+    match value {
+        Some(value) if !value.is_empty() => Some(value),
+        _ => None,
     }
+}
+
+/// Teacake's own build comes first, then one that the user put on `PATH`.
+pub fn find() -> Option<ApkStarter> {
+    let flatpak = flatpak();
+    let native = program("apk-starter").map(|_| ApkStarter {
+        flatpak: false,
+        own: false,
+        version: None,
+    });
+    match flatpak {
+        Some(flatpak) if flatpak.own => Some(flatpak),
+        flatpak => native.or(flatpak),
+    }
+}
+
+fn flatpak() -> Option<ApkStarter> {
     program("flatpak")?;
     // Not `flatpak info`: it refuses to answer when two branches are installed.
     let list = output(
-        Command::new("flatpak").args(["list", "--app", "--columns=application,branch"]),
+        Command::new("flatpak").args(["list", "--app", "--columns=application,branch,version"]),
         Code::NoEngine,
     )
     .ok()?;
     find_flatpak(&String::from_utf8_lossy(&list.stdout))
 }
 
-/// The engine in Flatpak's list of applications and branches.
+/// The engine in Flatpak's list of applications, branches and versions.
 fn find_flatpak(list: &str) -> Option<ApkStarter> {
-    let branches: Vec<&str> = list
+    let builds: Vec<(&str, &str)> = list
         .lines()
         .filter_map(|line| line.split_once('\t'))
         .filter(|(id, _)| id.trim() == FLATPAK)
-        .map(|(_, branch)| branch.trim())
+        .map(|(_, build)| build.split_once('\t').unwrap_or((build, "")))
+        .map(|(branch, version)| (branch.trim(), version.trim()))
         .collect();
-    (!branches.is_empty()).then(|| ApkStarter {
+    let own = builds.iter().find(|(branch, _)| *branch == BRANCH);
+    let (_, version) = own.or(builds.first())?;
+    Some(ApkStarter {
         flatpak: true,
-        own: branches.contains(&BRANCH),
+        own: own.is_some(),
+        version: (!version.is_empty()).then(|| (*version).to_owned()),
     })
 }
 
@@ -205,11 +231,28 @@ impl Engine for ApkStarter {
         Ok(())
     }
 
-    fn uninstall(&self, package: &str) -> Result<()> {
-        self.run(&[], Code::General, |c| {
-            c.args(["--remove", package, "--purge"]);
-        })
-        .map(drop)
+    fn uninstall(&self, package: &str, keep_data: bool) -> Result<()> {
+        let removed = self.run(&[], Code::General, |c| {
+            c.args(["--remove", package])
+                .args((!keep_data).then_some("--purge"));
+        });
+        // It gives no status of its own for an app that is not there.
+        let Err(error) = removed else { return Ok(()) };
+        let apps = self.installed();
+        if !apps.is_ok_and(|apps| apps.iter().all(|app| app.package != package)) {
+            return Err(error);
+        }
+        if !keep_data && self.flatpak && remove_kept_data(package)? {
+            return Ok(());
+        }
+        Err(Error::new(
+            Code::NotInstalled,
+            format!("{package} is not installed in APK Starter"),
+        ))
+    }
+
+    fn fixes(&self) -> Option<bool> {
+        Some(self.own)
     }
 
     /// A native build writes its own entry.
@@ -230,11 +273,70 @@ impl Engine for ApkStarter {
         })?;
         Ok(parse_list(&list))
     }
+
+    /// The engine compares the signers itself, but does not notice when a file
+    /// only claims to be from one. A native build keeps its apps elsewhere.
+    fn installed_file(&self, package: &str) -> Option<PathBuf> {
+        if !self.flatpak {
+            return None;
+        }
+        Some(data()?.join(format!("apps/{package}.apk"))).filter(|file| file.is_file())
+    }
+
+    fn state(&self) -> State {
+        let build = self.flatpak.then(|| self.commit()).flatten();
+        State {
+            version: self.version.clone().or_else(|| self.ask_version()),
+            fixes: self.fixes(),
+            matches: COMMIT.map(|commit| self.own && build.as_deref() == Some(commit)),
+            build,
+        }
+    }
+}
+
+impl ApkStarter {
+    fn ask_version(&self) -> Option<String> {
+        if self.flatpak {
+            return None;
+        }
+        let text = self
+            .run(&[], Code::General, |c| {
+                c.arg("--version");
+            })
+            .ok()?;
+        // "apk-starter 0.9.6 (ATL ..., ART ...)"
+        text.split_whitespace().nth(1).map(str::to_owned)
+    }
+
+    fn commit(&self) -> Option<String> {
+        let branch = if self.own { BRANCH } else { "" };
+        let mut command = Command::new("flatpak");
+        command.args(["info", "--show-commit", &format!("{FLATPAK}//{branch}")]);
+        let output = output(&mut command, Code::General).ok()?;
+        let commit = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        (output.status.success() && !commit.is_empty()).then_some(commit)
+    }
 }
 
 /// Where the Flatpak keeps the apps and their data.
 fn data() -> Option<PathBuf> {
     Some(env::home_dir()?.join(format!(".var/app/{FLATPAK}/data")))
+}
+
+/// Removes what an app saved that is gone itself; whether there was any.
+fn remove_kept_data(package: &str) -> Result<bool> {
+    let mut found = false;
+    for folder in ["data", "sandbox"] {
+        let Some(folder) = data().map(|data| data.join(folder).join(package)) else {
+            continue;
+        };
+        if folder.is_dir() {
+            fs::remove_dir_all(&folder)
+                .map_err(Error::with(Code::General, "cannot remove the app's data"))?;
+            found = true;
+        }
+    }
+    Ok(found)
 }
 
 /// Puts the game data where the app finds it as `Android/obb/PACKAGE` in its
@@ -275,24 +377,30 @@ fn parse_list(list: &str) -> Vec<Installed> {
         .collect()
 }
 
-/// Installs the build with Teacake's fixes that belongs to this version, or the
-/// official one when there is none.
-pub fn setup() -> Result<()> {
+/// Installs the build with Teacake's fixes that belongs to this version, also
+/// over an older or newer one. Never the official one unless asked: that lacks
+/// the fixes and does not keep the apps apart.
+pub fn setup(official: bool) -> Result<()> {
     if program("flatpak").is_none() {
         return Err(Error::new(
             Code::NoEngine,
             "APK Starter needs Flatpak. Install the package flatpak first",
         ));
     }
+    if official {
+        return install(&[FLATPAK_REF.as_ref()]);
+    }
+    if COMMIT.is_some()
+        && flatpak().is_some_and(|engine| engine.own && engine.commit().as_deref() == COMMIT)
+    {
+        return Ok(());
+    }
     let folder =
         tempfile::tempdir().map_err(Error::with(Code::NoEngine, "cannot make a folder"))?;
     let bundle = folder.path().join("engine.flatpak");
-    if download(&own_build(), &bundle) {
-        check(&bundle)?;
-        install(&["--bundle".as_ref(), bundle.as_os_str()])
-    } else {
-        install(&[FLATPAK_REF.as_ref()])
-    }
+    download(&own_build(), &bundle)?;
+    check(&bundle)?;
+    install(&["--bundle".as_ref(), bundle.as_os_str()])
 }
 
 fn own_build() -> String {
@@ -307,10 +415,9 @@ fn own_build() -> String {
 /// Flatpak does not check a bundle's origin, so a release knows the checksum of
 /// the one that belongs to it.
 fn check(bundle: &Path) -> Result<()> {
-    let expected = option_env!("TEACAKE_ENGINE_SHA256").unwrap_or_default();
-    if expected.is_empty() {
+    let Some(expected) = SHA256 else {
         return Ok(()); // not a release
-    }
+    };
     let sum = output(Command::new("sha256sum").arg(bundle), Code::NoEngine)?;
     if String::from_utf8_lossy(&sum.stdout)
         .split_whitespace()
@@ -326,8 +433,7 @@ fn check(bundle: &Path) -> Result<()> {
     ))
 }
 
-/// Whether the file could be downloaded.
-fn download(url: &str, path: &Path) -> bool {
+fn download(url: &str, path: &Path) -> Result<()> {
     let mut command = if program("curl").is_some() {
         let mut curl = Command::new("curl");
         curl.args(["-fsSL", "--retry", "3", "-o"]);
@@ -337,7 +443,18 @@ fn download(url: &str, path: &Path) -> bool {
         wget.args(["-q", "-O"]);
         wget
     };
-    output(command.arg(path).arg(url), Code::NoEngine).is_ok_and(|output| output.status.success())
+    let output = output(command.arg(path).arg(url), Code::NoEngine)?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(Error::new(
+        Code::NoEngine,
+        format!(
+            "APK Starter with {}'s fixes could not be downloaded from {url}: {}",
+            brand::NAME,
+            said(&output)
+        ),
+    ))
 }
 
 fn install(what: &[&OsStr]) -> Result<()> {
@@ -418,8 +535,10 @@ mod tests {
         let official = "org.gimp.GIMP\tstable\nio.github.Jimbambuli.ApkStarter\tstable\n";
         assert!(find_flatpak("org.gimp.GIMP\tteacake\n").is_none());
         assert!(!find_flatpak(official).unwrap().own);
-        let both = format!("{official}io.github.Jimbambuli.ApkStarter\tteacake\n");
-        assert!(find_flatpak(&both).unwrap().own);
+        let both = format!("{official}io.github.Jimbambuli.ApkStarter\tteacake\t0.9.6\n");
+        let engine = find_flatpak(&both).unwrap();
+        assert!(engine.own);
+        assert_eq!(engine.version.as_deref(), Some("0.9.6"));
     }
 
     #[test]

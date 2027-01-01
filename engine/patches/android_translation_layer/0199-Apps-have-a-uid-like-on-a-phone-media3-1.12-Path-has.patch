@@ -1,0 +1,53 @@
+From 9fa0c7432f3d41e7729dce5af0fea6ce3a267033 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sat, 26 Dec 2026 22:10:50 +0000
+Subject: [PATCH] Apps have a uid like on a phone (media3 1.12), Path has its
+ native field (androidx.graphics.path 1.1)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/graphics/Path.java |  5 +++++
+ src/api-impl/android/os/Process.java    | 11 +++++++++--
+ 2 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl/android/graphics/Path.java b/src/api-impl/android/graphics/Path.java
+index 9e5a366..74f8e1f 100644
+--- a/src/api-impl/android/graphics/Path.java
++++ b/src/api-impl/android/graphics/Path.java
+@@ -37,6 +37,11 @@ public class Path {
+ 		REVERSE_DIFFERENCE;
+ 	}
+ 
++	/* androidx.graphics.path 1.1 looks the field up when it is loaded and fails without it; on Android 14 and later it
++	 * reads paths with PathIterator and does not use it (WiFi Widget) */
++	@UnsupportedAppUsage
++	public final long mNativePath = 0;
++
+ 	private long builder;
+ 	private long path;
+ 	private FillType fillType = FillType.WINDING;
+diff --git a/src/api-impl/android/os/Process.java b/src/api-impl/android/os/Process.java
+index c5cf3e8..e84e22d 100644
+--- a/src/api-impl/android/os/Process.java
++++ b/src/api-impl/android/os/Process.java
+@@ -430,10 +430,17 @@ public class Process {
+ 	 * ATL: some applications like Whatsapp don't accept files with their own uid for security reasons, and here all
+ 	 * files have it, so they get a wrong one. An app for Android 9 or older may start programs from its own folder
+ 	 * (Android 10 and later refuse that to newer apps), and those see the real uid: Termux's compare it with the app's.
++	 * The wrong one is an app's uid like on a phone, the same each time: media3 1.12 plays nothing for a negative uid.
+ 	 */
+ 	public static void setUidFor(ApplicationInfo info) {
+-		if (info.targetSdkVersion < Build.VERSION_CODES.Q)
+-			sUid = Libcore.os.getuid();
++		int real = Libcore.os.getuid();
++		if (info.targetSdkVersion < Build.VERSION_CODES.Q) {
++			sUid = real;
++		} else {
++			sUid = FIRST_APPLICATION_UID + (info.packageName.hashCode() & 0x7fffffff) % (LAST_APPLICATION_UID - FIRST_APPLICATION_UID);
++			if (sUid == real)
++				sUid++;
++		}
+ 		info.uid = sUid;
+ 	}
+ 

@@ -1,0 +1,136 @@
+From 574bf077baf5aa1a573a4014fa9f6e7182eb5d1c Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sat, 26 Dec 2026 23:24:39 +0000
+Subject: [PATCH] Render nodes with a compositing layer: Porter-Duff modes see
+ only the node, the layer's paint shows
+
+Compose's CompositingStrategy.Offscreen; the introductions of Renkin and CairnGPS showed a black bar.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/atl/GskCanvas.java       | 10 ++++++
+ src/api-impl/android/graphics/RenderNode.java | 35 +++++++++++++++++++
+ 2 files changed, 45 insertions(+)
+
+diff --git a/src/api-impl/android/atl/GskCanvas.java b/src/api-impl/android/atl/GskCanvas.java
+index ae13ef4..bbccf29 100644
+--- a/src/api-impl/android/atl/GskCanvas.java
++++ b/src/api-impl/android/atl/GskCanvas.java
+@@ -160,6 +160,7 @@ public class GskCanvas extends DisplayListCanvas {
+ 			clipRect(left, top, right, bottom);
+ 		int op = layers > 0 || offscreen ? compositeOp(paint) : -1;
+ 		if (op >= 0 && native_pushComposite(snapshot, op)) {
++			composited = true;
+ 			compositing = true;
+ 			try {
+ 				if (clip)
+@@ -226,6 +227,14 @@ public class GskCanvas extends DisplayListCanvas {
+ 	/* set when a Porter-Duff mode was left out for want of a layer, see View.drawWithLayer() */
+ 	public boolean blend_without_layer;
+ 
++	/* what is recorded becomes a layer of its own (RenderNode.setUseCompositingLayer(), alpha). The one who records
++	 * isolates it, and only if a Porter-Duff mode was used in it: composited */
++	public boolean composited;
++
++	public void recordLayer() {
++		layers++;
++	}
++
+ 	/* AOSP Paint.setXfermode(): the Porter-Duff mode combines the drawing with what the layer holds, and like
+ 	 * Skia only where the drawing covers (for a bitmap its destination rectangle). GSK composite node: mask =
+ 	 * the coverage, drawn opaque, child = the drawing. Only inside saveLayer() or a bitmap; elsewhere the GSK
+@@ -237,6 +246,7 @@ public class GskCanvas extends DisplayListCanvas {
+ 			blend_without_layer = true;
+ 		if (compositing || (layers == 0 && !offscreen) || (op = compositeOp(paint)) < 0 || !native_pushComposite(snapshot, op))
+ 			return drawBlurred(paint, coverage);
++		composited = true;
+ 		Paint coverage_paint = new Paint(paint);
+ 		coverage_paint.setShader(null);
+ 		coverage_paint.setColorFilter(null);
+diff --git a/src/api-impl/android/graphics/RenderNode.java b/src/api-impl/android/graphics/RenderNode.java
+index c4829c0..81cdacd 100644
+--- a/src/api-impl/android/graphics/RenderNode.java
++++ b/src/api-impl/android/graphics/RenderNode.java
+@@ -28,6 +28,9 @@ public final class RenderNode extends android.view.RenderNode {
+ 	private int spotShadowColor = Color.BLACK;
+ 	private boolean useCompositingLayer;
+ 	private Paint layerPaint;
++	/* the recorded drawing uses Porter-Duff modes, which must see only this node (the hole in the overlay of an
++	 * introduction, faded edges of a list) */
++	private boolean needsIsolation;
+ 	private boolean overlappingRendering = true;
+ 	private RenderEffect renderEffect;
+ 	private Matrix animationMatrix;
+@@ -65,6 +68,8 @@ public final class RenderNode extends android.view.RenderNode {
+ 		recordingCanvas = new RecordingCanvas(this, createRecordingSnapshot());
+ 		recordingCanvas.width = width;
+ 		recordingCanvas.height = height;
++		if (isLayer())
++			recordingCanvas.recordLayer();
+ 		return recordingCanvas;
+ 	}
+ 
+@@ -85,6 +90,7 @@ public final class RenderNode extends android.view.RenderNode {
+ 			throw new IllegalStateException(
+ 			    "No recording in progress, forgot to call #beginRecording()?");
+ 		}
++		needsIsolation = recordingCanvas.composited;
+ 		end(recordingCanvas);
+ 		recordingCanvas = null;
+ 		hasDisplayList = true;
+@@ -125,11 +131,36 @@ public final class RenderNode extends android.view.RenderNode {
+ 	/* the texture with the drawing's width x height pixels */
+ 	static native long renderNode(long node, int width, int height);
+ 
++	/* hwui's LayerProperties and RenderProperties::promotedToLayer(): whether the node is drawn into a layer first */
++	private boolean isLayer() {
++		return useCompositingLayer || renderEffect != null || (getAlpha() < 1 && overlappingRendering);
++	}
++
++	/* the layer as a drawing of its own, with the color filter and alpha of its paint; 0 if it looks the same without */
++	private long createLayerNode(long node) {
++		boolean painted = useCompositingLayer && layerPaint != null && (layerPaint.getColorFilter() != null || layerPaint.getAlpha() != 255);
++		if (!painted && !needsIsolation)
++			return 0;
++		Paint paint = null;
++		if (painted) {
++			paint = new Paint(layerPaint);
++			paint.setXfermode(null);
++		}
++		android.atl.GskCanvas canvas = new android.atl.GskCanvas(createSnapshot());
++		int count = canvas.saveLayer(null, paint);
++		canvas.drawNode(node);
++		canvas.restoreToCount(count);
++		return endSnapshot(canvas.snapshot);
++	}
++
+ 	/* the property transforms, with hwui's order: the render effect, the clip in local coordinates (a
+ 	 * rounded outline clips round), the elevation shadow outside of it, then translate by the position and
+ 	 * translation and transform around the pivot */
+ 	@Override
+ 	protected long applyProperties(long node) {
++		long layer = createLayerNode(node);
++		if (layer != 0)
++			node = layer;
+ 		long effected = 0;
+ 		if (renderEffect != null) {
+ 			effected = renderEffect.apply(node, right - left, bottom - top);
+@@ -160,6 +191,8 @@ public final class RenderNode extends android.view.RenderNode {
+ 			nativeUnref(shadow);
+ 		if (effected != 0)
+ 			nativeUnref(effected);
++		if (layer != 0)
++			nativeUnref(layer);
+ 		return transformed;
+ 	}
+ 
+@@ -480,6 +513,8 @@ public final class RenderNode extends android.view.RenderNode {
+ 		boolean changed = useCompositingLayer != forceToLayer || layerPaint != paint;
+ 		useCompositingLayer = forceToLayer;
+ 		layerPaint = paint;
++		if (changed || paint != null) // the paint may have changed in itself
++			invalidateGskNode();
+ 		return changed;
+ 	}
+ 
