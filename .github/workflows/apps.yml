@@ -12,6 +12,12 @@ on:
     paths: [tests/apps/**, engine/**, .github/workflows/apps.yml, .github/workflows/engine.yml]
 permissions:
   contents: read
+# A run takes 12 machines for most of an hour. A new push ends the run of the
+# push before it. On main a run that has started ends, so that there are tested
+# commits; only the newest push waits behind it.
+concurrency:
+  group: apps-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   engine:
