@@ -1394,7 +1394,7 @@ steps = ["see Biometrics", "tap Build", "see Fingerprint"]
 name = "Circadian Display"
 package = "com.circadiandisplay.app"
 kind = "tool"
-steps = ["see Dimming", "tap 50 57.5", "see Simulated", "tap 86 49.7", "see 21:"]
+steps = ["see Display", "tap 94.7 20", "see Dimming", "tap 50 57.5", "see Simulated", "tap 86 49.7", "see 21:"]
 
 [[app]]
 name = "DroidOS Trackpad"
