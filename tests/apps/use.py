@@ -18,6 +18,8 @@ Steps:
     key KEY         presses a key, by its X name
     see TEXT        waits until the text is on the screen; a|b takes either
     download TEXT   like see, with patience for a download of some minutes
+    back X Y X Y TEXT  waits for the text; while it is missing, clicks the first
+                    place and then the second: to another page and back
     gone TEXT       waits until it is not
     moves           the picture changes by itself, as in a game or a video
     changes X Y     clicks there, and the picture changes; also
@@ -332,6 +334,15 @@ class Screen:
         elif verb in ("see", "download"):
             if not self.wait_for(rest, 300 if verb == "download" else PATIENCE):
                 raise Failed(f"“{rest}” did not appear")
+        elif verb == "back":
+            *places, text = rest.split(" ", 4)
+            for _ in range(5):
+                if self.wait_for(text, 8):
+                    return
+                self.click(*self.place(*places[:2]))
+                time.sleep(2)
+                self.click(*self.place(*places[2:]))
+            raise Failed(f"“{text}” did not appear")
         elif verb == "gone":
             if self.wait_for(rest, PATIENCE, there=False) is False:
                 raise Failed(f"“{rest}” stayed")
@@ -371,6 +382,20 @@ def close():
         if not windows():
             break
         time.sleep(0.25)
+
+
+def programs():
+    """The windows that the window manager looks after."""
+    return set(re.findall(r"0x[0-9a-f]+", run("xprop", "-root", "_NET_CLIENT_LIST").stdout))
+
+
+def close_others(known):
+    """Ends other programs that an app opened, such as a browser with a link: their windows would cover
+    the next app, and a browser may take its time to come. Only on GitHub's machines, where no window
+    is a person's."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        for window in programs() - known:
+            run("xdotool", "windowkill", window)
 
 
 def install(path):
@@ -486,8 +511,10 @@ def main():
     # the next apps come while one is used: F-Droid sends some of them slower than they are tested
     pool = ThreadPoolExecutor(4)
     waiting = collections.deque((app, pool.submit(app_file, app, options.downloads), LATER) for app in apps)
+    known = programs()
     while waiting:
         app, file, pauses = waiting.popleft()
+        close_others(known)
         if options.fresh:
             teacake("uninstall", app["package"])
         result = use(app, options.shots, file, options.look)

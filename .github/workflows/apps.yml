@@ -55,6 +55,10 @@ jobs:
         env:
           NAMES: ${{ inputs.names }}
         run: |
+          # It is noon when the tests begin: late in the evening some apps tint the screen, and a calendar
+          # shows the event of this hour cut off at its lower edge.
+          sudo timedatectl set-timezone "$(date -u +%-H | awk '{printf "Etc/GMT%+d", $1 - 12}')"
+          date
           # Desktops always have a sound output, if only a silent one; players wait for it.
           export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$(mktemp -d)}"
           pulseaudio -n --daemonize=yes --exit-idle-time=-1 -L module-native-protocol-unix -L module-null-sink

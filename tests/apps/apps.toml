@@ -768,12 +768,12 @@ kind = "learning"
 steps = ["see Welcome to Smouldering", "see valid API token"]
 
 # its engine is a Go program for ARM; the headings stick out of their cards. On a busy computer React Native 0.86 may
-# lose the start of the page's animation until the next input: the tap beside the menu is that
+# lose the start of a page's animation, and the page stays empty until another one opens
 [[app]]
 name = "ArrowLoop"
 package = "arrowloop.halleluja.design"
 kind = "tool"
-steps = ["see Overview", "tap Jobs", "wait 2", "tap 11 40.3", "wait 2", "tap 11 40.3", "see No jobs yet", "tap Settings", "see THIS PHONE"]
+steps = ["see Overview", "tap Jobs", "back 11 46.5 11 40.3 No jobs yet", "tap Settings", "see THIS PHONE"]
 
 # reads the contacts of a work profile at its start
 [[app]]
