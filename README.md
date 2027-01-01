@@ -155,7 +155,8 @@ install an engine, and for the NVIDIA driver's Flatpak part when that is missing
 In APK Starter with Teacake's fixes, every app has an area of its own. The Linux
 kernel guards it (Landlock, in Linux 5.19 or newer, and seccomp). Where the kernel
 was built without Landlock, as postmarketOS does it, Teacake puts each app in a
-Flatpak sandbox of its own instead:
+Flatpak sandbox of its own instead, which makes a start about half a second longer
+and takes some 13 MB more memory:
 
 - It cannot read the data of other apps, or your home folder.
 - Your files are closed to it until you allow them. An app that wants them asks,
