@@ -2,7 +2,7 @@
 # Builds static programs and packages for x86-64 and 64-bit ARM into dist/.
 # Needs rustup's two musl targets and nfpm (https://nfpm.goreleaser.com).
 # For a release, ENGINES is a folder with teacake-engine-MACHINE.flatpak for both:
-# the program then takes only these, and they go into dist/ too. Needs flatpak.
+# the program then takes only these, and they go into dist/ too. Needs flatpak and jq.
 set -eu
 cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
@@ -11,24 +11,19 @@ rm -rf dist
 mkdir dist
 [ -z "${ENGINES:-}" ] || ENGINES=$(realpath "$ENGINES")
 
-# The commit by which Flatpak will know an engine once it is installed.
-commit() {
-    imported=$(mktemp -d)
-    mkdir -p "$imported/objects" "$imported/tmp" "$imported/refs/heads" "$imported/refs/mirrors" "$imported/refs/remotes"
-    printf '[core]\nrepo_version=1\nmode=archive-z2\n' >"$imported/config"
-    flatpak build-import-bundle "$imported" "$1" >/dev/null
-    cat "$imported/refs/heads/app/io.github.Jimbambuli.ApkStarter/$2/teacake"
-    rm -rf "$imported"
-}
+if [ -n "${ENGINES:-}" ]; then
+    cp "$ENGINES"/teacake-engine-*.flatpak dist/
+    packaging/engines.sh dist >engines.json
+    # Lets the list of updates offer these engines too.
+    mv engines.json dist/
+fi
 
 for machine in x86_64 aarch64; do
     target=$machine-unknown-linux-musl
     TEACAKE_ENGINE_SHA256='' TEACAKE_ENGINE_COMMIT=''
     if [ -n "${ENGINES:-}" ]; then
-        engine=teacake-engine-$machine.flatpak
-        cp "$ENGINES/$engine" dist/
-        TEACAKE_ENGINE_SHA256=$(sha256sum "dist/$engine" | cut -d ' ' -f 1)
-        TEACAKE_ENGINE_COMMIT=$(commit "dist/$engine" "$machine")
+        TEACAKE_ENGINE_SHA256=$(jq -r ".$machine.sha256" dist/engines.json)
+        TEACAKE_ENGINE_COMMIT=$(jq -r ".$machine.commit" dist/engines.json)
     fi
     export TEACAKE_ENGINE_SHA256 TEACAKE_ENGINE_COMMIT
     # All dependencies are Rust, so Rust's own linker is enough for both.

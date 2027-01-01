@@ -10,6 +10,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use tempfile::TempDir;
 
 use crate::app::AppFile;
 use crate::brand;
@@ -23,6 +24,9 @@ pub struct Config {
     /// The engine for every app without a choice of its own.
     pub engine: Option<EngineId>,
     pub apps: BTreeMap<String, EngineId>,
+    /// No looking for updates unless asked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub updates_off: bool,
 }
 
 /// The app file last installed for a package.
@@ -66,6 +70,12 @@ pub struct Store {
     config: PathBuf,
     state: PathBuf,
     kept: PathBuf,
+    /// The list of updates that was fetched last (`updates.rs`).
+    pub list: PathBuf,
+    /// Its time is when to look for updates again.
+    pub next_update: PathBuf,
+    /// The engine that was installed from here.
+    engine: PathBuf,
     /// Where bundles are unpacked.
     pub scratch: PathBuf,
 }
@@ -87,6 +97,9 @@ impl Store {
             config: folder("XDG_CONFIG_HOME", ".config")?.join("config.json"),
             state: folder("XDG_STATE_HOME", ".local/state")?.join("apps.json"),
             kept: folder("XDG_STATE_HOME", ".local/state")?.join("kept-data.json"),
+            list: folder("XDG_STATE_HOME", ".local/state")?.join("list.signed"),
+            next_update: folder("XDG_STATE_HOME", ".local/state")?.join("next-update"),
+            engine: folder("XDG_STATE_HOME", ".local/state")?.join("engine.json"),
             scratch: folder("XDG_CACHE_HOME", ".cache")?,
         })
     }
@@ -107,11 +120,54 @@ impl Store {
     /// do not install twice or lose each other's record.
     pub fn lock(&self) -> Result<File> {
         let path = self.state.with_extension("lock");
-        let failed = || Error::with(Code::General, format!("cannot lock {}", path.display()));
-        create_folder(&path)?;
-        let file = File::create(&path).map_err(failed())?;
-        file.lock().map_err(failed())?;
+        let file = self.open_state(&path)?;
+        file.lock().map_err(Error::with(
+            Code::General,
+            format!("cannot lock {}", path.display()),
+        ))?;
         Ok(file)
+    }
+
+    /// Opens a file that has no content, only a lock and a time.
+    pub fn open_state(&self, path: &Path) -> Result<File> {
+        create_folder(path)?;
+        File::options()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(Error::with(
+                Code::General,
+                format!("cannot open {}", path.display()),
+            ))
+    }
+
+    /// A folder for big files, on the disk, that goes away with its value.
+    pub fn scratch_folder(&self, prefix: &str) -> Result<TempDir> {
+        let failed = || {
+            Error::with(
+                Code::General,
+                format!("cannot use {}", self.scratch.display()),
+            )
+        };
+        fs::create_dir_all(&self.scratch).map_err(failed())?;
+        tempfile::Builder::new()
+            .prefix(prefix)
+            .tempdir_in(&self.scratch)
+            .map_err(failed())
+    }
+
+    pub fn save_list(&self, list: &[u8]) -> Result<()> {
+        write(&self.list, list)
+    }
+
+    /// The commit of the engine that `setup` or an update installed. One that
+    /// somebody built and installed without Teacake is not theirs to replace.
+    pub fn engine(&self) -> Option<String> {
+        load(&self.engine).ok().flatten()
+    }
+
+    pub fn save_engine(&self, commit: Option<&str>) -> Result<()> {
+        save(&self.engine, &commit)
     }
 
     /// Changes the records; call it with the lock held.
@@ -152,9 +208,13 @@ fn load<T: Default + DeserializeOwned>(path: &Path) -> Result<T> {
 }
 
 fn save(path: &Path, value: &impl Serialize) -> Result<()> {
-    create_folder(path)?;
     let data =
         serde_json::to_vec_pretty(value).map_err(Error::with(Code::General, "cannot save"))?;
+    write(path, &data)
+}
+
+fn write(path: &Path, data: &[u8]) -> Result<()> {
+    create_folder(path)?;
     let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
     fs::write(&temporary, data)
         .and_then(|()| fs::rename(&temporary, path))

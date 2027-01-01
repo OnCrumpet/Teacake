@@ -11,6 +11,7 @@ use crate::engine::{self, Engine, EngineId};
 use crate::error::{Code, Error, Result};
 use crate::signature;
 use crate::store::{Config, Record, Records, Store};
+use crate::updates::List;
 
 #[derive(Debug, Serialize)]
 pub struct Opened {
@@ -25,11 +26,13 @@ pub type Found = (EngineId, Box<dyn Engine>);
 
 /// The engines to try for a package, in order. A choice stands alone, and so
 /// does the engine that already has the app, because the app's data is there.
+/// Otherwise all are tried, beginning with `first`.
 pub fn candidates(
     package: &str,
     asked: Option<EngineId>,
     config: &Config,
     records: &Records,
+    first: Option<EngineId>,
     find: impl Fn(EngineId) -> Option<Box<dyn Engine>>,
 ) -> Result<Vec<Found>> {
     let chosen = asked.or_else(|| config.apps.get(package).copied());
@@ -47,7 +50,7 @@ pub fn candidates(
             .map(|engine| vec![(id, engine)])
             .ok_or_else(|| Error::new(Code::NoEngine, format!("{} is not installed", id.label())));
     }
-    let found: Vec<Found> = EngineId::ALL
+    let mut found: Vec<Found> = EngineId::ALL
         .into_iter()
         .filter_map(|id| Some((id, find(id)?)))
         .collect();
@@ -60,6 +63,7 @@ pub fn candidates(
             ),
         ));
     }
+    found.sort_by_key(|(id, _)| Some(*id) != first);
     Ok(found)
 }
 
@@ -81,7 +85,9 @@ pub fn open(
     let package = file.app.package.as_str();
     let _lock = store.lock()?;
     let records = store.records()?;
-    let engines = candidates(package, asked, &store.config()?, &records, find)?;
+    let settings = List::saved(store).app(package);
+    let first = settings.engine();
+    let engines = candidates(package, asked, &store.config()?, &records, first, find)?;
     let opened = |engine, installed| Opened {
         app: file.app.clone(),
         engine,
@@ -119,6 +125,7 @@ pub fn open(
             Some(there) => Some(signers(&there)),
             None => kept.get(package).cloned(),
         };
+        let new = theirs.is_none() && !records.contains_key(package);
         if theirs.is_some_and(|theirs| theirs != signature.signers) {
             return Err(other_signer(&file.app));
         }
@@ -134,10 +141,10 @@ pub fn open(
                 if let Some(entry) = engine.menu_entry(package) {
                     desktop::add_entry(package, &file.app.label, &entry);
                 }
-                let started = if launch {
-                    engine.launch(package, None)
-                } else {
-                    Ok(())
+                let started = match launch {
+                    true if new => engine.launch_new(package, settings.window()),
+                    true => engine.launch(package, None),
+                    false => Ok(()),
                 };
                 match started {
                     Ok(()) => {}

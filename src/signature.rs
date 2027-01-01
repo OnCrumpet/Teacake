@@ -48,6 +48,17 @@ pub fn verify(path: &Path) -> Checked<Signature> {
     check(path, true)
 }
 
+/// Whether the owner of a public key (PEM) signed the text with ECDSA and SHA-256.
+pub fn signed_by(key: &str, text: &[u8], signature: &[u8]) -> bool {
+    use p256::{
+        ecdsa::{Signature, VerifyingKey, signature::Verifier},
+        pkcs8::DecodePublicKey,
+    };
+    let key = VerifyingKey::from_public_key_pem(key);
+    let signature = Signature::from_der(signature);
+    matches!((key, signature), (Ok(key), Ok(signature)) if key.verify(text, &signature).is_ok())
+}
+
 /// The signer that a file names, for one that was verified when it was
 /// installed. Quick, also for a file of gigabytes.
 pub fn signer(path: &Path) -> Checked<Signature> {

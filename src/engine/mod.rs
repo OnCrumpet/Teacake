@@ -4,6 +4,8 @@
 mod apk_starter;
 mod droidloom;
 
+pub use apk_starter::bundle_url;
+
 use std::{
     env,
     path::{Path, PathBuf},
@@ -53,11 +55,28 @@ pub struct MenuEntry {
     pub window_class: String,
 }
 
+/// What an update did with an engine.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Renewed {
+    /// The newest one was there, or nothing newer is known.
+    Current,
+    Updated,
+    /// It was not installed from here, so it stays as it is.
+    NotOurs,
+    NotInstalled,
+}
+
 pub trait Engine {
     /// Installs or updates the app.
     fn install(&self, file: &AppFile, launch: bool) -> Result<()>;
     /// Starts an installed app and returns once the engine has taken it.
     fn launch(&self, package: &str, link: Option<&str>) -> Result<()>;
+    /// Starts an app that was not here before. Its window begins with this size,
+    /// if the engine can do that and the person never chose one.
+    fn launch_new(&self, package: &str, _window: Option<(u32, u32)>) -> Result<()> {
+        self.launch(package, None)
+    }
     fn uninstall(&self, package: &str, keep_data: bool) -> Result<()>;
     fn installed(&self) -> Result<Vec<Installed>>;
     /// The installed app's own file, for an engine that leaves it to this
@@ -93,6 +112,15 @@ impl EngineId {
         match self {
             EngineId::Droidloom => droidloom::find().map(|e| Box::new(e) as Box<dyn Engine>),
             EngineId::ApkStarter => apk_starter::find().map(|e| Box::new(e) as Box<dyn Engine>),
+        }
+    }
+
+    /// Puts a newer build in place of the one that is here. Droidloom updates
+    /// itself with the system's packages.
+    pub fn renew(self) -> Result<Renewed> {
+        match self {
+            EngineId::Droidloom => Ok(Renewed::Current),
+            EngineId::ApkStarter => apk_starter::renew(),
         }
     }
 
@@ -137,13 +165,13 @@ pub fn check_abis(file: &AppFile) -> Result<()> {
 }
 
 /// A program on `PATH`.
-fn program(name: &str) -> Option<PathBuf> {
+pub fn program(name: &str) -> Option<PathBuf> {
     env::split_paths(&env::var_os("PATH")?)
         .map(|dir| dir.join(name))
         .find(|path| path.is_file())
 }
 
-fn output(command: &mut Command, code: Code) -> Result<Output> {
+pub fn output(command: &mut Command, code: Code) -> Result<Output> {
     let name = Path::new(command.get_program()).display().to_string();
     command
         .stdin(Stdio::null())
@@ -152,7 +180,7 @@ fn output(command: &mut Command, code: Code) -> Result<Output> {
 }
 
 /// What a failed command said, shortened to its last lines.
-fn said(output: &Output) -> String {
+pub fn said(output: &Output) -> String {
     let text = [&output.stderr[..], &output.stdout[..]]
         .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
         .into_iter()
