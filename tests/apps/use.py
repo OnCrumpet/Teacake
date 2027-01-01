@@ -320,7 +320,10 @@ class Screen:
             run("xdotool", "mouseup", "1")
             self.mouse = (to_x, to_y)
         elif verb == "type":
-            run("xdotool", "type", "--delay", "100", rest)
+            # A file dialog completes each folder's name, and takes a moment for it.
+            for part in re.findall(r"[^/]*/|[^/]+", rest) if rest.startswith("~/") else [rest]:
+                run("xdotool", "type", "--delay", "100", part)
+                time.sleep(0.7 if part.endswith("/") else 0)
         elif verb == "key":
             run("xdotool", "key", rest)
         elif verb == "see":
