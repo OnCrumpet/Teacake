@@ -766,12 +766,13 @@ package = "com.smouldering_durtles.wk"
 kind = "learning"
 steps = ["see Welcome to Smouldering", "see valid API token"]
 
-# its engine is a Go program for ARM; the headings stick out of their cards
+# its engine is a Go program for ARM; the headings stick out of their cards. On a busy computer React Native 0.86 may
+# lose the start of the page's animation until the next input: the tap beside the menu is that
 [[app]]
 name = "ArrowLoop"
 package = "arrowloop.halleluja.design"
 kind = "tool"
-steps = ["see Overview", "tap Jobs", "see No jobs yet", "tap Settings", "see THIS PHONE"]
+steps = ["see Overview", "tap Jobs", "wait 2", "tap 10 77", "see No jobs yet", "tap Settings", "see THIS PHONE"]
 
 # reads the contacts of a work profile at its start
 [[app]]
@@ -1818,3 +1819,34 @@ kind = "media"
 package = "ch.blinkenlights.android.vanilla"
 asks = true
 steps = ["see needs read permission", "tap 45.9 95.5", "see use your files", "tap 87 77", "wait 12", "see ARTISTS", "tap 18.7 9", "wait 1", "see testsong", "tap 15 15.3", "moves"]
+
+[[app]]
+name = "Jitsi Meet"
+kind = "communication"
+package = "org.jitsi.meet"
+steps = ["see Enter room name", "tap 46.7 22", "type teacake test", "see CREATE|JOIN"]
+
+[[app]]
+name = "Sky Map"
+kind = "learning"
+package = "com.google.android.stardroid"
+steps = ["see Terms of Service", "tap 94.2 95", "see Explore the Cosmos", "tap 4.2 95", "see Enter Manually", "tap 54.7 61.6", "wait 1", "see Constellations", "drag 20 45 75 45", "see FOV"]
+
+[[app]]
+name = "Ente Auth"
+kind = "tool"
+package = "io.ente.auth"
+steps = ["wait 5", "tap 50 91", "see Warning", "wait 1", "tap 50 93.9", "see Setup your first", "wait 1", "tap 50 89.3", "see Enter account details", "tap 31.7 24.2", "type Teacake", "tap 28.3 35.5", "type JBSWY3DPEHPK3PXP", "tap 31.7 46.9", "type tester", "tap 31.7 92.4", "see Long press on a code"]
+
+[[app]]
+name = "OpenTasks"
+package = "org.dmfs.tasks"
+kind = "tool"
+steps = ["tap 95.8 19", "see needs action", "type Buy tea", "tap 96.7 9.8", "see 1 task", "tap 6 22", "see Buy tea", "tap 8 27.9", "see My tasks (Local)|needs action"]
+
+[[app]]
+name = "OwnTracks"
+package = "org.owntracks.android"
+kind = "maps"
+asks = true
+steps = ["see Welcome", "tap 50 90.9", "see Connection", "tap 50 90.9", "see Location permissions", "tap 49.9 84.4", "see OwnTracks to use", "last Allow", "see permissions granted", "tap 50 90.9", "see Notification permissions", "tap 50 90.9", "see Done", "tap 50 90.9", "see OpenStreetMap"]
