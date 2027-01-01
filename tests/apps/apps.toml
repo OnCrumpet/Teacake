@@ -1722,3 +1722,33 @@ name = "Every Door"
 kind = "maps"
 package = "info.zverev.ilya.every_door"
 steps = ["see OpenStreetMap", "see No amenities"]
+
+[[app]]
+name = "Unitto"
+kind = "tool"
+package = "com.sadellie.unitto"
+steps = ["see Unit converter", "tap 67.5 68.2", "tap 93.3 68.2", "tap 73.9 68.2", "tap 93.3 92.4", "see 56", "tap Unit converter", "see Kilometer"]
+
+[[app]]
+name = "Turn the Page"
+kind = "reading"
+package = "com.avstaim.listai"
+steps = ["see Chapter I", "tap 88 50", "wait 2", "see grandfather"]
+
+[[app]]
+name = "My Expenses"
+kind = "tool"
+package = "org.totschnig.myexpenses"
+steps = ["see First things first", "see Local-First"] # its welcome pages differ from start to start
+
+[[app]]
+name = "ScreenStream"
+kind = "media"
+package = "info.dvkr.screenstream"
+steps = ["see Choose a streaming method", "tap 70 40", "see Image settings"]
+
+[[app]]
+name = "Transistor"
+kind = "media"
+package = "org.y20k.transistor"
+steps = ["see Get started", "tap Add new station", "see Find Station"]
