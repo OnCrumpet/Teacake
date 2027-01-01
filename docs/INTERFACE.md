@@ -130,8 +130,11 @@ of the other. Android takes that in only before its first start. Later, `setup` 
 with `needs_new_storage` and changes nothing, unless `--start-over` lets Android
 start empty. The old storage is renamed and stays in `/var/lib/droidloom`, where it
 takes up space. Where `restart` is true, run the same `setup` again after the restart.
-APK Starter can have microG, at any time and without an administrator, and its apps
-share what is set up there.
+APK Starter can have microG, at any time and without an administrator. What is
+switched on in its menu entry "microG settings" counts for every app, but each app
+has its own Google sign-in. Push messages need "Google device registration" and
+"Cloud Messaging" there, which are off at first. Uninstalling
+`com.google.android.gms` with its data removes all of microG and those sign-ins.
 
 `setup droidloom --agreed` needs no terminal: it runs Droidloom's own installer, and
 the desktop's window asks for the password once. Add it only after your program has
