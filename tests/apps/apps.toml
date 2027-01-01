@@ -1792,3 +1792,10 @@ kind = "reading"
 package = "org.kiwix.kiwixmobile.standalone"
 # Get started, then the library
 steps = ["see Kiwix", "wait 2", "tap 50 89.4", "see Scan storage", "tap YES", "see No files here|Download books"]
+
+[[app]]
+name = "Vanilla Music"
+kind = "media"
+package = "ch.blinkenlights.android.vanilla"
+asks = true
+steps = ["see needs read permission", "tap 45.9 95.5", "see use your files", "tap 87 77", "wait 12", "see ARTISTS", "tap 18.7 9", "wait 1", "see testsong", "tap 15 15.3", "moves"]
