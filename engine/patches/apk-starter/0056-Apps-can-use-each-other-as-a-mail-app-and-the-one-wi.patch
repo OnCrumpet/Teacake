@@ -1,0 +1,1069 @@
+From 7d1fea5f4230c4173f8e845f13cdf1ac181af8f1 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 23:06:50 +0000
+Subject: [PATCH] Apps can use each other, as a mail app and the one with its
+ keys: the user is asked once for each pair, each app's page shows and changes
+ it, and the other app is started without a window while it is used
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ po/apk-starter.pot                 |  13 +++
+ po/cs.po                           |  13 +++
+ po/de.po                           |  13 +++
+ po/es.po                           |  13 +++
+ po/fr.po                           |  13 +++
+ po/it.po                           |  13 +++
+ po/ja.po                           |  13 +++
+ po/nl.po                           |  13 +++
+ po/pl.po                           |  13 +++
+ po/pt_BR.po                        |  13 +++
+ po/ru.po                           |  13 +++
+ po/uk.po                           |  13 +++
+ po/zh_CN.po                        |  13 +++
+ src/apk_starter/apkinfo.py         |   4 +
+ src/apk_starter/axml.py            |  27 ++++++
+ src/apk_starter/cli.py             |  42 ++++++--
+ src/apk_starter/confine.py         |   5 +-
+ src/apk_starter/gui.py             |  27 +++++-
+ src/apk_starter/install_request.py |  30 ++++++
+ src/apk_starter/isolation.py       |  36 ++++++-
+ src/apk_starter/launch.py          |   3 +-
+ src/apk_starter/partners.py        | 148 +++++++++++++++++++++++++++++
+ tests/test_partners.py             | 118 +++++++++++++++++++++++
+ 23 files changed, 590 insertions(+), 19 deletions(-)
+ create mode 100644 src/apk_starter/partners.py
+ create mode 100644 tests/test_partners.py
+
+diff --git a/po/apk-starter.pot b/po/apk-starter.pot
+index 3a082e8..f729998 100644
+--- a/po/apk-starter.pot
++++ b/po/apk-starter.pot
+@@ -1235,3 +1235,16 @@ msgid ""
+ "{app} contains program code only for ARM processors and does not run on this "
+ "computer."
+ msgstr ""
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr ""
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr ""
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr ""
+diff --git a/po/cs.po b/po/cs.po
+index a31841d..a6958e5 100644
+--- a/po/cs.po
++++ b/po/cs.po
+@@ -1306,6 +1306,19 @@ msgid ""
+ "computer."
+ msgstr "{app} obsahuje kód jen pro procesory ARM a na tomto počítači nepoběží."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Povolit aplikaci {app} používat {other}?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Obě aplikace pak mohou spolupracovat a předávat si data."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Používá jiné aplikace"
++
+ #~ msgid "Options"
+ #~ msgstr "Možnosti"
+ 
+diff --git a/po/de.po b/po/de.po
+index b75c036..71a0e1c 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -1322,6 +1322,19 @@ msgstr ""
+ "{app} enthält nur Programmcode für ARM-Prozessoren und läuft auf diesem "
+ "Rechner nicht."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Darf {app} {other} verwenden?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Die beiden Apps können dann zusammenarbeiten und Daten austauschen."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Verwendet andere Apps"
++
+ #~ msgid "Options"
+ #~ msgstr "Optionen"
+ 
+diff --git a/po/es.po b/po/es.po
+index a560b01..c23775a 100644
+--- a/po/es.po
++++ b/po/es.po
+@@ -1320,6 +1320,19 @@ msgstr ""
+ "{app} solo contiene código para procesadores ARM y no funciona en este "
+ "ordenador."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "¿Permitir que {app} use {other}?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Las dos aplicaciones podrán trabajar juntas e intercambiar datos."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Usa otras aplicaciones"
++
+ #~ msgid "Options"
+ #~ msgstr "Opciones"
+ 
+diff --git a/po/fr.po b/po/fr.po
+index 2922bb7..4af70ee 100644
+--- a/po/fr.po
++++ b/po/fr.po
+@@ -1333,6 +1333,19 @@ msgstr ""
+ "{app} ne contient du code que pour les processeurs ARM et ne fonctionne pas "
+ "sur cet ordinateur."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Autoriser {app} à utiliser {other} ?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Les deux applications pourront alors fonctionner ensemble et échanger des données."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Utilise d'autres applications"
++
+ #~ msgid "Options"
+ #~ msgstr "Options"
+ 
+diff --git a/po/it.po b/po/it.po
+index f064ff3..1266739 100644
+--- a/po/it.po
++++ b/po/it.po
+@@ -1318,6 +1318,19 @@ msgstr ""
+ "{app} contiene codice solo per processori ARM e non funziona su questo "
+ "computer."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Consentire a {app} di usare {other}?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Le due app potranno collaborare e scambiarsi dati."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Usa altre app"
++
+ #~ msgid "Options"
+ #~ msgstr "Opzioni"
+ 
+diff --git a/po/ja.po b/po/ja.po
+index 018e1f3..d5d7fe6 100644
+--- a/po/ja.po
++++ b/po/ja.po
+@@ -1313,6 +1313,19 @@ msgstr ""
+ "{app} には ARM プロセッサー用のコードしか含まれていないため、このコンピュー"
+ "ターでは動作しません。"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "{app} に {other} の使用を許可しますか?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "2 つのアプリが連携し、データを受け渡しできるようになります。"
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "使用する他のアプリ"
++
+ #~ msgid "Options"
+ #~ msgstr "オプション"
+ 
+diff --git a/po/nl.po b/po/nl.po
+index 7551fc7..65d3e59 100644
+--- a/po/nl.po
++++ b/po/nl.po
+@@ -1317,6 +1317,19 @@ msgstr ""
+ "{app} bevat alleen programmacode voor ARM-processors en werkt niet op deze "
+ "computer."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Mag {app} {other} gebruiken?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "De twee apps kunnen dan samenwerken en gegevens uitwisselen."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Gebruikt andere apps"
++
+ #~ msgid "Options"
+ #~ msgstr "Opties"
+ 
+diff --git a/po/pl.po b/po/pl.po
+index 84a5c71..7e811d5 100644
+--- a/po/pl.po
++++ b/po/pl.po
+@@ -1316,6 +1316,19 @@ msgid ""
+ msgstr ""
+ "{app} zawiera kod tylko dla procesorów ARM i nie działa na tym komputerze."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Zezwolić aplikacji {app} na używanie {other}?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Obie aplikacje będą mogły współpracować i wymieniać dane."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Używa innych aplikacji"
++
+ #~ msgid "Options"
+ #~ msgstr "Opcje"
+ 
+diff --git a/po/pt_BR.po b/po/pt_BR.po
+index 2b3ccf1..672ce00 100644
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -1318,6 +1318,19 @@ msgstr ""
+ "{app} só contém código para processadores ARM e não funciona neste "
+ "computador."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Permitir que {app} use {other}?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Os dois aplicativos poderão trabalhar juntos e trocar dados."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Usa outros aplicativos"
++
+ #~ msgid "Options"
+ #~ msgstr "Opções"
+ 
+diff --git a/po/ru.po b/po/ru.po
+index 6ee933b..d3c74a4 100644
+--- a/po/ru.po
++++ b/po/ru.po
+@@ -1313,6 +1313,19 @@ msgstr ""
+ "{app} содержит код только для процессоров ARM и не работает на этом "
+ "компьютере."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Разрешить приложению {app} использовать {other}?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Приложения смогут работать вместе и обмениваться данными."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Использует другие приложения"
++
+ #~ msgid "Options"
+ #~ msgstr "Параметры"
+ 
+diff --git a/po/uk.po b/po/uk.po
+index d66c94b..2cd0720 100644
+--- a/po/uk.po
++++ b/po/uk.po
+@@ -1313,6 +1313,19 @@ msgid ""
+ msgstr ""
+ "{app} містить код лише для процесорів ARM і не працює на цьому комп’ютері."
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "Дозволити застосунку {app} використовувати {other}?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "Застосунки зможуть працювати разом і обмінюватися даними."
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "Використовує інші застосунки"
++
+ #~ msgid "Options"
+ #~ msgstr "Параметри"
+ 
+diff --git a/po/zh_CN.po b/po/zh_CN.po
+index 94dc561..295a491 100644
+--- a/po/zh_CN.po
++++ b/po/zh_CN.po
+@@ -1268,6 +1268,19 @@ msgid ""
+ "computer."
+ msgstr "{app} 只包含适用于 ARM 处理器的代码，无法在这台电脑上运行。"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use {other}?"
++msgstr "允许 {app} 使用 {other} 吗?"
++
++#: src/apk_starter/install_request.py
++msgid "The two apps can then work together and pass things to each other."
++msgstr "这两个应用可以协同工作并相互传递数据。"
++
++#: src/apk_starter/gui.py
++msgid "Uses other apps"
++msgstr "使用其他应用"
++
+ #~ msgid "Options"
+ #~ msgstr "选项"
+ 
+diff --git a/src/apk_starter/apkinfo.py b/src/apk_starter/apkinfo.py
+index f613bfd..60f894b 100644
+--- a/src/apk_starter/apkinfo.py
++++ b/src/apk_starter/apkinfo.py
+@@ -35,6 +35,8 @@ class ApkInfo:
+     icon: bytes | None
+     link_filters: tuple[LinkFilter, ...] = ()      # for the menu entry's MimeType (links opened in the app)
+     share_types: tuple[str, ...] = ()               # likewise: files it takes shared (ACTION_SEND)
++    actions: tuple[str, ...] = ()                   # of all intent filters
++    authorities: tuple[str, ...] = ()               # of all providers
+     permissions: tuple[str, ...] = ()               # <uses-permission>, for the switches in the window
+     uses_gms: bool = False                          # built with Google Play Services (microG offered)
+     web_page: bool = False                          # a web page packed as an app (trusted web activity)
+@@ -138,6 +140,8 @@ def read_apk_info(path: Path, lang: str | None = None) -> ApkInfo:
+                 icon=icon,
+                 link_filters=m.link_filters,
+                 share_types=m.share_types,
++                actions=m.actions,
++                authorities=m.authorities,
+                 permissions=m.permissions,
+                 uses_gms=m.uses_gms,
+                 web_page=m.web_page,
+diff --git a/src/apk_starter/axml.py b/src/apk_starter/axml.py
+index 8b5c5d1..fc60a9c 100644
+--- a/src/apk_starter/axml.py
++++ b/src/apk_starter/axml.py
+@@ -62,6 +62,8 @@ class ManifestInfo:
+     icon: int | None
+     split: str | None = None        # <manifest split="config.x86_64">: a configuration part of a split APK
+     link_filters: tuple[LinkFilter, ...] = ()
++    actions: tuple[str, ...] = ()       # of all intent filters
++    authorities: tuple[str, ...] = ()   # of all providers; "?" for one that is a resource
+     share_types: tuple[str, ...] = ()   # MIME types of SEND/SEND_MULTIPLE filters in CATEGORY_DEFAULT
+     permissions: tuple[str, ...] = ()   # <uses-permission android:name>
+     uses_gms: bool = False              # <meta-data android:name="com.google.android.gms.version">: Play Services
+@@ -89,6 +91,9 @@ def _parse(data: bytes) -> ManifestInfo:
+     found: dict[tuple[str, str], object] = {}
+     links: list[LinkFilter] = []
+     share: list[str] = []
++    actions: set[str] = set()
++    authorities: set[str] = set()
++    in_filter = False
+     permissions: list[str] = []
+     uses_gms = False
+     web_page = False
+@@ -106,6 +111,13 @@ def _parse(data: bytes) -> ManifestInfo:
+         elif t == 0x0102:
+             tag = strings[struct.unpack_from("<I", data, pos + 20)[0]]
+             astart, asize, acount = struct.unpack_from("<3H", data, pos + 24)
++            in_filter = in_filter or tag == "intent-filter"
++            if in_filter and tag == "action":
++                name_ = _link_attrs(data, pos, astart, asize, acount, strings, resmap).get("name")
++                if isinstance(name_, str):
++                    actions.add(name_)
++            if tag == "provider":
++                authorities.update(_authorities(data, pos, astart, asize, acount, strings, resmap))
+             if tag in ("activity", "activity-alias"):
+                 in_activity = True
+             elif tag in ("uses-permission", "uses-permission-sdk-23"):
+@@ -161,6 +173,7 @@ def _parse(data: bytes) -> ManifestInfo:
+                 found[(tag, field)] = v
+         elif t == 0x0103:
+             tag = strings[struct.unpack_from("<I", data, pos + 20)[0]]
++            in_filter = in_filter and tag != "intent-filter"
+             if tag in ("activity", "activity-alias"):
+                 in_activity, flt = False, None
+             elif tag == "intent-filter" and flt is not None:
+@@ -195,6 +208,8 @@ def _parse(data: bytes) -> ManifestInfo:
+         split=split,
+         link_filters=tuple(links),
+         share_types=tuple(share),
++        actions=tuple(sorted(actions)),
++        authorities=tuple(sorted(authorities)),
+         permissions=tuple(permissions),
+         uses_gms=uses_gms,
+         web_page=web_page,
+@@ -204,6 +219,18 @@ def _parse(data: bytes) -> ManifestInfo:
+     )
+ 
+ 
++def _authorities(data: bytes, pos: int, astart: int, asize: int, acount: int, strings: list[str],
++                 resmap: list[int]) -> list[str]:
++    """What <provider android:authorities> names."""
++    for k in range(acount):
++        ao = pos + 16 + astart + asize * k
++        _ns, name, raw, _s, _r, dt, _val = struct.unpack_from("<IIIHBBI", data, ao)
++        if (resmap[name] if name < len(resmap) else 0) != 0x01010018:
++            continue
++        return strings[raw].split(";") if dt == 0x03 and raw != NONE else ["?"]
++    return []
++
++
+ def _link_attrs(data: bytes, pos: int, astart: int, asize: int, acount: int, strings: list[str],
+                 resmap: list[int]) -> dict[str, object]:
+     """The link attributes of an element: literal strings, autoVerify as bool (by resource ID or name)."""
+diff --git a/src/apk_starter/cli.py b/src/apk_starter/cli.py
+index ece6637..1b9f592 100644
+--- a/src/apk_starter/cli.py
++++ b/src/apk_starter/cli.py
+@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlsplit
+ from .apkinfo import PACKAGE_RE, ApkInfo, read_apk_info, read_icon
+ from .errors import ApkError, NoMenuEntry, SignatureConflict, StarterError, UsageError, describe_error
+ from .i18n import _
+-from . import alarms, androidroot, confine, dexopt, diag, i18n, isolation, shaders, splits
++from . import alarms, androidroot, confine, dexopt, diag, i18n, isolation, partners, shaders, splits
+ from .microg import GMS, SERVICES
+ from .permissions import MICROPHONE, OPTIONS, asked_groups, denied_permissions, is_open
+ from .launch import (DEFAULT_SIZE, build_command, build_env, cached_apk_info, choose_graphics, parse_size, prepare_apk,
+@@ -50,7 +50,7 @@ RUN_REF = f"{APP_ID}//{_PROFILE}" if PROFILE_RE.fullmatch(_PROFILE) else APP_ID
+ # Another launcher that makes the entries itself says so with APK_STARTER_MENU_ENTRIES=0.
+ MENU_ENTRIES = RUN_REF == APP_ID and os.environ.get("APK_STARTER_MENU_ENTRIES") != "0"
+ VALUE_OPTIONS = ("--sdk", "--size", "--uri", "--install", "--install-request", "--remove", "--uninstall-request", "--details",
+-                 *OPTIONS, "--alarm")
++                 *OPTIONS, "--allow-app", "--alarm", "--partner")
+ DISPLAY_VARS = ("WAYLAND_DISPLAY", "DISPLAY")
+ 
+ 
+@@ -193,7 +193,9 @@ def install_app(paths: Paths, info: ApkInfo, parts: tuple[tuple[str, Path], ...]
+     meta = {"package": info.package, "label": info.label, "version_name": info.version_name,
+             "version_code": info.version_code, "target_sdk": info.target_sdk, "desktop_id": _desktop_id(info.package),
+             "icon_version": ICON_VERSION,
+-            "share_types": list(info.share_types)}  # ATL's share sheet offers the app for these (ATLLoadedAppManager)
++            "share_types": list(info.share_types),  # ATL's share sheet offers the app for these (ATLLoadedAppManager)
++            # these spare ATL reading the APK of an app that has nothing to offer
++            "actions": list(info.actions), "authorities": list(info.authorities)}
+     if installer:
+         meta["installer"] = installer               # ATLLoadedAppManager.recordedInstaller()
+     _write_atomic(paths.meta(info.package), json.dumps(meta).encode("utf-8"))
+@@ -466,7 +468,15 @@ def remove_app(paths: Paths, pkg: str, purge: bool) -> list[str]:
+         dexopt.remove_code(paths, *code)   # often larger than the app
+         settings = load_settings(paths.settings())
+         if settings.app(pkg).allowed or settings.app(pkg).refused:      # installed again, it asks again, as on Android
+-            save_settings(paths.settings(), settings.with_app(pkg, allowed=(), refused=()))
++            settings = settings.with_app(pkg, allowed=(), refused=())
++            save_settings(paths.settings(), settings)
++        key = partners.KEY + pkg                    # what others may do with it does not hold for its successor
++        users = {p: a for p, a in settings.apps.items() if key in (*a.allowed, *a.denied, *a.refused)}
++        for user, a in users.items():
++            settings = settings.with_app(user, **{n: tuple(k for k in getattr(a, n) if k != key)
++                                                  for n in ("allowed", "denied", "refused")})
++        if users:
++            save_settings(paths.settings(), settings)
+     if pkg == GMS:                                  # the two parts of microG that no list shows
+         for part in SERVICES:
+             if part != GMS and paths.apk(part).exists():
+@@ -521,6 +531,8 @@ def _parser() -> argparse.ArgumentParser:
+     for option in OPTIONS:
+         g.add_argument(option, metavar="PACKAGE", help=argparse.SUPPRESS)
+     g.add_argument("--alarm", metavar="PACKAGE", help=argparse.SUPPRESS)  # an alarm of the app is due (alarms.py)
++    g.add_argument("--partner", metavar="PACKAGE", help=argparse.SUPPRESS)  # another app uses this one (partners.py)
++    g.add_argument("--allow-app", metavar="PACKAGE:OTHER", help=argparse.SUPPRESS)
+     g.add_argument("--wait-alarms", action="store_true", help=argparse.SUPPRESS)  # started at login (alarms.py)
+     g.add_argument("--setup-microg-window", action="store_true", help=argparse.SUPPRESS)  # microG offered: the window
+     g.add_argument("--setup-aurora", action="store_true",
+@@ -631,10 +643,15 @@ def _main(argv: list[str], env: Mapping[str, str]) -> int:
+     if args.setup_microg_window:
+         from . import gui
+         return gui.run(paths, env, setup_microg=True)
+-    if args.alarm:
+-        if not paths.meta(args.alarm).is_file():
++    if args.allow_app:
++        from . import install_request
++        return install_request.allow_app(paths, env, args.allow_app)
++    if quiet := args.alarm or args.partner:
++        if not paths.meta(quiet).is_file():
+             return 1
+-        return _start(paths, args, None, None, [args.alarm], env)
++        code = _start(paths, args, None, None, [quiet], env)
++        isolation.wait_for_children()
++        return code
+     if args.wait_alarms:                                # the desktop starts this at login (alarms.start_at_login())
+         _wait_for_alarms(paths, True)
+         return 0
+@@ -646,6 +663,7 @@ def _main(argv: list[str], env: Mapping[str, str]) -> int:
+     if not tail:
+         parser.error(_("no APK given"))
+     code = _start(paths, args, level, target, tail, env)    # why an app did not start is told by main()
++    isolation.wait_for_children()
+     _wait_for_alarms(paths)
+     return code
+ 
+@@ -759,7 +777,8 @@ def _start(paths: Paths, args, level: str | None, into: Path | None, tail: list[
+         parts = []
+     app_id = f"{ENTRY_PREFIX}.{info.package}"
+     running = alarms.hold(str(_running_lock(paths, info.package)))      # until the app has ended
+-    if running is None and args.alarm:
++    quiet = args.alarm or args.partner
++    if running is None and quiet:
+         return 0                                    # the open app sees to its alarms itself
+     if running is None and not atl_args and level is None:      # (ATL hands a link over)
+         if _show_running(paths, info.package, app_id, env):
+@@ -770,6 +789,8 @@ def _start(paths: Paths, args, level: str | None, into: Path | None, tail: list[
+     child_env = build_env(paths, info.package, env)
+     if args.alarm:
+         child_env["ATL_ALARM_START"] = "1"
++    elif args.partner:
++        child_env["ATL_PARTNER_START"] = "1"
+     if default_size:                                # an app for portrait only gets a window shaped like a phone
+         child_env["ATL_DEFAULT_WINDOW_SIZE"] = "1"
+     if Path("/.flatpak-info").is_file():
+@@ -792,7 +813,7 @@ def _start(paths: Paths, args, level: str | None, into: Path | None, tail: list[
+     ended: dict = {}
+     try:
+         apart = debug_dir is None and not isolation.enabled(env) and confine.enabled(env)
+-        if not args.alarm and info.target_sdk is not None and info.target_sdk < 23:
++        if not quiet and info.target_sdk is not None and info.target_sdk < 23:
+             _allow_first(paths, info, env, apart)
+         denied = _ask_later(paths, info, child_env, apart)
+         if debug_dir is not None:
+@@ -805,7 +826,8 @@ def _start(paths: Paths, args, level: str | None, into: Path | None, tail: list[
+             opened = [Path(unquote(urlsplit(a[6:]).path)) for a in atl_args if a.startswith("--uri=file:")]
+             def microphone() -> bool:              # asked for each recording: the user may change it meanwhile
+                 return MICROPHONE in load_settings(paths.settings()).app(info.package).allowed
+-            with confine.Confined(paths, info, app_id, env, denied, opened, child_env, microphone) as confined:
++            with confine.Confined(paths, info, app_id, env, denied, opened, child_env, microphone,
++                                  running is not None) as confined:
+                 def renew() -> tuple[dict[str, str], Callable[[], None] | None]:
+                     confined.renew(_ask_later(paths, info, child_env, True))
+                     return confined.child_env(child_env), confined.apply
+diff --git a/src/apk_starter/confine.py b/src/apk_starter/confine.py
+index e8ec130..fff85cb 100644
+--- a/src/apk_starter/confine.py
++++ b/src/apk_starter/confine.py
+@@ -213,7 +213,7 @@ class Confined(isolation.Sandbox):
+ 
+     def __init__(self, paths: Paths, info: ApkInfo, app_id: str, env: Mapping[str, str], denied: Iterable[str],
+                  files: Iterable[Path] = (), graphics: Mapping[str, str] | None = None,
+-                 microphone: Callable[[], bool] = lambda: False):
++                 microphone: Callable[[], bool] = lambda: False, alone: bool = True):
+         super().__init__(paths, info.package, app_id, env)
+         self.graphics = graphics or env         # the app's environment, which chooses GTK's renderer
+         self.info, self.denied, self.files = info, tuple(denied), tuple(files)
+@@ -221,6 +221,7 @@ class Confined(isolation.Sandbox):
+         name = secrets.token_hex(8)
+         self.relay, self.bus, self.sound = (self.sockets / f"{name}.{end}" for end in ("relay", "bus", "sound"))
+         self.microphone = microphone
++        self.alone = alone                      # False: the app runs already and only gets a link from this start
+         self._sound: sound.Sound | None = None
+         self.saved: Path | None = None          # the app's folder in Downloads
+         self.apply: Callable[[], None] | None = None
+@@ -242,6 +243,8 @@ class Confined(isolation.Sandbox):
+         shaders.copy_to(self.paths, self.graphics, self.home / "cache")
+         self._start_proxy()
+         self._start_relay()
++        if self.alone:
++            self.partners.open()
+         if self._proxy is not None and (real := sound.server(self.env)) is not None:
+             self._sound = sound.Sound(self.sound, real, self.microphone)
+         if self._proxy is not None and landlock_version() < SOCKETS:
+diff --git a/src/apk_starter/gui.py b/src/apk_starter/gui.py
+index 15d23b6..02a70dd 100644
+--- a/src/apk_starter/gui.py
++++ b/src/apk_starter/gui.py
+@@ -9,7 +9,7 @@ import threading
+ from collections.abc import Callable, Mapping
+ from pathlib import Path
+ 
+-from . import aurora, confine, dexopt, diag, microg, permissions, splits, theme
++from . import aurora, confine, dexopt, diag, microg, partners, permissions, splits, theme
+ from .cli import (APP_ID, ENTRY_PREFIX, add_menu_entry, clear_data, has_menu_entry, install_files, lang_from_env,
+                   microg_hint, native_notice, prepare_all, remove_app, remove_menu_entry, setup_microg, VERSION)
+ from .apkinfo import read_apk_info
+@@ -829,7 +829,8 @@ class Window(Gtk.ApplicationWindow):
+                 denied.add(key)
+             elif key in permissions.ASKED:
+                 allowed.add(key)
+-            self.save_app_setting(pkg, denied=tuple(k for k, _l, _p in permissions.GROUPS if k in denied),
++            self.save_app_setting(pkg, denied=(*(k for k, _l, _p in permissions.GROUPS if k in denied),
++                                               *(k for k in mine.denied if k in denied and k.startswith(partners.KEY))),
+                                   allowed=tuple(allowed), refused=tuple(k for k in mine.refused if k != key))
+         for key in keys:
+             row = Gtk.Box(spacing=12)
+@@ -842,7 +843,27 @@ class Window(Gtk.ApplicationWindow):
+             row.append(sw)
+             box.append(row)
+             self.permission_switches[key] = sw
+-        if keys:
++        # the other apps that it wanted to use (partners.py); off: it is not asked again
++        others = sorted({k for k in (*app.allowed, *app.denied) if k.startswith(partners.KEY)})
++        others = [k for k in others if self.paths.meta(k.removeprefix(partners.KEY)).is_file()]
++        if others:
++            box.append(label(_("Uses other apps"), "section-title"))
++
++        def switched_app(sw: Gtk.Switch, _param, pkg=r.package, key="") -> None:
++            mine = load_settings(self.paths.settings()).app(pkg)
++            kept = {n: tuple(k for k in getattr(mine, n) if k != key) for n in ("allowed", "denied", "refused")}
++            name = "allowed" if sw.get_active() else "denied"
++            self.save_app_setting(pkg, **{**kept, name: (*kept[name], key)})
++        for key in others:
++            other = key.removeprefix(partners.KEY)
++            row = Gtk.Box(spacing=12)
++            row.append(label(cached_apk_info(self.paths, self.paths.apk(other), self.lang, read_apk_info).label, hexpand=True))
++            sw = Gtk.Switch(active=key in app.allowed, valign=Gtk.Align.CENTER)
++            sw.connect("notify::active", switched_app, r.package, key)
++            row.append(sw)
++            box.append(row)
++            self.permission_switches[key] = sw
++        if keys or others:
+             box.append(Gtk.Separator(margin_top=4))
+         # the menu entry: none is fine (not wanted when installing), added or removed here; shown once the portal
+         # has said whether there is one (not at all without the portal)
+diff --git a/src/apk_starter/install_request.py b/src/apk_starter/install_request.py
+index d6cf069..da850bd 100644
+--- a/src/apk_starter/install_request.py
++++ b/src/apk_starter/install_request.py
+@@ -109,6 +109,36 @@ def _dialog(env: Mapping[str, str], heading: str, body: str, buttons: list[tuple
+     return answer[0] if answer else None
+ 
+ 
++def allow_app(paths: Paths, env: Mapping[str, str], request: str) -> int:
++    """The app wants to use another app (partners.py): «app:other@window». As allow()."""
++    from .cli import cached_apk_info, lang_from_env, read_apk_info
++    from .partners import KEY
++    from .settings import load_settings, save_settings
++    names, _at, window = request.partition("@")
++    pkg, _colon, other = names.partition(":")
++    if not all(PACKAGE_RE.fullmatch(p) and paths.meta(p).is_file() for p in (pkg, other)):
++        return STATUS_FAILURE
++    key = KEY + other
++    app = load_settings(paths.settings()).app(pkg)
++    if key in app.allowed:
++        return STATUS_SUCCESS
++    if key in app.denied:
++        return STATUS_ABORTED
++    asks, used = (cached_apk_info(paths, paths.apk(p), lang_from_env(env), read_apk_info).label for p in (pkg, other))
++    answer = _dialog(env, _("Allow {app} to use {other}?").format(app=asks, other=used),
++                     _("The two apps can then work together and pass things to each other."),
++                     [("no", _("Don't allow")), ("yes", _("Allow"))], window)
++    if answer is None:
++        return STATUS_FAILURE
++    settings = load_settings(paths.settings())              # another window may have changed them meanwhile
++    app = settings.app(pkg)
++    others = {n: tuple(k for k in getattr(app, n) if k != key) for n in ("allowed", "denied", "refused")}
++    name = "allowed" if answer == "yes" else "denied" if key in app.refused else "refused"
++    others[name] = (*others[name], key)
++    save_settings(paths.settings(), settings.with_app(pkg, **others))
++    return STATUS_SUCCESS if answer == "yes" else STATUS_ABORTED
++
++
+ def tell(text: str, env: Mapping[str, str]) -> None:
+     """Why an install was refused, visible (a double click or an app store would otherwise end silently)."""
+     _dialog(env, text, "", [("close", _("Close"))])
+diff --git a/src/apk_starter/isolation.py b/src/apk_starter/isolation.py
+index 08041ca..fb736e6 100644
+--- a/src/apk_starter/isolation.py
++++ b/src/apk_starter/isolation.py
+@@ -31,6 +31,7 @@ import threading
+ from collections.abc import Mapping
+ from pathlib import Path
+ 
++from . import partners
+ from .apkinfo import PACKAGE_RE
+ from .microg import SERVICES
+ from .paths import Paths
+@@ -56,6 +57,15 @@ MAX_REQUEST = 1 << 16
+ MAX_FDS = 64
+ 
+ 
++# the apps this one started (launch, partners.py): the Flatpak instance, and every process in it, ends with the Starter
++children: list[subprocess.Popen] = []
++
++
++def wait_for_children() -> None:
++    for child in children:
++        child.wait()
++
++
+ def enabled(env: Mapping[str, str]) -> bool:
+     return (Path("/.flatpak-info").is_file() and env.get(OFF_ENV) == "1" and shutil.which(SPAWN) is not None)
+ 
+@@ -85,7 +95,8 @@ class Sandbox:
+         self._proxy: subprocess.Popen | None = None
+         self._proxy_ready = -1
+         self._relay: socket.socket | None = None
+-        self._asking = threading.Lock()
++        self._asking, self._partner_lock = threading.Lock(), threading.Lock()
++        self.partners = partners.Partners(paths, pkg, self.sockets, env, children.append)
+         self.bus = self.sockets / f"{os.getpid()}.bus"
+         self.relay = self.sockets / f"{os.getpid()}.relay"
+ 
+@@ -193,6 +204,7 @@ class Sandbox:
+         return [*out, *cmd]
+ 
+     def close(self) -> None:
++        self.partners.close()
+         if self._relay is not None:
+             self._relay.close()
+             self._relay = None
+@@ -261,7 +273,12 @@ class Sandbox:
+         try:
+             with conn:
+                 request, fds = _receive(conn)
+-                rc = self.spawn(request, fds, conn) if "spawn" in request else self.run_request(request, fds)
++                if "spawn" in request:
++                    rc = self.spawn(request, fds, conn)
++                elif "partner" in request or "partners" in request:
++                    rc = self.partner(request, fds)
++                else:
++                    rc = self.run_request(request, fds)
+                 conn.sendall(rc.to_bytes(4, "little", signed=True))
+         except (OSError, ValueError) as e:
+             print(f"apk-starter: request of {self.pkg} refused: {e}", file=sys.stderr, flush=True)
+@@ -272,6 +289,17 @@ class Sandbox:
+     def spawn(self, request: dict, fds: list[int], caller: socket.socket) -> int:
+         raise ValueError("no processes for WebKit here")            # see confine.py
+ 
++    def partner(self, request: dict, fds: list[int]) -> int:
++        """«partners»: the app takes connections of other apps at the other end of the socket it gives. «partner»: it wants
++        one to this other app."""
++        if len(fds) != 1:
++            raise ValueError("malformed request")
++        if "partners" in request:
++            self.partners.listen(fds[0])
++            return 0
++        with self._partner_lock:                                # one question at a time
++            return self.partners.connect(request["partner"], request.get("window"), fds[0])
++
+     def run_request(self, request: dict, fds: list[int]) -> int:
+         """One request of the app (its stdout and stderr are fds[0:2], install files fds[2:]): exit status."""
+         argv = request.get("argv")
+@@ -312,8 +340,8 @@ class Sandbox:
+             # another app, in a sandbox of its own: started and not waited for, like ATL's ProcessBuilder.start()
+             env.pop("ATL_INSTALLER_PACKAGE")
+             env.pop("ATL_INSTALLER_LABEL", None)
+-            subprocess.Popen([program, *argv], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+-                             start_new_session=True)
++            children.append(subprocess.Popen([program, *argv], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
++                                             start_new_session=True))
+             return 0
+         raise ValueError(f"not a request of an app: {argv[:1]}")
+ 
+diff --git a/src/apk_starter/launch.py b/src/apk_starter/launch.py
+index 7821f95..fe0e092 100644
+--- a/src/apk_starter/launch.py
++++ b/src/apk_starter/launch.py
+@@ -180,7 +180,8 @@ def cached_apk_info(paths: Paths, apk: Path, lang: str | None,
+     except (OSError, ValueError, KeyError, TypeError, AttributeError):
+         pass
+     info = read(apk, lang)
+-    d = {k: v for k, v in dataclasses.asdict(info).items() if k not in ("path", "icon", "link_filters", "share_types")}
++    d = {k: v for k, v in dataclasses.asdict(info).items() if k not in ("path", "icon", "link_filters", "share_types", "actions",
++                                                                "authorities")}
+     try:
+         f.parent.mkdir(parents=True, exist_ok=True)
+         tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
+diff --git a/src/apk_starter/partners.py b/src/apk_starter/partners.py
+new file mode 100644
+index 0000000..0256cae
+--- /dev/null
++++ b/src/apk_starter/partners.py
+@@ -0,0 +1,148 @@
++"""Apps that use each other, as on Android: a mail app the one with its keys, a news app the one that receives its push
++messages. Each app has an area of its own (confine.py), so neither can reach the other by itself. Their Starters make
++the connection, and the user is asked once for each pair (install_request.allow_app()).
++
++Each Starter has a «door», a socket that only Starters reach: apps can neither see the folder it is in nor connect to it
++(Landlock, guard.py), and its name is random besides. The Starter of app A hands the Starter of app B one end of a socket
++pair, and that one gives it to B together with A's name, so B can rely on who it talks to. If B is not open, it is
++started without a window; it ends by itself once nobody uses it any more. Whether A may use what it asks B for is checked
++by B's own process, as Android's system does (ATL: ATLPartner.java)."""
++import contextlib
++import json
++import os
++import secrets
++import socket
++import subprocess
++import sys
++import threading
++import time
++from collections.abc import Callable, Mapping
++from pathlib import Path
++
++from .apkinfo import PACKAGE_RE
++from .microg import SERVICES
++from .paths import Paths
++
++KEY = "app:"                            # in settings.AppSettings.allowed, refused, denied: the other app's name follows
++CONNECTED, FAILED, REFUSED = 0, 1, 3    # 3: as install_request.STATUS_ABORTED
++START_S = 60                            # an app's first start may compile it
++LISTEN_S = 40                           # until the started app takes connections
++PAUSE_S = 0.1
++QUIET_S = 60                            # after a no: apps try again at once by themselves
++MESSAGE_MAX = 4096
++
++
++class Partners:
++    def __init__(self, paths: Paths, pkg: str, sockets: Path, env: Mapping[str, str],
++                 started: Callable[[subprocess.Popen], None]):
++        self.paths, self.pkg, self.sockets, self.env, self.started = paths, pkg, sockets, env, started
++        self._door: socket.socket | None = None
++        self._path = sockets / f"{secrets.token_hex(8)}.door"
++        self._app: socket.socket | None = None          # the app listens at its other end
++        self._changed = threading.Condition()
++        self._refused: dict[str, float] = {}
++
++    # -- the other app's side: the door ------------------------------------------------------------------------
++    def open(self) -> None:
++        self._door = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
++        self._door.bind(str(self._path))
++        self._door.listen(8)
++        name = _name(self.sockets, self.pkg)
++        tmp = name.with_name(f"{name.name}.{os.getpid()}.tmp")
++        tmp.write_text(self._path.name, encoding="ascii")
++        os.replace(tmp, name)
++        threading.Thread(target=self._visitors, args=(self._door,), daemon=True).start()
++
++    def close(self) -> None:
++        if self._door is not None:
++            name = _name(self.sockets, self.pkg)
++            with contextlib.suppress(OSError):
++                if name.read_text(encoding="ascii") == self._path.name:
++                    name.unlink()
++            self._path.unlink(missing_ok=True)
++            self._door.close()
++            self._door = None
++        self.listen(None)
++
++    def listen(self, fd: int | None) -> None:
++        """The app takes connections at the other end of `fd` from now on."""
++        with self._changed:
++            if self._app is not None:
++                self._app.close()
++            self._app = socket.socket(fileno=os.dup(fd)) if fd is not None else None
++            self._changed.notify_all()
++
++    def _visitors(self, door: socket.socket) -> None:
++        while True:
++            try:
++                visitor, _address = door.accept()
++            except OSError:
++                return
++            threading.Thread(target=self._visit, args=(visitor,), daemon=True).start()
++
++    def _visit(self, visitor: socket.socket) -> None:
++        fds: list[int] = []
++        try:
++            with visitor:
++                data, fds, _flags, _address = socket.recv_fds(visitor, MESSAGE_MAX, 1)
++                caller = json.loads(data)["from"]
++                if len(fds) != 1 or not isinstance(caller, str) or not PACKAGE_RE.fullmatch(caller):
++                    return
++                with self._changed:
++                    if not self._changed.wait_for(lambda: self._app is not None or self._door is None, LISTEN_S) \
++                            or self._app is None:
++                        return
++                    socket.send_fds(self._app, [json.dumps({"from": caller}).encode()], fds)
++                visitor.sendall(b"ok")
++        except (OSError, ValueError, KeyError, TypeError) as e:
++            print(f"apk-starter: no connection from another app to {self.pkg}: {e}", file=sys.stderr, flush=True)
++        finally:
++            for fd in fds:
++                os.close(fd)
++
++    # -- this app's side ---------------------------------------------------------------------------------------
++    def connect(self, other: object, window: object, fd: int) -> int:
++        """The app wants to use another one and gives it the end `fd` of a socket pair."""
++        if not isinstance(other, str) or not PACKAGE_RE.fullmatch(other) or other == self.pkg or other in SERVICES \
++                or not self.paths.meta(other).is_file():
++            return FAILED
++        if time.monotonic() < self._refused.get(other, 0):
++            return REFUSED
++        shown = window if isinstance(window, str) and len(window) < 200 and window.isprintable() else ""
++        program = str(self.paths.program())
++        answer = subprocess.run([program, "--allow-app", f"{self.pkg}:{other}@{shown}"], env=dict(self.env),
++                                stdin=subprocess.DEVNULL).returncode
++        if answer != 0:
++            if answer != REFUSED:
++                return FAILED
++            self._refused[other] = time.monotonic() + QUIET_S
++            return REFUSED
++        child: subprocess.Popen | None = None
++        end = time.monotonic() + START_S
++        while time.monotonic() < end:
++            if self._knock(other, fd):
++                return CONNECTED
++            if child is None or child.poll() is not None:       # (it was about to end when it was asked to start)
++                if child is not None:
++                    time.sleep(1)
++                child = subprocess.Popen([program, "--partner", other], env=dict(self.env), stdin=subprocess.DEVNULL,
++                                         start_new_session=True)
++                self.started(child)
++            time.sleep(PAUSE_S)
++        return FAILED
++
++    def _knock(self, other: str, fd: int) -> bool:
++        try:
++            door = self.sockets / Path(_name(self.sockets, other).read_text(encoding="ascii")).name
++            with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as s:
++                s.settimeout(LISTEN_S + 5)
++                s.connect(str(door))
++                socket.send_fds(s, [json.dumps({"from": self.pkg}).encode()], [fd])
++                return s.recv(2) == b"ok"
++        except OSError:
++            return False
++
++
++def _name(sockets: Path, pkg: str) -> Path:
++    """The file with the name of the app's door."""
++    return sockets / f"{pkg}.open"
+diff --git a/tests/test_partners.py b/tests/test_partners.py
+new file mode 100644
+index 0000000..e4d1e74
+--- /dev/null
++++ b/tests/test_partners.py
+@@ -0,0 +1,118 @@
++"""Two apps that use each other: the user is asked, the other app hears who calls, and nobody else gets in."""
++import json
++import os
++import socket
++import subprocess
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++from apk_starter import partners
++
++A, B = "org.example.a", "org.example.b"
++
++
++@pytest.fixture
++def two(tmp_path, monkeypatch):
++    """The Starters of two apps; the answers to the questions come from `answers`."""
++    (tmp_path / "apps").mkdir()
++    for pkg in (A, B):
++        (tmp_path / "apps" / f"{pkg}.json").write_text("{}")
++    sockets = tmp_path / "s"
++    sockets.mkdir()
++    paths = SimpleNamespace(meta=lambda p: tmp_path / "apps" / f"{p}.json", program=lambda: Path("/bin/apk-starter"))
++    asked, answers, started = [], [0], []
++
++    def run(argv, **kw):
++        asked.append(argv[1:])
++        return SimpleNamespace(returncode=answers[0])
++
++    monkeypatch.setattr(partners.subprocess, "run", run)
++    a, b = (partners.Partners(paths, p, sockets, {}, started.append) for p in (A, B))
++    yield SimpleNamespace(a=a, b=b, asked=asked, answers=answers, started=started, sockets=sockets)
++    a.close()
++    b.close()
++
++
++def listen(side):
++    """The app's own end of the socket on which it hears of other apps."""
++    mine, its = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
++    mine.settimeout(5)
++    side.listen(its.fileno())
++    its.close()
++    return mine
++
++
++def test_connects_and_names_the_caller(two):
++    two.b.open()
++    ear = listen(two.b)
++    mine, its = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
++    assert two.a.connect(B, "x11:1", its.fileno()) == partners.CONNECTED
++    assert two.asked == [["--allow-app", f"{A}:{B}@x11:1"]]
++    data, fds, _f, _a = socket.recv_fds(ear, 4096, 1)
++    assert json.loads(data) == {"from": A}
++    with socket.socket(fileno=fds[0]) as end:
++        end.send(b"hello")
++    assert mine.recv(10) == b"hello"
++
++
++def test_refused_by_the_user(two):
++    two.b.open()
++    two.answers[0] = partners.REFUSED
++    assert two.a.connect(B, None, 0) == partners.REFUSED
++    assert two.a.connect(B, None, 0) == partners.REFUSED and len(two.asked) == 1     # an app that tries again at once
++    two.a._refused.clear()
++    two.answers[0] = 1
++    assert two.a.connect(B, None, 0) == partners.FAILED
++
++
++@pytest.mark.parametrize("other", [None, 5, "", "../b", A, "org.example.none", "com.google.android.gms"])
++def test_no_question_for_what_is_no_other_app(two, other):
++    assert two.a.connect(other, None, 0) == partners.FAILED
++    assert two.asked == []
++
++
++def test_window_name_is_one_word_or_left_out(two, monkeypatch):
++    monkeypatch.setattr(two.a, "_knock", lambda *a: True)
++    for window in ("a\nb", "x" * 300, 7, None):
++        two.a.connect(B, window, 0)
++        assert two.asked[-1][1] == f"{A}:{B}@"
++
++
++def test_starts_the_other_app_if_it_is_not_open(two, monkeypatch):
++    ears = []
++
++    def popen(argv, **kw):
++        assert argv[1:] == ["--partner", B]
++        two.b.open()
++        ears.append(listen(two.b))
++        return SimpleNamespace(poll=lambda: None)
++
++    monkeypatch.setattr(partners.subprocess, "Popen", popen)
++    _mine, its = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
++    assert two.a.connect(B, None, its.fileno()) == partners.CONNECTED
++    assert len(two.started) == 1
++
++
++def test_door_takes_only_well_formed_callers(two):
++    two.b.open()
++    ear = listen(two.b)
++    ear.settimeout(0.3)
++    door = two.sockets / (two.sockets / f"{B}.open").read_text()
++    for message, n in ((b"{}", 1), (b"no json", 1), (b'{"from": "../x"}', 1), (b'{"from": "org.example.a"}', 0)):
++        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as s:
++            s.connect(str(door))
++            r, w = os.pipe()
++            socket.send_fds(s, [message], [r][:n])
++            assert s.recv(2) == b""
++            os.close(r)
++            os.close(w)
++    with pytest.raises(TimeoutError):
++        ear.recv(10)
++
++
++def test_closed_door_leaves_nothing(two):
++    two.b.open()
++    two.b.close()
++    assert list(two.sockets.iterdir()) == []

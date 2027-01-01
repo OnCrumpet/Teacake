@@ -1,7 +1,8 @@
 # The apps that Teacake is tested with, and what "works" means for each: steps
 # that use what the app is for. use.py explains them. An app that fails stays
 # here. With `asks` the steps answer the question about the user's files; for all
-# others it is answered before. With `microg` the engine gets microG for this test. Apps come from F-Droid, or from their makers' own releases with `url`.
+# others it is answered before. With `microg` the engine gets microG for this test,
+# and `with` names a second app that is installed for it. Apps come from F-Droid, or from their makers' own releases with `url`.
 
 [[app]]
 name = "VLC"
@@ -1999,7 +2000,7 @@ steps = ["tap 97 9.8", "tap Settings", "tap Connection", "see Relay|Connection t
 name = "EinkBro"
 package = "info.plateaukao.einkbro"
 kind = "browser"
-steps = ["see EinkBro", "tap 97.6 96.7", "see Site", "tap 95 91", "see Toolbar|Behavior|UI"]
+steps = ["see EinkBro", "tap 97.6 96.7", "see Site", "wait 2", "tap 95 91", "see Toolbar|Behavior|UI"]
 
 [[app]]
 name = "Zulip"
@@ -2140,3 +2141,11 @@ name = "InnerTune"
 package = "com.zionhuang.music"
 kind = "media"
 steps = ["see Playlists", "tap 96.3 9.6", "see Discord Integration", "tap Appearance", "see Player slider style"]
+
+[[app]]
+name = "FairEmail (with OpenKeychain)"
+package = "eu.faircode.email"
+with = "org.sufficientlysecure.keychain"
+kind = "communication"
+asks = true
+steps = ["see License agreement|open source", "tap 67.7 53.8", "wait 3", "tap 96.9 15.4", "see Allow FairEmail to use OpenKeychain", "tap 86 75", "wait 6", "tap OK", "wait 1", "drag 50 80 50 35", "see Connected"]
