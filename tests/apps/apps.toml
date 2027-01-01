@@ -1752,3 +1752,22 @@ name = "Transistor"
 kind = "media"
 package = "org.y20k.transistor"
 steps = ["see Get started", "tap Add new station", "see Find Station"]
+
+[[app]]
+name = "Orgzly"
+kind = "learning"
+package = "com.orgzlyrevived"
+# the name is typed without a click into the field
+steps = ["see New", "tap 67.4 85.3", "wait 1", "drag 30 60 3 60", "see Notebooks", "tap 95.8 94.2", "see New notebook", "type Cakes", "key Return", "see Cakes", "tap Cakes", "wait 2", "tap 95.8 94.2", "see Deadline", "type Bake scones", "tap 93.3 9.8", "see scones"]
+
+[[app]]
+name = "Fossify Paint"
+kind = "drawing"
+package = "org.fossify.paint"
+steps = ["wait 2", "changes drag 20 40 60 60"]
+
+[[app]]
+name = "Jami"
+kind = "communication"
+package = "cx.ring"
+steps = ["see Create Jami account", "tap 50 42", "see Skip choosing", "tap Skip choosing", "see Encrypt"]
