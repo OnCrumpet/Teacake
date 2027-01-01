@@ -34,6 +34,16 @@ pub struct Installed {
     pub label: String,
 }
 
+/// What an engine has for apps that use Google's services.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Services {
+    /// Google's own, with the Play Store.
+    GooglePlay,
+    /// An open-source stand-in for them, without a store.
+    Microg,
+}
+
 /// Which engine it is, for programs that have to know what they get.
 #[derive(Debug, Default, Serialize)]
 pub struct State {
@@ -45,6 +55,8 @@ pub struct State {
     /// Whether it is the build that belongs to this version of Teacake; if not,
     /// `setup` installs that. None when no build belongs to it.
     pub matches: Option<bool>,
+    /// What it has for apps that use Google's services, where that is known.
+    pub services: Option<Services>,
 }
 
 /// What the desktop's menu needs to know about an installed app.
@@ -102,10 +114,14 @@ impl EngineId {
     }
 
     /// `official` takes the engine as its makers publish it.
-    pub fn setup(self, official: bool) -> Result<()> {
+    pub fn setup(self, official: bool, with: Option<Services>) -> Result<()> {
         match self {
-            EngineId::Droidloom => droidloom::setup(),
-            EngineId::ApkStarter => apk_starter::setup(official),
+            EngineId::Droidloom => droidloom::setup(with),
+            EngineId::ApkStarter if with == Some(Services::GooglePlay) => Err(Error::new(
+                Code::General,
+                "only Droidloom can have Google Play",
+            )),
+            EngineId::ApkStarter => apk_starter::setup(official, with.is_some()),
         }
     }
 }

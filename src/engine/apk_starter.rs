@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Engine, Installed, MenuEntry, State, abis, output, program, said};
+use super::{Engine, Installed, MenuEntry, Services, State, abis, output, program, said};
 use crate::app::AppFile;
 use crate::brand;
 use crate::desktop::{Progress, has_new_entry_for_window};
@@ -290,11 +290,33 @@ impl Engine for ApkStarter {
             fixes: self.fixes(),
             matches: COMMIT.map(|commit| self.own && build.as_deref() == Some(commit)),
             build,
+            services: self.has_microg().then_some(Services::Microg),
         }
     }
 }
 
+/// microG's parts, each an app in the engine.
+const MICROG: [&str; 3] = [
+    "com.google.android.gms",
+    "com.google.android.gsf",
+    "com.android.vending",
+];
+
 impl ApkStarter {
+    fn has_microg(&self) -> bool {
+        MICROG
+            .iter()
+            .all(|package| self.installed_file(package).is_some())
+    }
+
+    /// The engine downloads microG from its makers and checks who signed it.
+    fn add_microg(&self) -> Result<()> {
+        self.run(&[], Code::Install, |c| {
+            c.arg("--setup-microg");
+        })
+        .map(drop)
+    }
+
     fn ask_version(&self) -> Option<String> {
         if self.flatpak {
             return None;
@@ -380,7 +402,17 @@ fn parse_list(list: &str) -> Vec<Installed> {
 /// Installs the build with Teacake's fixes that belongs to this version, also
 /// over an older or newer one. Never the official one unless asked: that lacks
 /// the fixes and does not keep the apps apart.
-pub fn setup(official: bool) -> Result<()> {
+pub fn setup(official: bool, microg: bool) -> Result<()> {
+    install_engine(official)?;
+    if microg {
+        find()
+            .ok_or_else(|| Error::new(Code::NoEngine, "APK Starter is not installed"))?
+            .add_microg()?;
+    }
+    Ok(())
+}
+
+fn install_engine(official: bool) -> Result<()> {
     if program("flatpak").is_none() {
         return Err(Error::new(
             Code::NoEngine,

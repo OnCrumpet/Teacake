@@ -4,8 +4,9 @@
 //! and removal go through the ADB connection Droidloom keeps for its user.
 
 use std::{
+    fs,
     io::{self, BufRead, IsTerminal, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
     thread,
     time::{Duration, Instant},
@@ -13,7 +14,7 @@ use std::{
 
 use serde_json::Value;
 
-use super::{Engine, Installed, State, abis, output, program, said};
+use super::{Engine, Installed, Services, State, abis, output, program, said};
 use crate::app::AppFile;
 use crate::desktop;
 use crate::error::{Code, Error, Result};
@@ -21,6 +22,43 @@ use crate::error::{Code, Error, Result};
 /// The name `adb devices -l` shows, which outlives address changes.
 const DEVICE: &str = "device:droidloom";
 const INSTALLER: &str = "https://denialwm.github.io/droidloom/install.sh";
+
+/// Where Droidloom's packages put what apps use of Google's services.
+const SERVICES: [(Services, &str); 2] = [
+    (Services::GooglePlay, "/usr/lib/droidloom/addons/gapps"),
+    (Services::Microg, "/usr/lib/droidloom/addons/microg"),
+];
+/// Droidloom's settings. Only its first start writes them.
+const SETTINGS: &str = "/etc/droidloom/cell.json";
+
+/// What Android uses. It takes that in at its first start and keeps it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InUse {
+    /// Android never started, and will take in what is installed.
+    Undecided,
+    Nothing,
+    Has(Services),
+}
+
+/// The services that are installed for Android; only one can be.
+pub fn added() -> Option<Services> {
+    let here = SERVICES
+        .iter()
+        .find(|(_, folder)| Path::new(folder).is_dir());
+    here.map(|(services, _)| *services)
+}
+
+pub fn in_use() -> InUse {
+    fs::read(SETTINGS).map_or(InUse::Undecided, |settings| used_by(&settings))
+}
+
+fn used_by(settings: &[u8]) -> InUse {
+    let settings: Value = serde_json::from_slice(settings).unwrap_or_default();
+    let used = SERVICES
+        .iter()
+        .find(|(_, folder)| settings["gapps_dir"] == *folder);
+    used.map_or(InUse::Nothing, |(services, _)| InUse::Has(*services))
+}
 
 pub struct Droidloom {
     ctl: PathBuf,
@@ -253,6 +291,11 @@ impl Engine for Droidloom {
                     let text = String::from_utf8_lossy(&answer.stdout).into_owned();
                     text.split_whitespace().nth(1).map(str::to_owned)
                 }),
+            services: match in_use() {
+                InUse::Has(services) => Some(services),
+                InUse::Undecided => added(),
+                InUse::Nothing => None,
+            },
             ..State::default()
         }
     }
@@ -297,12 +340,17 @@ fn applications(answer: &Value) -> Vec<Installed> {
 
 /// Runs Droidloom's own installer, which adds its signed package repository
 /// and needs an administrator, so it asks first and only in a terminal.
-pub fn setup() -> Result<()> {
+pub fn setup(with: Option<Services>) -> Result<()> {
     let fail = |message: String| Error::new(Code::NoEngine, message);
     if !io::stdin().is_terminal() {
         return Err(fail(format!(
-            "installing Droidloom needs an administrator. Run this in a terminal: {} setup droidloom",
-            crate::brand::COMMAND
+            "installing Droidloom needs an administrator. Run this in a terminal: {} setup droidloom{}",
+            crate::brand::COMMAND,
+            match with {
+                Some(Services::GooglePlay) => " --with google-play",
+                Some(Services::Microg) => " --with microg",
+                None => "",
+            }
         )));
     }
     let folder = tempfile::tempdir().map_err(Error::with(
@@ -328,6 +376,19 @@ pub fn setup() -> Result<()> {
          To read it first: less {}",
         script.display()
     );
+    match with {
+        Some(Services::GooglePlay) => println!(
+            "Google Play comes with it from Droidloom's repository, about 500 MB more. It is Google's \
+             own software under Google's terms, not open source, and it connects to Google also \
+             before you sign in."
+        ),
+        Some(Services::Microg) => println!(
+            "microG comes with it, an open-source stand-in for Google's services. \
+             It has no app store, and connects to Google only once you have set it up and an \
+             app uses it."
+        ),
+        None => {}
+    }
     print!("Run it now? [y/N] ");
     let mut answer = String::new();
     io::stdout()
@@ -339,18 +400,48 @@ pub fn setup() -> Result<()> {
     }
     let status = Command::new("sh")
         .arg(&script)
+        .args(with.map(|services| match services {
+            Services::GooglePlay => "--gapps",
+            Services::Microg => "--microg",
+        }))
         .status()
         .map_err(Error::with(Code::NoEngine, "cannot run the installer"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(fail(format!("Droidloom's installer failed ({status})")))
+    if !status.success() {
+        return Err(fail(format!("Droidloom's installer failed ({status})")));
     }
+    // Android's storage is the person's, so making room for them is too.
+    if let Some(services) = with
+        && ![InUse::Undecided, InUse::Has(services)].contains(&in_use())
+    {
+        println!(
+            "Android has already started without them, and cannot take them in any more. \
+             \"droidloomctl reset-data\" makes room: Android then starts empty, and its apps \
+             and their data stay in a renamed folder beside it."
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_which_services_android_uses() {
+        for (settings, expected) in [
+            (
+                r#"{"gapps_dir": "/usr/lib/droidloom/addons/gapps"}"#,
+                InUse::Has(Services::GooglePlay),
+            ),
+            (
+                r#"{"gapps_dir": "/usr/lib/droidloom/addons/microg"}"#,
+                InUse::Has(Services::Microg),
+            ),
+            ("{}", InUse::Nothing),
+        ] {
+            assert_eq!(used_by(settings.as_bytes()), expected);
+        }
+    }
 
     #[test]
     fn lists_each_package_once() {

@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, valid_package};
 use crate::desktop::Progress;
-use crate::engine::{EngineId, State, google_play};
+use crate::engine::{EngineId, Services, State, google_play};
 use crate::error::{Code, Error, Result};
 use crate::store::Store;
 
@@ -90,6 +90,10 @@ enum Command {
         /// without Teacake's fixes, which does not keep apps apart as well.
         #[arg(long)]
         official: bool,
+        /// Add this for apps that use Google's services. Droidloom takes it in
+        /// only before Android's first start; APK Starter can have microG.
+        #[arg(long)]
+        with: Option<Services>,
     },
     /// Show whether Google Play can be used, or open an app's page in it.
     GooglePlay {
@@ -311,8 +315,12 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             google_play::open(package)?;
             Ok((json!({"package": package}), String::new()))
         }
-        Command::Setup { engine, official } => {
-            engine.setup(*official)?;
+        Command::Setup {
+            engine,
+            official,
+            with,
+        } => {
+            engine.setup(*official, *with)?;
             Ok((
                 json!({"engine": engine}),
                 format!("{} is installed", engine.label()),
@@ -355,6 +363,11 @@ fn about(id: EngineId, state: &State) -> String {
     match state.fixes {
         Some(true) => text.push_str(&format!(" with {}'s fixes", brand::NAME)),
         Some(false) => text.push_str(&format!(" without {}'s fixes", brand::NAME)),
+        None => {}
+    }
+    match state.services {
+        Some(Services::GooglePlay) => text.push_str(", with Google Play"),
+        Some(Services::Microg) => text.push_str(", with microG"),
         None => {}
     }
     if state.matches == Some(false) {
@@ -413,7 +426,7 @@ fn open(
             &format!("Installing {}", id.label()),
             "This can take a few minutes.",
         );
-        id.setup(false)?;
+        id.setup(false, None)?;
         setup.done(&format!("{} is installed", id.label()));
         opened = go();
     }

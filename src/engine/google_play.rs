@@ -2,19 +2,17 @@
 //! `droidloom-gapps` adds. The person signs in and installs there; Teacake
 //! only opens an app's page in it, and sees neither the account nor the files.
 
-use std::{env, fs, path::Path};
+use std::{env, fs};
 
 use serde::Serialize;
-use serde_json::Value;
 
-use super::{Engine, droidloom};
+use super::{
+    Engine, Services,
+    droidloom::{self, InUse},
+};
 use crate::error::{Code, Error, Result};
 
 const STORE: &str = "com.android.vending";
-/// Where Droidloom's package puts it.
-const ADDED: &str = "/usr/lib/droidloom/addons/gapps";
-/// Droidloom's settings. Only its first start writes them.
-const SETTINGS: &str = "/etc/droidloom/cell.json";
 
 #[derive(Debug, Serialize)]
 pub struct Status {
@@ -32,6 +30,8 @@ pub enum State {
     NoDroidloom,
     /// Droidloom is there without Google Play.
     NotAdded,
+    /// Droidloom has microG instead, which has no store.
+    Microg,
     /// Android started without it once, and cannot take it in any more.
     NeedsNewStorage,
     /// It can be opened. Whether somebody is signed in is not known.
@@ -52,6 +52,9 @@ impl State {
             State::NoDroidloom => "Google Play needs Droidloom, which is not installed",
             State::NotAdded => {
                 "Droidloom is here without Google Play, which is its package droidloom-gapps"
+            }
+            State::Microg => {
+                "Droidloom has microG here, which stands in for Google's services but has no Google Play"
             }
             State::NeedsNewStorage => {
                 "Google Play is installed, but Android has already started without it and needs new storage for it. \
@@ -78,31 +81,24 @@ pub fn status() -> Status {
     let droidloom = droidloom::find();
     Status {
         running: droidloom.as_ref().is_some_and(|d| d.running()),
-        state: state(
-            droidloom.is_some(),
-            Path::new(ADDED).is_dir(),
-            fs::read(SETTINGS).ok().as_deref(),
-        ),
+        state: if droidloom.is_some() {
+            state(droidloom::added(), droidloom::in_use())
+        } else {
+            State::NoDroidloom
+        },
         problem: problem(),
     }
 }
 
-fn state(droidloom: bool, added: bool, settings: Option<&[u8]>) -> State {
-    if !droidloom {
-        return State::NoDroidloom;
-    }
-    if !added {
-        return State::NotAdded;
-    }
-    // Without settings Android never started, and takes in what is installed.
-    let started_without = settings.is_some_and(|settings| {
-        let settings: Value = serde_json::from_slice(settings).unwrap_or_default();
-        settings["gapps_dir"] != ADDED
-    });
-    if started_without {
-        State::NeedsNewStorage
-    } else {
-        State::Ready
+/// From the services that are installed for Android, and those that it uses.
+fn state(added: Option<Services>, in_use: InUse) -> State {
+    match (added, in_use) {
+        (Some(Services::GooglePlay), InUse::Undecided | InUse::Has(Services::GooglePlay)) => {
+            State::Ready
+        }
+        (Some(Services::GooglePlay), _) => State::NeedsNewStorage,
+        (Some(Services::Microg), _) => State::Microg,
+        (None, _) => State::NotAdded,
     }
 }
 
@@ -148,17 +144,17 @@ mod tests {
 
     #[test]
     fn tells_whether_it_can_open() {
-        let with = br#"{"gapps_dir": "/usr/lib/droidloom/addons/gapps"}"#;
-        let microg = br#"{"gapps_dir": "/usr/lib/droidloom/addons/microg"}"#;
-        for (droidloom, added, settings, expected) in [
-            (false, false, None, State::NoDroidloom),
-            (true, false, Some(&with[..]), State::NotAdded),
-            (true, true, None, State::Ready),
-            (true, true, Some(&with[..]), State::Ready),
-            (true, true, Some(&microg[..]), State::NeedsNewStorage),
-            (true, true, Some(&b"{}"[..]), State::NeedsNewStorage),
+        let (play, microg) = (Services::GooglePlay, Services::Microg);
+        for (added, in_use, expected) in [
+            (None, InUse::Has(play), State::NotAdded),
+            (None, InUse::Undecided, State::NotAdded),
+            (Some(play), InUse::Undecided, State::Ready),
+            (Some(play), InUse::Has(play), State::Ready),
+            (Some(play), InUse::Has(microg), State::NeedsNewStorage),
+            (Some(play), InUse::Nothing, State::NeedsNewStorage),
+            (Some(microg), InUse::Has(microg), State::Microg),
         ] {
-            assert_eq!(state(droidloom, added, settings), expected);
+            assert_eq!(state(added, in_use), expected);
         }
     }
 }

@@ -79,7 +79,7 @@ Droidloom's own menu service was not running.
     {"state": "ready", "problem": null, "running": false}
 
 - `state`: `no_droidloom`; `not_added` (Droidloom's package `droidloom-gapps` is
-  missing); `needs_new_storage` (Android has already started without it, and only
+  missing); `microg` (Droidloom has microG instead, which has no store); `needs_new_storage` (Android has already started without it, and only
   `droidloomctl reset-data` makes room for it, with an empty Android); `ready`
 - `problem`: why Droidloom cannot run here whatever is installed: `processor`,
   `no_graphics`, `no_wayland`, or null
@@ -93,7 +93,7 @@ signs in, installs, pays and updates. It returns `package` when Android has take
 the request, not when something was installed.
 
 **`engines`** returns `[{"id", "label", "installed", "chosen", "version",
-"build", "fixes", "matches"}]`. The last four are null when they are not known:
+"build", "fixes", "matches", "services"}]`. The last five are null when they are not known:
 
 - `version`: the engine's own version, such as `0.9.6`
 - `build`: the exact build, for APK Starter as a Flatpak: its commit there
@@ -102,15 +102,20 @@ the request, not when something was installed.
 - `matches`: whether it is the build that belongs to this version of Teacake.
   When it is false, run `setup`. Null for Droidloom and when Teacake was not
   taken from a release
+- `services`: what apps find that use Google's services: `google_play`, `microg`
+  (an open-source stand-in), or null for none or not known
 
 `open` uses the engine that is there and never renews it, so look at `matches`
 after an update of Teacake.
 
-**`setup ENGINE [--official]`** installs an engine and returns `engine`. For APK
+**`setup ENGINE [--official] [--with google-play|microg]`** installs an engine and returns `engine`. For APK
 Starter that is the build with Teacake's fixes that belongs to this version, also
 in place of an older one. It does nothing when that is there. When it cannot be
 downloaded, setup fails with `no_engine`; it takes the official APK Starter, which
 has no fixes, only with `--official`. Droidloom needs an administrator, so its
-setup only works in a terminal.
+setup only works in a terminal. `--with` adds Google Play or microG to Droidloom, one
+of them. Android takes that in only before its first start; `setup` never empties it.
+APK Starter can have microG, at any time and without an administrator, and its apps
+share what is set up there.
 
 **`use ENGINE|auto [--app PACKAGE]`** sets the engine for one app or all.

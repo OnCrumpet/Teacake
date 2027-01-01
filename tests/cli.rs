@@ -583,3 +583,33 @@ fn lists_droidlooms_apps_without_starting_it() {
     assert_eq!(answer["data"], hello);
     assert!(computer.calls().is_empty(), "Android was started");
 }
+
+#[test]
+fn microg_comes_with_apk_starter() {
+    let computer = Computer::new(&[("flatpak", FLATPAK)]);
+    fs::write(computer.path("branches"), "teacake\n").unwrap();
+    let services = || computer.json(&["engines"]).1["data"][1]["services"].clone();
+    assert_eq!(services(), Value::Null);
+
+    // --official is the way to an engine without a download here.
+    let setup = ["setup", "apk-starter", "--official", "--with"];
+    assert_eq!(computer.json(&[&setup[..], &["google-play"]].concat()).0, 1);
+    computer.calls();
+    assert_eq!(computer.json(&[&setup[..], &["microg"]].concat()).0, 0);
+    let calls = computer.calls();
+    assert!(
+        calls.last().unwrap().ends_with("--setup-microg"),
+        "{calls:?}"
+    );
+
+    let apps = computer.path(".var/app/io.github.Jimbambuli.ApkStarter/data/apps");
+    fs::create_dir_all(&apps).unwrap();
+    for part in [
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.android.vending",
+    ] {
+        fs::write(apps.join(format!("{part}.apk")), "").unwrap();
+    }
+    assert_eq!(services(), "microg");
+}
