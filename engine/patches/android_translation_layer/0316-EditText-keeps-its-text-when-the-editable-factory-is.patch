@@ -1,0 +1,68 @@
+From 4e3d8c86750cb862a97b9098e34e1bde30da0f8b Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 20:46:42 +0000
+Subject: [PATCH] EditText keeps its text when the editable factory is set
+ (androidx sets one in every AppCompatEditText, so android:text was lost), and
+ append() adds to the text instead of replacing it
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/widget/EditText.java | 12 ++++++++++++
+ src/api-impl/android/widget/TextView.java |  9 +++++++--
+ 2 files changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
+index 794dff3..7fcb738 100644
+--- a/src/api-impl/android/widget/EditText.java
++++ b/src/api-impl/android/widget/EditText.java
+@@ -353,6 +353,12 @@ public class EditText extends TextView {
+ 		return editableText();
+ 	}
+ 
++	/* androidx's emoji support sets an editable factory in every AppCompatEditText's constructor */
++	@Override
++	CharSequence currentText() {
++		return editableText();
++	}
++
+ 	private Editable editableText() {
+ 		if (mEditable == null)
+ 			watchEditable(getEditableFactory().newEditable(nativeText()));
+@@ -464,6 +470,12 @@ public class EditText extends TextView {
+ 			showSpans();
+ 	}
+ 
++	/* as AOSP: into the text itself, so that the cursor stays at the end */
++	@Override
++	public void append(CharSequence text, int start, int end) {
++		editableText().append(text, start, end);
++	}
++
+ 	/* the typed change into the Editable: only the changed part is replaced, so spans elsewhere stay */
+ 	private void syncEditable(String text) {
+ 		Editable e = getText();
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 833dfbb..bb0756e 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -1613,12 +1613,17 @@ public class TextView extends View implements android.view.ViewTreeObserver.OnPr
+ 
+ 	public void setEditableFactory(Editable.Factory factory) {
+ 		mEditableFactory = factory;
+-		setText(text);
++		setText(currentText());
+ 	}
+ 
+ 	public void setSpannableFactory(Spannable.Factory factory) {
+ 		mSpannableFactory = factory;
+-		setText(text);
++		setText(currentText());
++	}
++
++	/* AOSP's mText; EditText keeps its text elsewhere, and getText() may be overridden by the app */
++	CharSequence currentText() {
++		return text;
+ 	}
+ 
+ 	public int getInputType() { return mInputType; }
