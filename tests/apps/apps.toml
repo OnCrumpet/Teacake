@@ -1375,7 +1375,7 @@ steps = ["see Biometrics", "tap Build", "see Fingerprint"]
 name = "Circadian Display"
 package = "com.circadiandisplay.app"
 kind = "tool"
-steps = ["see Dimming", "tap Preview curve", "see Simulated", "tap 86 49.7", "see 21:"]
+steps = ["see Dimming", "tap 50 57.5", "see Simulated", "tap 86 49.7", "see 21:"]
 
 [[app]]
 name = "DroidOS Trackpad"
@@ -1946,3 +1946,75 @@ name = "Xtra"
 package = "com.github.andreyasadchy.xtra"
 kind = "media"
 steps = ["tap Following", "wait 1", "tap 97 9.8", "tap Settings", "see Theme|Player|Display"]
+
+[[app]]
+name = "Booming Music"
+package = "com.mardous.booming"
+kind = "media"
+steps = ["see Modern design", "tap 93.5 52.6", "see Permissions needed"]
+
+[[app]]
+name = "MusicBrainz"
+package = "org.metabrainz.android"
+kind = "media"
+steps = ["see Explore MusicBrainz", "tap 4.6 93.5", "tap UNDERSTOOD", "see Collection"]
+
+[[app]]
+name = "Diary"
+package = "org.billthefarmer.diary"
+kind = "tool"
+steps = ["tap 94.8 92.8", "tap 50 50", "key Return", "type Teacake", "see Teacake"]
+
+[[app]]
+name = "Home Assistant"
+package = "io.homeassistant.companion.android.minimal"
+kind = "tool"
+steps = ["tap Connect to my", "see Enter address manually", "tap Enter address manually", "see address|Address|URL"]
+
+[[app]]
+name = "µMath+"
+package = "com.mkulesh.micromath.plus"
+kind = "learning"
+steps = ["see Thank you for choosing", "see first x-value", "tap 95 88", "wait 5", "drag 50 85 50 15", "drag 50 85 50 15", "see You can save this document"]
+
+[[app]]
+name = "QUIK"
+package = "dev.octoshrimpy.quik.fdroid"
+kind = "communication"
+steps = ["see Your conversations", "tap 3.4 9.2", "tap Settings", "see Night mode", "see System", "tap Theme", "see CUSTOM COLOR"]
+
+[[app]]
+name = "Seafile"
+package = "com.seafile.seadroid2"
+kind = "network"
+steps = ["see Choose an account", "tap 50 32.2", "tap Other Seafile", "see Log In", "tap 50 29.6", "type tester", "see tester"]
+
+[[app]]
+name = "Weechat-Android"
+package = "com.ubergeek42.WeechatAndroid"
+kind = "communication"
+steps = ["tap 97 9.8", "tap Settings", "tap Connection", "see Relay|Connection type"]
+
+[[app]]
+name = "EinkBro"
+package = "info.plateaukao.einkbro"
+kind = "browser"
+steps = ["see EinkBro", "tap 97.6 96.7", "see Site", "tap 95 91", "see Toolbar|Behavior|UI"]
+
+[[app]]
+name = "Zulip"
+package = "com.zulipmobile"
+kind = "communication"
+steps = ["tap Add an account", "see Your Zulip organization", "tap 46 51.5", "type chat.example.org", "see chat.example.org"]
+
+[[app]]
+name = "Ghost Commander"
+package = "com.ghostsq.commander"
+kind = "tool"
+steps = ["see SELECTING FILES", "tap 65.7 91.2", "see Internal shared storage", "tap 97 8.3", "see Sort|Select|Search|Prefs|Preferences"]
+
+[[app]]
+name = "ownCloud"
+package = "com.owncloud.android"
+kind = "network"
+steps = ["see Manage all your synced", "tap SKIP", "see NEW TO OWNCLOUD", "tap 50 46.5", "type cloud.example.org", "see cloud.example.org"]
