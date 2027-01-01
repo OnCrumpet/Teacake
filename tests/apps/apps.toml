@@ -1830,7 +1830,13 @@ name = "OwnTracks"
 package = "org.owntracks.android"
 kind = "maps"
 asks = true
-steps = ["see Welcome", "tap 50 90.9", "see Connection", "tap 50 90.9", "see Location permissions", "tap 49.9 84.4", "see OwnTracks to use", "last Allow", "see permissions granted", "tap 50 90.9", "see Notification permissions", "tap 50 90.9", "see Done", "tap 50 90.9", "see OpenStreetMap"]
+steps = ["see Welcome", "tap 50 90.9", "see Connection", "tap 50 90.9", "see Location permissions", "tap 49.9 84.4", "see OwnTracks to use", "last Allow", "see permissions granted", "tap 50 90.9", "see Notification permissions", "tap 50 90.9", "see Done", "tap 50 90.9", "see OpenStreetMap|Paris|Avenue|Seine|Passy"]
+
+[[app]]
+name = "Nextcloud Services"
+package = "com.polar.nextcloudservices"
+kind = "communication"
+steps = ["see Allow roaming", "tap 95.8 72", "wait 2", "tap Password", "see Cancel", "key Escape", "see Nextcloud address"]
 
 [[app]]
 name = "Bitcoin Wallet"
