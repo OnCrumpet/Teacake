@@ -2085,3 +2085,58 @@ name = "Nextcloud Passwords"
 package = "com.hegocre.nextcloudpasswords"
 kind = "tool"
 steps = ["see Server URL", "tap 50 51.6", "type https://cloud.example.org/", "see cloud.example.org"]
+
+[[app]]
+name = "Linphone"
+package = "org.linphone"
+kind = "communication"
+steps = ["see Welcome", "tap 95.4 10.2", "see Grant permissions", "tap 50 69", "see No account yet", "tap 26 72.4", "see General terms", "tap 50 62.5", "see Third party", "tap 26 73.6", "see Transport", "tap 53.5 22.5", "see Authentication ID"]
+
+[[app]]
+name = "LibreTorrent"
+package = "org.proninyaroslav.libretorrent"
+kind = "network"
+asks = true
+steps = ["see use your files", "tap 86 75", "wait 6", "see No torrents", "tap 4.8 16.5", "see Add link", "tap Add link", "see Enter the infohash", "type magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny", "tap 67.8 61", "see Upload into", "tap 94 94.6", "see Big Buck Bunny"]
+
+[[app]]
+name = "Password Store"
+package = "app.passwordstore.agrahn"
+kind = "tool"
+steps = ["see Password Store", "tap 50 84.6", "see Repository type", "tap 50 67.8", "see Repository visibility", "tap 3.9 48.4", "tap 50 78.6", "see multiple PGP", "tap 50 75.9", "see Add a key", "tap 95.8 94", "see Create new key", "tap 31.7 96", "see Full name", "tap 50 20.2", "type Test", "tap 50 28.4", "type test@example.org", "tap 50 36.5", "type hunter22", "tap 50 44.6", "type hunter22", "tap 96.8 9.6", "wait 5", "see Successfully created"]
+
+[[app]]
+name = "openHAB"
+package = "org.openhab.habdroid"
+kind = "tool"
+steps = ["see Welcome to openHAB", "tap 3.7 92.5", "wait 3", "tap 3.3 9.8", "see About", "tap 9 32.4", "see Demo mode", "tap Add server", "see Edit server"]
+
+[[app]]
+name = "Gotify"
+package = "com.github.gotify"
+kind = "communication"
+steps = ["see Gotify URL", "tap 50 34.5", "type https://gotify.example.org", "see gotify.example.org", "tap 59.4 41.5", "see Advanced Settings"]
+
+[[app]]
+name = "Privacy Browser"
+package = "com.stoutner.privacybrowser.standard"
+kind = "browser"
+steps = ["wait 8", "key Escape", "wait 2", "tap 2.7 9.6", "see Clear and Exit", "tap 9 70", "see Settings", "see JavaScript"]
+
+[[app]]
+name = "Blockstream App (Green)"
+package = "com.greenaddress.greenbits_android_wallet"
+kind = "tool"
+steps = ["see Everything you need", "tap 50 72", "see Create a new wallet", "wait 3", "tap 50 79.4", "see Set a PIN", "tap 50 46", "see Continue"]
+
+[[app]]
+name = "SimpMusic"
+package = "com.maxrave.simpmusic"
+kind = "media"
+steps = ["see build the lyrics database", "tap 55.8 59", "see Do not show again", "tap 56.5 63", "wait 2", "tap 2.7 80", "see Downloaded|Library"]
+
+[[app]]
+name = "InnerTune"
+package = "com.zionhuang.music"
+kind = "media"
+steps = ["see Playlists", "tap 96.3 9.6", "see Discord Integration", "tap Appearance", "see Player slider style"]
