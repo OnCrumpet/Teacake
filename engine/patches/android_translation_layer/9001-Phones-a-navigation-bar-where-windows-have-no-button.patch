@@ -1,0 +1,241 @@
+From 4a842f2145f9322cbec32e966757fef9e0595348 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 06:10:49 +0000
+Subject: [PATCH] Phones: a navigation bar where windows have no buttons, and
+ the screen's size from the start
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9tM52Dr4QLy5QenGx8
+---
+ src/main-executable/main.c           | 65 +++++++++++++++-----
+ src/main-executable/navigation_bar.c | 88 +++++++++++++++++++++++++++-
+ src/main-executable/navigation_bar.h |  2 +
+ 3 files changed, 138 insertions(+), 17 deletions(-)
+
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index e07e5dd9..f2c92edd 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -431,6 +431,28 @@ enum titlebar_kind {
+ 	TITLEBAR_SYSTEM_NAVIGATION,
+ };
+ 
++/* the screen of the computer, in the units of GTK's windows */
++static gboolean screen_size(int *width, int *height)
++{
++	GdkDisplay *display = gdk_display_get_default();
++	GdkMonitor *monitor = display ? g_list_model_get_item(gdk_display_get_monitors(display), 0) : NULL;
++	if (!monitor)
++		return FALSE;
++	GdkRectangle geometry;
++	gdk_monitor_get_geometry(monitor, &geometry);
++	g_object_unref(monitor);
++	*width = geometry.width;
++	*height = geometry.height;
++	return geometry.width > 0 && geometry.height > 0;
++}
++
++/* a phone: a screen narrower than the 600 dp from which Android speaks of a tablet */
++static gboolean is_phone(void)
++{
++	int width, height;
++	return screen_size(&width, &height) && MIN(width, height) < 600;
++}
++
+ static enum titlebar_kind titlebar_kind(void)
+ {
+ 	const char *kind = getenv("ATL_TITLEBAR");
+@@ -972,6 +994,14 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	char *apk_classpath = g_strjoinv(":", apk_classpaths);
+ 	g_free(apk_classpaths);
+ 
++	/* The app reads the size of its first window before there is one, and chooses its layout by it: on a phone, whose
++	 * shell makes all windows as large as the screen, it took the one for tablets */
++	int screen_width, screen_height;
++	if (screen_size(&screen_width, &screen_height)) {
++		d->window_width = MIN(d->window_width, screen_width);
++		d->window_height = MIN(d->window_height, screen_height);
++	}
++
+ 	JNIEnv *env = jvm ? get_jni_env() /* forked from the zygote, which started the runtime */ : start_runtime(apk_classpath, apk_name, d, FALSE);
+ 
+ 	/* like Android's RuntimeInit.commonInit(): process-wide setup before any app code runs */
+@@ -1030,8 +1060,25 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	/* AOSP: apps start in touch mode (config_defaultInTouchMode) and show no focus until a key moves it; GTK shows it at first */
+ 	gtk_window_set_focus_visible(GTK_WINDOW(window), FALSE);
+ 	atl_display_info_init(window);
++	const char *disable_decoration_env = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
++	gboolean decorated;
++	if (disable_decoration_env)
++		decorated = !strcmp(disable_decoration_env, "0") || !strcmp(disable_decoration_env, "false");
++	else { // by default only enable decorations if there are any action buttons to show in the title bar
++		char *decoration_layout;
++		g_object_get(G_OBJECT(gtk_settings_get_default()), "gtk-decoration-layout", &decoration_layout, NULL);
++		GString *gstring = g_string_new_take(decoration_layout);
++		g_string_replace(gstring, "appmenu", "", 0); // ignore appmenu button
++		g_string_replace(gstring, "menu", "", 0);    // ignore menu button
++		g_string_replace(gstring, ":", "", 0);       // ignore separation colon
++		decorated = gstring->len > 0;
++		g_string_free(gstring, TRUE);
++	}
+ 	GtkWidget *navigation_bar = NULL;
+-	if (titlebar_kind() == TITLEBAR_SYSTEM_NAVIGATION) {
++	if (!decorated && titlebar_kind() != TITLEBAR_SYSTEM_NAVIGATION && is_phone()) {
++		/* Phosh's windows have no buttons and so no title bar: back is in a bar like Android's */
++		gtk_window_set_child(GTK_WINDOW(window), navigation_bar_around(GTK_WINDOW(window), activity_pages_new(), &navigation_bar));
++	} else if (titlebar_kind() == TITLEBAR_SYSTEM_NAVIGATION) {
+ 		navigation_bar = navigation_bar_new();
+ 		GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+ 		GtkWidget *pages = activity_pages_new();
+@@ -1049,20 +1096,6 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	activity_window_add_key_controller(GTK_WINDOW(window));
+ 	atl_window_android_touch_targets(GTK_WINDOW(window));
+ 
+-	const char *disable_decoration_env = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
+-	gboolean decorated;
+-	if (disable_decoration_env)
+-		decorated = !strcmp(disable_decoration_env, "0") || !strcmp(disable_decoration_env, "false");
+-	else { // by default only enable decorations if there are any action buttons to show in the title bar
+-		char *decoration_layout;
+-		g_object_get(G_OBJECT(gtk_settings_get_default()), "gtk-decoration-layout", &decoration_layout, NULL);
+-		GString *gstring = g_string_new_take(decoration_layout);
+-		g_string_replace(gstring, "appmenu", "", 0); // ignore appmenu button
+-		g_string_replace(gstring, "menu", "", 0);    // ignore menu button
+-		g_string_replace(gstring, ":", "", 0);       // ignore separation colon
+-		decorated = gstring->len > 0;
+-		g_string_free(gstring, TRUE);
+-	}
+ 	gtk_window_set_decorated(GTK_WINDOW(window), decorated);
+ 
+ 	if (getenv("ATL_FORCE_FULLSCREEN"))
+@@ -1118,6 +1151,8 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 		gtk_widget_measure(navigation_bar, GTK_ORIENTATION_VERTICAL, -1, NULL, &natural_height, NULL, NULL);
+ 		bars_height += natural_height;
+ 	}
++	if (jvm) /* the zygote did not know the window */
++		_SET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_width", d->window_width);
+ 	if (d->window_height > bars_height)
+ 		_SET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_height", d->window_height - bars_height);
+ 	else
+diff --git a/src/main-executable/navigation_bar.c b/src/main-executable/navigation_bar.c
+index 6339daf4..53f44dc9 100644
+--- a/src/main-executable/navigation_bar.c
++++ b/src/main-executable/navigation_bar.c
+@@ -17,6 +17,9 @@ static const char navigation_bar_css[] =
+ 	" border-top: 1px solid alpha(currentColor, 0.15); }\n"
+ 	".atl-navigation-bar button { min-height: 28px; min-width: 72px; padding: 0; margin: 2px 0; }\n"
+ 	".atl-navigation-bar button label { font-size: 16px; }\n"
++	/* larger for fingers */
++	"actionbar.atl-navigation-bar.atl-phone > revealer > box { min-height: 40px; }\n"
++	".atl-navigation-bar.atl-phone button { min-height: 38px; min-width: 80px; margin: 1px 0; }\n"
+ 	".atl-activity-list { padding: 4px; }\n";
+ 
+ static void on_back(GtkButton *button, gpointer user_data)
+@@ -105,8 +108,7 @@ GtkWidget *navigation_bar_new(void)
+ 	GtkWidget *home = bar_button("○", tooltips[1]);
+ 	g_signal_connect(home, "clicked", G_CALLBACK(on_home), NULL);
+ 	GtkWidget *recents = gtk_menu_button_new();
+-	gtk_menu_button_set_label(GTK_MENU_BUTTON(recents), "□");
+-	gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(recents), FALSE);
++	gtk_menu_button_set_child(GTK_MENU_BUTTON(recents), gtk_label_new("□")); // a label of the button's own has an arrow
+ 	gtk_widget_set_tooltip_text(recents, tooltips[2]);
+ 	g_strfreev(given);
+ 	gtk_menu_button_set_has_frame(GTK_MENU_BUTTON(recents), FALSE);
+@@ -120,3 +122,85 @@ GtkWidget *navigation_bar_new(void)
+ 	gtk_action_bar_set_center_widget(GTK_ACTION_BAR(bar), buttons);
+ 	return bar;
+ }
++
++/* On a phone: the bar takes its place below the app, and is gone while the app fills the screen (games, videos).
++ * As with Android's immersive mode, a swipe from the left or right edge then shows it over the app for a moment; the
++ * app gets that touch as well. */
++
++#define EDGE            24
++#define SWIPE           40
++#define SHOWN_SECONDS   3
++
++static GtkWidget *passing_bar; /* over the app */
++static guint passing_timeout;
++static GdkEventSequence *edge_sequence;
++static double edge_x;
++
++static void hide_passing_bar(void)
++{
++	g_clear_handle_id(&passing_timeout, g_source_remove);
++	gtk_widget_set_visible(passing_bar, FALSE);
++}
++
++static gboolean on_passed(gpointer user_data)
++{
++	passing_timeout = 0;
++	gtk_widget_set_visible(passing_bar, FALSE);
++	return G_SOURCE_REMOVE;
++}
++
++static void on_fullscreened(GtkWindow *window, GParamSpec *pspec, GtkWidget *bar)
++{
++	gtk_widget_set_visible(bar, !gtk_window_is_fullscreen(window));
++	hide_passing_bar();
++}
++
++static gboolean on_edge_event(GtkEventControllerLegacy *controller, GdkEvent *event, gpointer user_data)
++{
++	GtkWidget *window = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(controller));
++	GdkEventType type = gdk_event_get_event_type(event);
++	double x, y;
++	if (type == GDK_TOUCH_BEGIN) {
++		int width = gtk_widget_get_width(window);
++		if (!edge_sequence && gtk_window_is_fullscreen(GTK_WINDOW(window)) && gdk_event_get_position(event, &x, &y) && (x < EDGE || x >= width - EDGE)) {
++			edge_sequence = gdk_event_get_event_sequence(event);
++			edge_x = x;
++		}
++	} else if (edge_sequence && gdk_event_get_event_sequence(event) == edge_sequence) {
++		if (type == GDK_TOUCH_UPDATE && gdk_event_get_position(event, &x, &y) && ABS(x - edge_x) >= SWIPE) {
++			hide_passing_bar();
++			gtk_widget_set_visible(passing_bar, TRUE);
++			passing_timeout = g_timeout_add_seconds(SHOWN_SECONDS, on_passed, NULL);
++			edge_sequence = NULL;
++		} else if (type == GDK_TOUCH_END || type == GDK_TOUCH_CANCEL) {
++			edge_sequence = NULL;
++		}
++	}
++	return FALSE;
++}
++
++GtkWidget *navigation_bar_around(GtkWindow *window, GtkWidget *pages, GtkWidget **bar)
++{
++	*bar = navigation_bar_new();
++	passing_bar = navigation_bar_new();
++	gtk_widget_add_css_class(*bar, "atl-phone");
++	gtk_widget_add_css_class(passing_bar, "atl-phone");
++
++	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
++	gtk_widget_set_vexpand(pages, TRUE);
++	gtk_box_append(GTK_BOX(box), pages);
++	gtk_box_append(GTK_BOX(box), *bar);
++
++	GtkWidget *overlay = gtk_overlay_new();
++	gtk_overlay_set_child(GTK_OVERLAY(overlay), box);
++	gtk_widget_set_valign(passing_bar, GTK_ALIGN_END);
++	gtk_widget_set_visible(passing_bar, FALSE);
++	gtk_overlay_add_overlay(GTK_OVERLAY(overlay), passing_bar);
++
++	g_signal_connect(window, "notify::fullscreened", G_CALLBACK(on_fullscreened), *bar);
++	GtkEventController *controller = gtk_event_controller_legacy_new();
++	gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE);
++	g_signal_connect(controller, "event", G_CALLBACK(on_edge_event), NULL);
++	gtk_widget_add_controller(GTK_WIDGET(window), controller);
++	return overlay;
++}
+diff --git a/src/main-executable/navigation_bar.h b/src/main-executable/navigation_bar.h
+index d5db2ccd..8adfa658 100644
+--- a/src/main-executable/navigation_bar.h
++++ b/src/main-executable/navigation_bar.h
+@@ -4,5 +4,7 @@
+ #include <gtk/gtk.h>
+ 
+ GtkWidget *navigation_bar_new(void);
++/* the pages with the bar below them, as on a phone; returns what the window shows */
++GtkWidget *navigation_bar_around(GtkWindow *window, GtkWidget *pages, GtkWidget **bar);
+ 
+ #endif
