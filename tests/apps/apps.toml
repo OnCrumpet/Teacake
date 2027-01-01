@@ -1412,7 +1412,7 @@ steps = ["tap Get started", "see Add Account", "tap 50 33.6", "tap Email address
 name = "Proton VPN"
 package = "ch.protonvpn.android"
 kind = "network"
-steps = ["see No VPN for this computer", "tap 69.2 59.2", "wait 1", "see Privacy by default", "tap Sign in", "see Username or email", "type someone", "see someone"]
+steps = ["see No VPN for this computer|Privacy by default", "wait 4", "tap 69.2 59.2", "wait 1", "see Privacy by default", "tap Sign in", "see Username or email", "type someone", "see someone"]
 
 [[app]]
 name = "PipePipe"
@@ -1499,7 +1499,7 @@ steps = ["see Welcome to Rufin", "tap 94.5 40.4", "see Select a Folder|Cancel", 
 name = "WebLibre"
 package = "eu.weblibre.gecko"
 kind = "browser"
-steps = ["see WebLibre is ready", "tap 28.3 82", "wait 1", "tap Quick Start", "wait 1", "tap 82.5 96.5", "see Default Search", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "see Permissions", "tap 82.5 96.5", "see Search or enter URL", "wait 8", "tap Search or enter URL", "wait 6", "type example.org", "wait 4", "key Return", "see Example Domain|Address Not Found"]
+steps = ["see WebLibre is ready", "tap 28.3 82", "wait 1", "tap Quick Start", "wait 1", "tap 82.5 96.5", "see Default Search", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "see Permissions", "tap 82.5 96.5", "see Search or enter URL", "wait 12", "try Cancel", "wait 2", "tap Search or enter URL", "wait 6", "type example.org", "wait 4", "key Return", "see Example Domain|Address Not Found"]
 
 # a moving picture (GIF) among its resources
 [[app]]
@@ -1514,3 +1514,24 @@ name = "uapp"
 package = "com.angryburg.uapp"
 kind = "reading"
 steps = ["see Patch Notes", "tap Patch Notes", "wait 2", "gone Tap for Patch"]
+
+# the button opens a link to the app's own page, which is open already
+[[app]]
+name = "Celestia"
+package = "space.celestia.mobilecelestia"
+kind = "learning"
+steps = ["see Welcome to Celestia", "tap 18.1 73.4", "wait 3", "tap 96 52.5", "see Find stars", "tap 21.7 24.1", "type Mars", "tap Mars Global", "see Spacecraft|Select|Follow", "tap 25.8 48.6", "wait 5", "see Follow"]
+
+# for ARM only; its graphics process had to start, or it closed after 20 seconds
+[[app]]
+name = "Chromium"
+package = "org.chromium.chrome.fdroid"
+kind = "browser"
+steps = ["see New tab|type URL", "wait 20", "tap 50 14", "type chrome://version", "key Return", "wait 5", "see Revision|User Agent|JavaScript"]
+
+# its pages come from a helper process that gets a socket in a parcel
+[[app]]
+name = "Tilde Friends"
+package = "com.unprompted.tildefriends.fdroid"
+kind = "network"
+steps = ["see Welcome to|Tilde Friends", "tap Next", "wait 2", "gone Welcome to"]
