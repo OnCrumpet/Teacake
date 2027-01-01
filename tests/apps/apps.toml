@@ -1524,11 +1524,12 @@ kind = "reading"
 steps = ["see Patch Notes", "tap Patch Notes", "wait 2", "gone Tap for Patch"]
 
 # the button opens a link to the app's own page, which is open already
+# first a page of welcome or, with the internet, one of news that comes when it comes; both close by dragging
 [[app]]
 name = "Celestia"
 package = "space.celestia.mobilecelestia"
 kind = "learning"
-steps = ["see Welcome to Celestia", "tap 18.1 73.4", "wait 3", "tap 96 52.5", "see Find stars", "tap 21.7 24.1", "type Mars", "tap Mars Global", "see Spacecraft|Select|Follow", "tap 25.8 48.6", "wait 5", "see Follow"]
+steps = ["wait 12", "drag 20 16.5 20 98", "wait 2", "tap 96 52.5", "see Find stars", "tap 21.7 24.1", "type Mars", "tap Mars Global", "see Spacecraft|Select|Follow", "tap 25.8 48.6", "wait 5", "see Follow"]
 
 # for ARM only; its graphics process had to start, or it closed after 20 seconds
 [[app]]
@@ -1556,3 +1557,126 @@ name = "LiveTempo"
 package = "it.livetempo.app"
 kind = "media"
 steps = ["see Manage your playlists", "see English"]
+
+[[app]]
+name = "OpenKeychain"
+package = "org.sufficientlysecure.keychain"
+kind = "tool"
+steps = ["tap CREATE MY KEY", "wait 1", "type Ada Test", "tap NEXT", "wait 1", "type ada@example.org", "tap NEXT", "wait 2", "tap CREATE KEY", "see My Keys", "tap 3.3 9.8", "tap Encrypt/Decrypt", "tap Encrypt text", "wait 1", "type Ada", "wait 2", "tap 9 25.3", "tap 46 46", "type Secret hello", "tap 89.5 9.8", "wait 3", "tap 3.3 9.8", "tap Read from clipboard", "see Signed by your key", "see Secret hello"]
+
+# its downloader is a Python program inside the app; nothing answers at this address, and it has to say so
+[[app]]
+name = "Seal"
+package = "com.junkfood.seal"
+kind = "media"
+steps = ["wait 4", "try Close", "tap Video link", "type http://127.0.0.1:9/clip.mp4", "tap 70.7 92", "see Configure before download", "last Download", "see Connection refused"]
+
+[[app]]
+name = "Read You"
+package = "me.ash.reader"
+kind = "reading"
+steps = ["wait 2", "try Agree", "tap ReadYou Releases", "wait 2", "tap 9 31", "see Full Changelog|Contributors|New Features"]
+
+[[app]]
+name = "Syncthing-Fork"
+package = "com.github.catfriend1.syncthingfork"
+kind = "network"
+steps = ["see Welcome to", "tap 65.7 93.5", "wait 1", "try Storage Permission", "tap 71.5 93.5", "wait 1", "tap 71.5 93.5", "wait 1", "tap 71.5 93.5", "wait 6", "tap 56.8 16.4", "see Syncthing is running"]
+
+[[app]]
+name = "NotallyX"
+package = "com.philkes.notallyx"
+kind = "tool"
+steps = ["tap 95.8 85.8", "see Add Item", "tap 10 24.5", "type Milk", "key Return", "type Bread", "key Return", "type Eggs", "wait 1", "tap 6.4 24.6", "wait 1", "tap 3.3 9.8", "see Bread", "see Eggs", "see Milk"]
+
+# opens the link in its own window, whose icons take their colors from the theme
+[[app]]
+name = "URLCheck"
+package = "com.trianguloy.urlchecker"
+kind = "tool"
+steps = ["tap Skip tutorial", "see Press the link below", "tap 50 54", "see Check status", "see referral found", "see Browser"]
+
+[[app]]
+name = "Trail Sense"
+package = "com.kylecorry.trail_sense"
+kind = "maps"
+steps = ["see Explore|Next", "tap 50 94.7", "wait 1", "tap 50 94.7", "wait 1", "tap 50 94.7", "wait 1", "tap 50 94.7", "wait 1", "tap 50 94.7", "wait 2", "try Don't allow", "wait 2", "try OK", "wait 1", "tap Astronomy", "see Moon", "see Sunset|Sun sets|Sunrise|Solar noon"]
+
+[[app]]
+name = "MedTimer"
+package = "com.futsch1.medtimer"
+kind = "tool"
+steps = ["tap SKIP", "see Overview", "tap 3.7 16.6", "see Add a medicine first", "tap 90 93.5", "wait 1", "type Vitamin D", "last OK", "wait 2", "see Vitamin D"]
+
+[[app]]
+name = "Track Work Time"
+package = "org.zephyrsoft.trackworktime"
+kind = "tool"
+steps = ["tap NOT NOW", "wait 1", "tap 21 54", "see STOP TRACKING", "see NOW"]
+
+[[app]]
+name = "Next Player"
+package = "dev.anilbeesetti.nextplayer"
+kind = "media"
+steps = ["tap Movies", "see testclip", "tap 21 20", "wait 4", "moves"]
+
+[[app]]
+name = "Clock"
+package = "com.best.deskclock"
+kind = "tool"
+steps = ["wait 2", "drag 50 85 50 15", "wait 1", "drag 50 85 50 15", "wait 1", "drag 50 85 50 15", "wait 1", "tap 6 95.3", "wait 2", "try OK", "wait 1", "tap Stopwatch", "wait 1", "tap 50 86", "wait 1", "tap 72 86", "see Lap|# 1|#1"]
+
+[[app]]
+name = "Money Manager Ex"
+package = "com.money.manager.ex"
+kind = "tool"
+steps = ["tap CLOSE", "wait 2", "see Application Language", "tap 3.3 9.8", "tap CREATE DATABASE", "wait 3", "key Return", "see Enter password", "last OK", "wait 4", "see ACCOUNT|Account|Create"]
+
+[[app]]
+name = "Simple Time Tracker"
+package = "com.razeeman.util.simpletimetracker"
+kind = "tool"
+steps = ["see To start tracking", "tap 56 26.5", "see Select activities", "tap 56 38", "wait 1", "tap 75 95.7", "see Click on activity to start tracking", "tap 40.6 23.5", "wait 2", "gone Click on activity to start tracking"]
+
+[[app]]
+name = "Broccoli"
+package = "com.flauschcode.broccoli"
+kind = "tool"
+steps = ["see No recipes found", "tap 95.8 94", "tap Title", "type Pancakes", "tap 94.5 9.8", "wait 2", "see Pancakes"]
+
+[[app]]
+name = "openScale"
+package = "com.health.openscale"
+kind = "tool"
+steps = ["see No User Active", "tap 53 66", "see Add User", "tap Name", "type Ada", "tap 45 38.5", "type 180", "tap 97.2 9.8", "wait 2", "gone No User Active", "tap Charts", "wait 1", "see No data available"]
+
+[[app]]
+name = "FitoTrack"
+package = "de.tadris.fitness"
+kind = "tool"
+steps = ["tap Cancel", "see Click on the plus icon", "tap 95.8 94", "see Enter Workout", "tap 96.2 79.5", "see Distance|Duration", "see Running"]
+
+[[app]]
+name = "MJ Gallery"
+package = "com.mudlej.mjgallery"
+kind = "media"
+steps = ["wait 3", "see Timeline", "tap 8 40", "wait 3", "gone Timeline"]
+
+[[app]]
+name = "Standard Notes"
+kind = "tool"
+package = "com.standardnotes"
+steps = ["see Language Preferences", "tap Not now", "see Data not backed up", "tap 53.8 9.4", "tap 80 32", "type Milk and bread", "see Milk and bread"]
+
+[[app]]
+name = "StreetComplete"
+kind = "maps"
+package = "de.westnordost.streetcomplete"
+asks = true
+steps = ["see Welcome to OpenStreetMap", "tap 70.2 94.7", "wait 2", "tap 70.2 94.7", "see use your location", "tap Don't", "gone use your location", "tap 70.2 94.7", "see Happy Mapping", "tap 70.2 94.7", "see contributors"]
+
+[[app]]
+name = "mpv"
+kind = "media"
+package = "is.xyz.mpv"
+steps = ["see FILE PICKER|Remember choice", "tap SETTINGS", "see General|Video|Advanced"]

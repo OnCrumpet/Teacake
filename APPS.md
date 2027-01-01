@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 245 of 247 on x86 and 242 of 244 on ARM.
+Working now: 250 of 250 on x86 and 247 of 247 on ARM.
 
 ## Tools
 
@@ -27,11 +27,13 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Backlog Tracker | 1.2.8 | works | works |
 | Breathly | 2.2.0 | works | works |
 | Breezy Weather | 6.2.3_freenet | works | works |
+| Broccoli |  | not tested | not tested |
 | Cache Cleaner | 2.3.0 | works | works |
 | CajuScan | 1.0.11 | works | works |
 | Catima | 2.46.1 | works | works |
 | Chord Reader 2 | 2.4.2 | works | works |
 | Circadian Display | 2.0.5 | works | works |
+| Clock |  | not tested | not tested |
 | ConnectBot | 1.12.2-oss | works | works |
 | dahliaOS Calculator | 1.2.1 | works | works |
 | Daily Dozen | 30 | works | works |
@@ -47,6 +49,7 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Etar | 1.0.59 | works | works |
 | F-Droid | 2.1.0-alpha1 | works | works |
 | Ferngeist | 1.8.5 | works | works |
+| FitoTrack |  | not tested | not tested |
 | Focus | 1.1.128 | works | works |
 | ForgetMeNot | 1.2 | works | works |
 | Fossify Calculator | 1.4.0 | works | works |
@@ -85,16 +88,21 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Material Files | 1.7.5 | works | works |
 | MaterialOS | 2.1 | works | works |
 | Meditate | 26.11.1 | works | works |
+| MedTimer |  | not tested | not tested |
 | MetaJammer | 0.6.2 | works | works |
 | Midistrum | 0.2.11 | works | works |
+| Money Manager Ex |  | not tested | not tested |
 | Muzei | 3.7.1 | works | works |
 | Nextcloud | 35.1.1 | works | works |
 | NoiseCapture | 1.3.2 | works | works |
 | Nomad | 0.8.16 | works | works |
+| NotallyX |  | not tested | not tested |
 | Noto | 2.2.3 | works | works |
 | Obtainium | 1.7.4 | works | works |
 | OpenCalc | 3.2.0 | works | works |
+| OpenKeychain |  | not tested | not tested |
 | Openreads | 2.13.0 | works | works |
+| openScale |  | not tested | not tested |
 | OpenTracks | v4.29.1irreproducible | works | works |
 | OpenVPN for Android | 0.7.69 | works | works |
 | PaperCraft | 0.16.2 | works | works |
@@ -109,14 +117,17 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Renkin | 2026.11.04 | works | works |
 | Reverb | 0.1.3 | works | works |
 | SatDump | 1.2.2 | works | works |
+| Simple Time Tracker |  | not tested | not tested |
 | Spartathlon | 0.8.2 | works | works |
 | Super Productivity | 20.4.0 | works | works |
 | Syncthing-Lite | 2.0.0.1 | works | works |
 | Tasks | 15.15 | works | works |
 | Termux | 0.119.0-beta.3 | works | works |
+| Track Work Time |  | not tested | not tested |
 | TSViewer | 2.1.0-foss | works | works |
 | Tuta | 373.261126.0 | works | works |
 | UnicodePad | 2.20.0-fdroid | works | works |
+| URLCheck |  | not tested | not tested |
 | usageDirect Plus | 0.9.3 | works | works |
 | Valet | 5.4.0 | works | works |
 | Voice Recorder | 1.7.5 | works | works |
@@ -150,6 +161,7 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Feeder | 2.26.0 | works | works |
 | KOReader | v2026.07.1 | works | works |
 | Librera | 10.3.0-fdroid | works | works |
+| Read You |  | not tested | not tested |
 | Readrops | 2.1.1 | works | works |
 | Taison | 1.3.0 | works | works |
 | uapp | 4.2.5 | works | works |
@@ -161,7 +173,7 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | App | Version | x86 | ARM |
 |---|---|---|---|
 | AnkiDroid | 2.25.3 | works | works |
-| Celestia | 26.10.0 | **fails**: “Find stars” did not appear | **fails**: “Find stars” did not appear |
+| Celestia | 26.10.0 | works | works |
 | ChemistryLab | 1.1 | works | works |
 | Lecture français | 2.0 | works | works |
 | Poet Assistant | 1.32.1 | works | works |
@@ -184,11 +196,14 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Kodi | 21.3 | works | works |
 | LibreTube | 32.1 | works | works |
 | LISTEN.moe | 7.0.0 | works | works |
+| LiveTempo | 1.1.4 | works | works |
 | Materialious | 1.19.5 | works | works |
 | Metronome | 6.2.0 | works | works |
+| MJ Gallery |  | not tested | not tested |
 | Musekit | 3.1.1 | works | works |
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
+| Next Player |  | not tested | not tested |
 | NFC Radio | 1.6.0-fdroid | works | works |
 | NouTube | 0.7.13 | works | works |
 | Nova Video Player | 6.4.3 | works | works |
@@ -197,6 +212,7 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Phonograph Plus | 1.12.1 | works | works |
 | PipePipe | 5.7.1 | works | works |
 | Rufin | 0.23.0 | works | works |
+| Seal |  | not tested | not tested |
 | VLC | 3.7.2 | works | works |
 | Wolf Gallery | 4.1 | works | works |
 
@@ -205,7 +221,7 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | App | Version | x86 | ARM |
 |---|---|---|---|
 | DrawAnywhere | 2.3 | works | works |
-| HabsGleich | 1.8.2 | **fails**: “We recommend setting” did not appear | works |
+| HabsGleich | 1.8.2 | works | works |
 | Krita | 5.1.5 | works | works |
 | PixaPencil | 0.1.8 | works | works |
 | Pocket Paint | 2.14.0 | works | works |
@@ -223,6 +239,7 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Organic Maps | 2026.12.26-2-FDroid | works | works |
 | OsmAnd | 5.5.4 | works | works |
 | Starling | 0.32.0 | works | works |
+| Trail Sense |  | not tested | not tested |
 | Vespucci | 22.2.1.0 | works | works |
 | XCSoar | 7.47.1 | works | works |
 
@@ -230,7 +247,7 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 
 | App | Version | x86 | ARM |
 |---|---|---|---|
-| Chromium | 160.0.8195.60 | works | **fails**: “New tab/type URL” did not appear |
+| Chromium | 160.0.8195.60 | works | works |
 | Cromite | 153.0.8010.37 | works | works |
 | DuckDuckGo | 5.307.0 | works | works |
 | Fennec | 162.0.1 | works | works |
@@ -243,12 +260,14 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | Bitwarden | 2026.12.0 | works | works |
 | Home Assistant | 2026.12.3-full | works | works |
 | Immich | 4.0.1 | works | works |
+| microG settings |  | works | works |
 
 ## Games
 
 | App | Version | x86 | ARM |
 |---|---|---|---|
 | 2048 | 1.4.2 | works | works |
+| 8-Bit Wonders | 0.8.11 | works | works |
 | AAAAXY | 1.8.34+20261016.4235.88c7a979 | works | works |
 | Andropolis | 0.1.7 | works | works |
 | Antimine | 17.6.3 F | works | works |
@@ -308,6 +327,7 @@ Working now: 245 of 247 on x86 and 242 of 244 on ARM.
 | PIA VPN | 4.1.6 | works | works |
 | pixelflood | 1.0.3 | works | works |
 | Proton VPN | 5.22.38.0 | works | works |
+| Syncthing-Fork |  | not tested | not tested |
 | SyncUp | 1.1.20 | works | works |
 | Tilde Friends | 0.2026.11 | works | works |
 | WiFi Widget | 1.9.1 | works | works |
