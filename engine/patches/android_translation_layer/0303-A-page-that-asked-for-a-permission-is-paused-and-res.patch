@@ -14,7 +14,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
 index a7bb25f..60aab6a 100644
 --- a/src/api-impl/android/app/Activity.java
 +++ b/src/api-impl/android/app/Activity.java
-@@ -3266,16 +3266,27 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+@@ -3279,16 +3279,27 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
  		// Like AOSP, the answer always arrives later on the main thread, here with the current grant state of each
  		// permission. ATL's launcher asks the user for this app, the desktop then once for the camera
  		final String[] requested = permissions.clone();
@@ -24,7 +24,7 @@ index a7bb25f..60aab6a 100644
  				int[] results = new int[requested.length];
  				for (int i = 0; i < requested.length; i++)
  					results[i] = checkSelfPermission(requested[i]);
- 				onRequestPermissionsResult(requestCode, requested, results, deviceId);
+ 				to.onAnswer(requested, results);
 +				/* on Android the question is an activity of its own, and the app's one is resumed after it, which is where
 +				 * many apps look again at what they may do (OwnTracks). Here only if the answer has opened nothing else */
 +				if (asked[1] && started && !paused && !finishing && !destroyed) {
