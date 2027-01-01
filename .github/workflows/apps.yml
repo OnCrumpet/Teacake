@@ -16,8 +16,8 @@ permissions:
 # push before it. On main a run that has started ends, so that there are tested
 # commits; only the newest push waits behind it.
 concurrency:
-  group: apps-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+  group: apps-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   engine:
