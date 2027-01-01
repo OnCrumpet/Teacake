@@ -1,0 +1,61 @@
+From 3d1aace41a34da52a2ef4d90fdb3c2ff231f9bbc Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 14:34:42 +0000
+Subject: [PATCH] Copies of a TransitionDrawable are transitions too (DashPay
+ Wallet's PIN page)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../graphics/drawable/TransitionDrawable.java | 27 +++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+
+diff --git a/src/api-impl/android/graphics/drawable/TransitionDrawable.java b/src/api-impl/android/graphics/drawable/TransitionDrawable.java
+index b4ef8b1..49922f2 100644
+--- a/src/api-impl/android/graphics/drawable/TransitionDrawable.java
++++ b/src/api-impl/android/graphics/drawable/TransitionDrawable.java
+@@ -1,5 +1,6 @@
+ package android.graphics.drawable;
+ 
++import android.content.res.Resources;
+ import android.graphics.Canvas;
+ import android.os.SystemClock;
+ 
+@@ -29,6 +30,15 @@ public class TransitionDrawable extends LayerDrawable {
+ 		super();
+ 	}
+ 
++	private TransitionDrawable(TransitionState state, Resources res) {
++		super(state, res);
++	}
++
++	@Override
++	LayerState createConstantState(LayerState state, Resources res) {
++		return new TransitionState(state, this, res);
++	}
++
+ 	public void startTransition(int durationMillis) {
+ 		mFrom = 0;
+ 		mTo = 255;
+@@ -136,4 +146,21 @@ public class TransitionDrawable extends LayerDrawable {
+ 	public boolean isCrossFadeEnabled() {
+ 		return mCrossFade;
+ 	}
++
++	/* copies (a second getDrawable() of the same resource, mutate()) are transitions too */
++	static class TransitionState extends LayerState {
++		TransitionState(LayerState orig, TransitionDrawable owner, Resources res) {
++			super(orig, owner, res);
++		}
++
++		@Override
++		public Drawable newDrawable() {
++			return new TransitionDrawable(this, null);
++		}
++
++		@Override
++		public Drawable newDrawable(Resources res) {
++			return new TransitionDrawable(this, res);
++		}
++	}
+ }

@@ -31,7 +31,7 @@ steps = ["tap Subscriptions", "tap 96 87", "see Add podcast|Search"]
 name = "K-9 Mail"
 package = "com.fsck.k9"
 kind = "communication"
-steps = ["tap Get started", "tap Add an email account", "tap Email address", "type someone@example.org", "tap 78 93", "see Password|Incoming|Configuration"]
+steps = ["tap Get started", "see Add Account", "wait 1", "tap 50 33.5", "tap Email address", "type someone@example.org", "tap 78 93", "see Password|Incoming|Configuration"]
 
 [[app]]
 name = "Feeder"
@@ -1492,10 +1492,10 @@ name = "Rufin"
 package = "app.rufin.rufin"
 kind = "media"
 asks = true
-steps = ["see Welcome to Rufin", "tap 94.5 40.4", "see Select a Folder|Cancel", "wait 2", "tap Select", "see library is ready", "tap 94.8 95.6", "see Auto DJ", "tap 94.8 95.6", "tap Start Listening", "tap Tracks", "see testsong|Nothing here"]
+steps = ["see Welcome to Rufin", "tap 94.5 40.4", "see Select a Folder|Cancel", "wait 2", "last Select", "see library is ready", "tap 94.8 95.6", "see Auto DJ", "tap 94.8 95.6", "tap Start Listening", "tap Tracks", "see testsong|Nothing here"]
 
 [[app]]
 name = "WebLibre"
 package = "eu.weblibre.gecko"
 kind = "browser"
-steps = ["see WebLibre is ready", "tap 28.3 82", "wait 1", "tap Quick Start", "wait 1", "tap 82.5 96.5", "see Default Search", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "see Permissions", "tap 82.5 96.5", "wait 5", "tap Search or enter URL", "type example.org", "key Return", "see Example Domain|Address Not Found"]
+steps = ["see WebLibre is ready", "tap 28.3 82", "wait 1", "tap Quick Start", "wait 1", "tap 82.5 96.5", "see Default Search", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "see Permissions", "tap 82.5 96.5", "wait 5", "tap Search or enter URL", "wait 3", "type example.org", "wait 2", "key Return", "see Example Domain|Address Not Found"]

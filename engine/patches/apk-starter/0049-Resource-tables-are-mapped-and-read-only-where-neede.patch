@@ -1,0 +1,398 @@
+From f8953c2db8bbba5f9c5e4d51b483d6db3adac376 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 14:31:06 +0000
+Subject: [PATCH] Resource tables are mapped and read only where needed, up to
+ 512 MB
+
+WM Keyboard (133 MB of texts) was refused; reading it whole took 2.5 s and 456 MB, now it
+takes 0.05 s and 35 MB. Other apps are read about three times as fast.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/apk_starter/apkinfo.py |  25 ++++++-
+ src/apk_starter/arsc.py    | 129 ++++++++++++++++++++++---------------
+ src/apk_starter/resbin.py  |  79 ++++++++++++++---------
+ 3 files changed, 149 insertions(+), 84 deletions(-)
+
+diff --git a/src/apk_starter/apkinfo.py b/src/apk_starter/apkinfo.py
+index ad59a5c..f613bfd 100644
+--- a/src/apk_starter/apkinfo.py
++++ b/src/apk_starter/apkinfo.py
+@@ -1,5 +1,7 @@
+ """Read package, label, version, SDKs and icon from an APK without unpacking it."""
+ import contextlib
++import io
++import mmap
+ import re
+ import struct
+ import sys
+@@ -18,7 +20,7 @@ from .i18n import _
+ PACKAGE_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
+ MAX_PACKAGE = 255
+ MAX_MANIFEST = 8 << 20
+-MAX_ARSC = 128 << 20
++MAX_ARSC = 512 << 20           # WM Keyboard has 133 MB
+ 
+ 
+ @dataclass(frozen=True)
+@@ -45,6 +47,23 @@ def _read(z: zipfile.ZipFile, name: str, limit: int) -> bytes:
+     return z.read(info)
+ 
+ 
++def _arsc(z: zipfile.ZipFile) -> bytes | memoryview:
++    """resources.arsc, mapped where it is stored without compression (as Android 11 wants it): only the pages that are
++    read come into memory"""
++    info = z.getinfo("resources.arsc")
++    if info.compress_type != zipfile.ZIP_STORED or info.flag_bits & 0x01 or z.fp is None or info.file_size < 1 << 20:
++        return _read(z, info.filename, MAX_ARSC)
++    try:
++        mapped = memoryview(mmap.mmap(z.fp.fileno(), 0, access=mmap.ACCESS_READ))
++    except (OSError, ValueError, io.UnsupportedOperation):
++        return _read(z, info.filename, MAX_ARSC)
++    signature, name, extra = struct.unpack_from("<4s22xHH", mapped, info.header_offset)
++    start = info.header_offset + 30 + name + extra
++    if signature != b"PK\x03\x04" or info.file_size != info.compress_size or start + info.file_size > len(mapped):
++        raise zipfile.BadZipFile("resources.arsc")
++    return mapped[start:start + info.file_size]
++
++
+ def _pick(values: list[tuple[Config, str]], lang: str | None) -> str | None:
+     for want in ((lang,) if lang else ()) + ("",):
+         for cfg, v in values:
+@@ -81,7 +100,7 @@ def read_icon(base: Path, parts: list[Path]) -> bytes | None:
+ 
+ def _table(z: zipfile.ZipFile) -> ResourceTable | None:
+     try:
+-        return parse_table(_read(z, "resources.arsc", MAX_ARSC))
++        return parse_table(_arsc(z))
+     except (KeyError, ApkError):
+         return None
+ 
+@@ -101,7 +120,7 @@ def read_apk_info(path: Path, lang: str | None = None) -> ApkInfo:
+             if pkg is None or len(pkg) > MAX_PACKAGE or not PACKAGE_RE.fullmatch(pkg):
+                 raise ApkError(_("invalid package name in manifest: {package}").format(package=repr(pkg)))
+             try:
+-                table = parse_table(_read(z, "resources.arsc", MAX_ARSC))
++                table = parse_table(_arsc(z))
+             except KeyError:
+                 table = None
+             try:
+diff --git a/src/apk_starter/arsc.py b/src/apk_starter/arsc.py
+index 8d09eb1..450e5c0 100644
+--- a/src/apk_starter/arsc.py
++++ b/src/apk_starter/arsc.py
+@@ -1,14 +1,14 @@
+ """resources.arsc reader: resolve a resource id to its string values per configuration."""
+ import struct
++from collections.abc import Sequence
+ from dataclasses import dataclass
+ 
+ from .errors import ApkError
+ from .i18n import _
+-from .resbin import chunk_header, read_string_pool
++from .resbin import Data, StringPool, chunk_header
+ 
+ MAX_DEPTH = 8
+ MAX_STEPS = 10000
+-MAX_ENTRIES = 2_000_000
+ 
+ 
+ @dataclass(frozen=True)
+@@ -19,9 +19,19 @@ class Config:
+ 
+ 
+ class ResourceTable:
+-    def __init__(self, strings: list[str], entries: dict[int, list[tuple[Config, int, int]]]):
++    """Reads only the entries that are asked for: the tables of large apps have a million of them."""
++
++    def __init__(self, data: Data, strings: Sequence[str], types: dict[int, list["_Type"]]):
++        self._data = data
+         self._strings = strings
+-        self._entries = entries
++        self._types = types         # package and type of the resource id -> one per configuration
++
++    def _values(self, res_id: int) -> list[tuple[Config, int, int]]:
++        try:
++            found = [(t.config, t.value(self._data, res_id & 0xFFFF)) for t in self._types.get(res_id >> 16, [])]
++        except (struct.error, IndexError) as e:
++            raise ApkError(_("corrupt resources.arsc")) from e
++        return [(config, *value) for config, value in found if value]
+ 
+     def resolve_strings(self, res_id: int) -> list[tuple[Config, str]]:
+         steps = [0]
+@@ -36,7 +46,7 @@ class ResourceTable:
+             if rid in seen:
+                 continue
+             seen.add(rid)
+-            for cfg, dtype, data in self._entries.get(rid, []):
++            for cfg, dtype, data in self._values(rid):
+                 if dtype == 0x01:
+                     todo.append(data)
+                 else:
+@@ -48,7 +58,7 @@ class ResourceTable:
+         if depth > MAX_DEPTH:
+             raise ApkError(_("resource reference loop"))
+         out: list[tuple[Config, str]] = []
+-        for cfg, dtype, data in self._entries.get(res_id, []):
++        for cfg, dtype, data in self._values(res_id):
+             steps[0] += 1
+             if steps[0] > MAX_STEPS:
+                 raise ApkError(_("resource reference loop"))
+@@ -59,11 +69,11 @@ class ResourceTable:
+         return out
+ 
+ 
+-def _config(data: bytes, pos: int) -> Config:
++def _config(data: Data, pos: int) -> Config:
+     size = struct.unpack_from("<I", data, pos)[0]
+     lang = ""
+     if size >= 10:
+-        raw = data[pos + 8:pos + 10]
++        raw = bytes(data[pos + 8:pos + 10])
+         if len(raw) == 2 and all(0x61 <= b <= 0x7A or 0x41 <= b <= 0x5A for b in raw):
+             lang = raw.decode("ascii")
+     density = struct.unpack_from("<H", data, pos + 14)[0] if size >= 16 else 0
+@@ -71,32 +81,77 @@ def _config(data: bytes, pos: int) -> Config:
+     return Config(lang, density, sdk)
+ 
+ 
+-def parse_table(data: bytes) -> ResourceTable:
++@dataclass(frozen=True)
++class _Type:
++    """A type chunk: the values of one resource type for one configuration."""
++    config: Config
++    offsets: int            # where the list of offsets begins
++    count: int
++    flags: int
++    entries: int
++    end: int
++
++    def _offset(self, data: Data, index: int) -> int | None:
++        if self.flags & 0x01:       # sparse: (index u16, offset/4 u16), sorted by index
++            low, high = 0, self.count
++            while low < high:
++                mid = (low + high) // 2
++                i, offset = struct.unpack_from("<HH", data, self.offsets + 4 * mid)
++                if i == index:
++                    return offset * 4
++                low, high = (mid + 1, high) if i < index else (low, mid)
++            return None
++        if index >= self.count:
++            return None
++        if self.flags & 0x02:       # offset16
++            offset = struct.unpack_from("<H", data, self.offsets + 2 * index)[0]
++            return None if offset == 0xFFFF else offset * 4
++        offset = struct.unpack_from("<I", data, self.offsets + 4 * index)[0]
++        return None if offset == 0xFFFFFFFF else offset
++
++    def value(self, data: Data, index: int) -> tuple[int, int] | None:
++        """(data type, data) of a simple entry"""
++        offset = self._offset(data, index)
++        if offset is None:
++            return None
++        e = self.entries + offset
++        if e + 8 > self.end:
++            raise ApkError(_("corrupt resources.arsc"))
++        size, flags = struct.unpack_from("<HH", data, e)
++        if flags & 0x08:            # compact
++            return flags >> 8, struct.unpack_from("<I", data, e + 4)[0]
++        if flags & 0x01:            # map entry
++            return None
++        if e + size + 8 > self.end:
++            raise ApkError(_("corrupt resources.arsc"))
++        return data[e + size + 3], struct.unpack_from("<I", data, e + size + 4)[0]
++
++
++def parse_table(data: Data) -> ResourceTable:
+     try:
+         return _parse(data)
+     except (struct.error, IndexError) as e:
+         raise ApkError(_("corrupt resources.arsc")) from e
+ 
+ 
+-def _parse(data: bytes) -> ResourceTable:
++def _parse(data: Data) -> ResourceTable:
+     ctype, hsize, size = chunk_header(data, 0)
+     if ctype != 0x0002:
+         raise ApkError(_("corrupt resources.arsc"))
+-    strings: list[str] = []
+-    entries: dict[int, list[tuple[Config, int, int]]] = {}
+-    count = [0]
++    strings: Sequence[str] = ()
++    types: dict[int, list[_Type]] = {}
+     pos = hsize
+     while pos + 8 <= size:
+         t, hs, sz = chunk_header(data, pos)
+         if t == 0x0001 and not strings:
+-            strings = read_string_pool(data, pos)
++            strings = StringPool(data, pos)
+         elif t == 0x0200:
+-            _package(data, pos, hs, sz, entries, count)
++            _package(data, pos, hs, sz, types)
+         pos += sz
+-    return ResourceTable(strings, entries)
++    return ResourceTable(data, strings, types)
+ 
+ 
+-def _package(data: bytes, pos: int, hs: int, sz: int, entries, count) -> None:
++def _package(data: Data, pos: int, hs: int, sz: int, types: dict[int, list[_Type]]) -> None:
+     pkg_id = struct.unpack_from("<I", data, pos + 8)[0]
+     p = pos + hs
+     end = pos + sz
+@@ -105,45 +160,15 @@ def _package(data: bytes, pos: int, hs: int, sz: int, entries, count) -> None:
+         if p + tsz > end:
+             raise ApkError(_("corrupt resources.arsc"))
+         if t == 0x0201:
+-            _type(data, p, ths, tsz, pkg_id, entries, count)
++            type_id, chunk = _type(data, p, ths, tsz)
++            types.setdefault(pkg_id << 8 | type_id, []).append(chunk)
+         p += tsz
+ 
+ 
+-def _type(data: bytes, pos: int, hs: int, sz: int, pkg_id: int, entries, count) -> None:
++def _type(data: Data, pos: int, hs: int, sz: int) -> tuple[int, _Type]:
+     type_id, flags = struct.unpack_from("<BB", data, pos + 8)
+     n, estart = struct.unpack_from("<II", data, pos + 12)
+-    end = pos + sz
+-    cfg = _config(data, pos + 20)
+-    base = pos + hs
+-    if estart > sz or estart < hs:
+-        raise ApkError(_("corrupt resources.arsc"))
+     width = 2 if flags & 0x02 and not flags & 0x01 else 4
+-    if base + n * width > end:
++    if estart > sz or estart < hs or hs + n * width > sz:
+         raise ApkError(_("corrupt resources.arsc"))
+-    if flags & 0x01:       # sparse: (idx u16, off/4 u16)
+-        offs = [(i, o * 4) for i, o in (struct.unpack_from("<HH", data, base + 4 * k) for k in range(n))]
+-    elif flags & 0x02:     # offset16
+-        vals = struct.unpack_from(f"<{n}H", data, base)
+-        offs = [(i, o * 4) for i, o in enumerate(vals) if o != 0xFFFF]
+-    else:                  # dense
+-        vals = struct.unpack_from(f"<{n}I", data, base)
+-        offs = [(i, o) for i, o in enumerate(vals) if o != 0xFFFFFFFF]
+-    count[0] += len(offs)
+-    if count[0] > MAX_ENTRIES:
+-        raise ApkError(_("corrupt resources.arsc"))
+-    for idx, off in offs:
+-        e = pos + estart + off
+-        if e + 8 > end:
+-            raise ApkError(_("corrupt resources.arsc"))
+-        esize, eflags = struct.unpack_from("<HH", data, e)
+-        if eflags & 0x08:              # compact
+-            dtype, val = eflags >> 8, struct.unpack_from("<I", data, e + 4)[0]
+-        elif eflags & 0x01:            # map entry
+-            continue
+-        else:
+-            if e + esize + 8 > end:
+-                raise ApkError(_("corrupt resources.arsc"))
+-            dtype = data[e + esize + 3]
+-            val = struct.unpack_from("<I", data, e + esize + 4)[0]
+-        rid = (pkg_id << 24) | (type_id << 16) | idx
+-        entries.setdefault(rid, []).append((cfg, dtype, val))
++    return type_id, _Type(_config(data, pos + 20), pos + hs, n, flags, pos + estart, pos + sz)
+diff --git a/src/apk_starter/resbin.py b/src/apk_starter/resbin.py
+index 8bd16f6..c155b20 100644
+--- a/src/apk_starter/resbin.py
++++ b/src/apk_starter/resbin.py
+@@ -5,9 +5,10 @@ from .errors import ApkError
+ from .i18n import _
+ 
+ UTF8_FLAG = 0x100
++Data = bytes | memoryview
+ 
+ 
+-def chunk_header(data: bytes, pos: int) -> tuple[int, int, int]:
++def chunk_header(data: Data, pos: int) -> tuple[int, int, int]:
+     """Return (type, header_size, size) of the chunk at pos, bounds-checked."""
+     if pos < 0 or pos + 8 > len(data):
+         raise ApkError(_("corrupt resource chunk at {offset}").format(offset=pos))
+@@ -17,22 +18,38 @@ def chunk_header(data: bytes, pos: int) -> tuple[int, int, int]:
+     return ctype, hsize, size
+ 
+ 
+-def read_string_pool(data: bytes, pos: int) -> list[str]:
+-    try:
+-        ctype, hsize, size = chunk_header(data, pos)
+-        if ctype != 0x0001:
+-            raise ApkError(_("corrupt resource chunk at {offset}").format(offset=pos))
+-        count, _styles, flags, start = struct.unpack_from("<4I", data, pos + 8)
+-        end = pos + size
+-        offsets = struct.unpack_from(f"<{count}I", data, pos + hsize)
+-        base = pos + start
+-        utf8 = bool(flags & UTF8_FLAG)
+-        out = []
+-        for off in offsets:
+-            o = base + off
+-            if o >= end:
+-                raise ApkError(_("corrupt resource chunk at {offset}").format(offset=pos))
+-            if utf8:
++class StringPool:
++    """The strings of a string pool chunk, each decoded when it is asked for (a table can hold a million)."""
++
++    def __init__(self, data: Data, pos: int):
++        self._data, self._pos = data, pos
++        try:
++            ctype, hsize, size = chunk_header(data, pos)
++            if ctype != 0x0001:
++                raise self._corrupt()
++            self._count, _styles, flags, start = struct.unpack_from("<4I", data, pos + 8)
++        except struct.error as e:
++            raise self._corrupt() from e
++        self._offsets, self._base, self._end = pos + hsize, pos + start, pos + size
++        self._utf8 = bool(flags & UTF8_FLAG)
++        if self._offsets + 4 * self._count > self._end:
++            raise self._corrupt()
++
++    def _corrupt(self) -> ApkError:
++        return ApkError(_("corrupt resource chunk at {offset}").format(offset=self._pos))
++
++    def __len__(self) -> int:
++        return self._count
++
++    def __getitem__(self, index: int) -> str:
++        if not 0 <= index < self._count:
++            raise IndexError(index)
++        data = self._data
++        try:
++            o = self._base + struct.unpack_from("<I", data, self._offsets + 4 * index)[0]
++            if o >= self._end:
++                raise self._corrupt()
++            if self._utf8:
+                 n = data[o]
+                 o += 1
+                 if n & 0x80:
+@@ -42,17 +59,21 @@ def read_string_pool(data: bytes, pos: int) -> list[str]:
+                 if n & 0x80:
+                     n = ((n & 0x7F) << 8) | data[o]
+                     o += 1
+-                raw = data[o:o + n]
+-                out.append(raw.decode("utf-8", errors="replace"))
+-            else:
+-                n = struct.unpack_from("<H", data, o)[0]
++                return bytes(data[o:o + n]).decode("utf-8", errors="replace")
++            n = struct.unpack_from("<H", data, o)[0]
++            o += 2
++            if n & 0x8000:
++                n = ((n & 0x7FFF) << 16) | struct.unpack_from("<H", data, o)[0]
+                 o += 2
+-                if n & 0x8000:
+-                    n = ((n & 0x7FFF) << 16) | struct.unpack_from("<H", data, o)[0]
+-                    o += 2
+-                if o + 2 * n > end:
+-                    raise ApkError(_("corrupt resource chunk at {offset}").format(offset=pos))
+-                out.append(data[o:o + 2 * n].decode("utf-16le", errors="replace"))
+-        return out
+-    except (struct.error, IndexError, MemoryError) as e:
++            if o + 2 * n > self._end:
++                raise self._corrupt()
++            return bytes(data[o:o + 2 * n]).decode("utf-16le", errors="replace")
++        except (struct.error, IndexError) as e:
++            raise self._corrupt() from e
++
++
++def read_string_pool(data: Data, pos: int) -> list[str]:
++    try:
++        return list(StringPool(data, pos))
++    except MemoryError as e:
+         raise ApkError(_("corrupt resource chunk at {offset}").format(offset=pos)) from e
