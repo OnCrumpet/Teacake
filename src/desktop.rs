@@ -6,6 +6,7 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    thread,
     time::Duration,
 };
 
@@ -221,6 +222,44 @@ fn notify(replace: Option<&str>, summary: &str, body: &str, timeout_ms: u32) -> 
         .status
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// A notification that stays until it is dismissed, with a button. `shown` is
+/// called once it is there, then this waits for it to end; whether the button
+/// was pressed. Older tools have no buttons: then it comes without.
+pub fn offer(summary: &str, body: &str, button: &str, shown: impl FnOnce()) -> bool {
+    let waiting = Command::new("notify-send")
+        .args(["--app-name", brand::NAME, "--icon", brand::COMMAND])
+        .args(["--expire-time=0", "--print-id"])
+        .arg(format!("--action=yes={button}"))
+        .args(["--", summary, body])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let Ok(mut waiting) = waiting else {
+        return false;
+    };
+    // It waits while the notification is there, and ends at once without one. It
+    // prints the number too, but only at the end when nobody looks at it.
+    let mut shown = Some(shown);
+    thread::sleep(Duration::from_secs(1));
+    if matches!(waiting.try_wait(), Ok(None))
+        && let Some(shown) = shown.take()
+    {
+        shown();
+    }
+    let Ok(output) = waiting.wait_with_output() else {
+        return false;
+    };
+    if let Some(shown) = shown
+        && (output.status.success() || notify(None, summary, body, 0).is_some())
+    {
+        shown();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .any(|line| line == "yes")
 }
 
 /// Notifications and Zenity read markup.

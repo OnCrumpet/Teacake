@@ -75,16 +75,32 @@ that is installed and stopped.
 - `build`: the exact build, for APK Starter as a Flatpak: its commit there
 - `fixes`: whether it is APK Starter with Teacake's fixes. Only that one keeps
   apps apart from each other and from your files. Always null for Droidloom
-- `matches`: whether it is the build that belongs to this version of Teacake.
-  When it is false, run `setup`. Null for Droidloom and when Teacake was not
-  taken from a release
+- `matches`: whether it is the newest build for this version of Teacake that
+  Teacake knows of. When it is false, run `setup`. Null for Droidloom and when
+  Teacake was not taken from a release
 
-`open` uses the engine that is there and never renews it, so look at `matches`
-after an update of Teacake.
+`open` and `launch` use the engine that is there. Afterwards they start a process
+that looks for updates in the background, once a day at most, unless the person
+turned that off. So the engine can change without your program; `build` tells. They
+do not wait for it; `setup` does, if one is running. No other command starts it.
+
+**`update`** looks for a newer engine and newer app settings now, and returns
+`{"engine", "automatic"}`. `engine` is `updated`, `current`, `not_ours` (somebody
+built it; only `setup` replaces it) or `not_installed`. It fails with `general` when
+there is no connection, and changes nothing then.
+
+**`update --automatic on|off|show`** sets whether that happens by itself, for all
+programs that use Teacake, and returns `{"automatic", "chosen"}`. `show` changes
+nothing. `chosen` is false while nobody has decided; `automatic` is true then.
+
+While `chosen` is false, Teacake tells the person once with a notification, after an
+app was opened, and asks nothing over the network before that. Your program can ask
+instead, for example where it offers to install the engine: run `on` or `off` with
+the answer, and there is no notification. Leave it alone when `chosen` is true.
 
 **`setup ENGINE [--official]`** installs an engine and returns `engine`. For APK
-Starter that is the build with Teacake's fixes that belongs to this version, also
-in place of an older one. It does nothing when that is there. When it cannot be
+Starter that is the newest build with Teacake's fixes for this version, also in place
+of an older one or one that somebody built. It does nothing when that is there. When it cannot be
 downloaded, setup fails with `no_engine`; it takes the official APK Starter, which
 has no fixes, only with `--official`. Droidloom needs an administrator, so its
 setup only works in a terminal.

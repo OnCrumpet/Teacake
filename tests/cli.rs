@@ -6,9 +6,15 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Output},
+    thread,
+    time::Duration,
 };
 
-use serde_json::Value;
+use p256::{
+    ecdsa::{Signature, SigningKey, signature::Signer},
+    pkcs8::DecodePrivateKey,
+};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// Answers as `droidloomctl --json` does. `$HOME/no-app` makes a launch fail
@@ -52,7 +58,8 @@ echo "flatpak $*" >>"$HOME/calls"
 case "$*" in
 list*) [ ! -f "$HOME/branches" ] || while read -r branch; do
     printf 'io.github.Jimbambuli.ApkStarter\t%s\t0.9.6\n' "$branch"; done <"$HOME/branches" ;;
-info*) echo 0123abcd ;;
+info*) if [ -f "$HOME/commit" ]; then cat "$HOME/commit"; else echo 0123abcd; fi ;;
+install*--bundle*) for file; do :; done; cat "$file" >"$HOME/commit" ;;
 *" --remove "*)
     app=$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps/org.example.hello.apk
     [ -f "$app" ] || { echo "not installed" >&2; exit 2; }
@@ -66,6 +73,26 @@ echo "curl $*" >>"$HOME/calls"
 echo "curl: (22) The requested URL returned error: 404" >&2
 exit 22
 "#;
+
+/// Downloads the files in `$HOME/server`.
+const SERVER: &str = r#"#!/bin/sh
+echo "curl $*" >>"$HOME/calls"
+while [ "$1" != -o ]; do shift; done
+cat "$HOME/server/${3##*/}" >"$2" 2>/dev/null || { echo "curl: (22) 404" >&2; exit 22; }
+"#;
+
+/// Only writes down what should run in the background.
+const NICE: &str = "#!/bin/sh\necho \"nice $*\" >>\"$HOME/calls\"\n";
+
+/// Shows a notification, on which the button is pressed if `$HOME/press` is there.
+const NOTIFY: &str = r#"#!/bin/sh
+echo "notify-send $*" >>"$HOME/calls"
+echo 7
+[ ! -f "$HOME/press" ] || echo yes
+"#;
+
+/// NetworkManager's answer when the connection is paid by use.
+const GDBUS: &str = "#!/bin/sh\necho '(<uint32 1>,)'\n";
 
 struct Computer {
     folder: TempDir,
@@ -83,7 +110,7 @@ impl Computer {
             fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few tools, but no real engine may be found.
-        for tool in ["sh", "cat", "rm"] {
+        for tool in ["sh", "cat", "rm", "sha256sum"] {
             let real = ["/bin", "/usr/bin"].map(|dir| Path::new(dir).join(tool));
             let real = real.iter().find(|path| path.exists()).unwrap();
             std::os::unix::fs::symlink(real, computer.path("bin").join(tool)).unwrap();
@@ -404,7 +431,7 @@ fn info_names_the_signer() {
     // As `apksigner verify --print-certs` gives it.
     let hello = "d09db7571ac80d43cb40f3b2afaa2efac2121319a7c5e0ea0c3327890f0703fd";
     for file in ["hello.apk", "hello.apks", "hello.xapk"] {
-        let expected = serde_json::json!({"valid": true, "scheme": "v3", "signers": [hello]});
+        let expected = json!({"valid": true, "scheme": "v3", "signers": [hello]});
         assert_eq!(signature(&fixture(file)), expected, "{file}");
     }
     let jar = signature(&fixture("jar-signed.apk"));
@@ -541,4 +568,291 @@ fn kept_data_is_only_for_the_same_signer() {
         (status, &answer["error"]["code"]),
         (9, &"not_installed".into())
     );
+}
+
+/// The engine of Teacake 0.1.2 for x86-64, which did not write down that it came
+/// from there.
+const OLD: &str = "6b7058d95a197282cbd2885fe375d7512ca9b8896f7a4b34331e6cdde3f1d618";
+
+/// A computer with that engine, and a server for updates.
+fn updatable() -> Computer {
+    let computer = Computer::new(&[("flatpak", FLATPAK), ("curl", SERVER), ("nice", NICE)]);
+    fs::write(computer.path("branches"), "teacake\n").unwrap();
+    fs::write(computer.path("commit"), OLD).unwrap();
+    fs::create_dir(computer.path("server")).unwrap();
+    computer
+}
+
+impl Computer {
+    /// Puts a list on the server, signed with one of the two test keys.
+    fn publish(&self, key: u8, list: &Value) {
+        let pem = fs::read_to_string(fixture(&format!("updates-{key}.pem"))).unwrap();
+        let text = list.to_string();
+        let signature: Signature = SigningKey::from_pkcs8_pem(&pem)
+            .unwrap()
+            .sign(text.as_bytes());
+        let hex: String = signature
+            .to_der()
+            .as_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        fs::write(self.path("server/list.signed"), format!("{hex}\n{text}")).unwrap();
+    }
+
+    /// Puts an engine on the server; the list that offers it. A stand-in engine
+    /// is a file with its commit.
+    fn engine(&self, serial: u64, commit: &str) -> Value {
+        let arch = std::env::consts::ARCH;
+        let file = self.path(&format!("server/teacake-engine-{arch}.flatpak"));
+        fs::write(&file, commit).unwrap();
+        let sum = Command::new("sha256sum").arg(&file).output().unwrap();
+        let sum = String::from_utf8(sum.stdout).unwrap()[..64].to_owned();
+        json!({"serial": serial, "engines": {env!("CARGO_PKG_VERSION"): {
+            "tag": "engine-1", "builds": {arch: {"commit": commit, "sha256": sum}}}}})
+    }
+
+    fn commit(&self) -> String {
+        fs::read_to_string(self.path("commit")).unwrap()
+    }
+
+    /// Whether opening the app starts a look for updates.
+    fn looks_for_updates(&self) -> bool {
+        self.calls();
+        assert_eq!(self.json(&["launch", "org.example.hello"]).0, 0);
+        // It runs on its own, so it may come a moment later.
+        for _ in 0..10 {
+            if self
+                .calls()
+                .iter()
+                .any(|call| call.contains("update --after"))
+            {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+}
+
+#[test]
+fn an_update_brings_the_engine_of_the_list() {
+    let computer = updatable();
+    computer.publish(1, &computer.engine(1, "new"));
+    let update = || computer.json(&["update"]).1["data"]["engine"].clone();
+    assert_eq!(update(), "updated");
+    assert_eq!(computer.commit(), "new");
+    let calls = computer.calls();
+    let url = "/releases/download/engine-1/teacake-engine-";
+    assert!(calls.iter().any(|call| call.contains(url)), "{calls:?}");
+    assert_eq!(update(), "current");
+    let (_, engines) = computer.json(&["engines"]);
+    assert_eq!(engines["data"][1]["matches"], true, "{engines}");
+    // Teacake put it there, so it may replace it again.
+    computer.publish(1, &computer.engine(2, "newer"));
+    assert_eq!(update(), "updated");
+    // Nothing big stays behind.
+    let left = fs::read_dir(computer.path(".cache/teacake")).unwrap();
+    assert_eq!(left.count(), 0);
+}
+
+#[test]
+fn an_engine_that_somebody_built_stays() {
+    let computer = updatable();
+    fs::write(computer.path("commit"), "mine").unwrap();
+    computer.publish(1, &computer.engine(1, "new"));
+    let (_, answer) = computer.json(&["update"]);
+    assert_eq!(answer["data"]["engine"], "not_ours", "{answer}");
+    assert_eq!(computer.commit(), "mine");
+    // Until asked for.
+    assert_eq!(computer.json(&["setup"]).0, 0);
+    assert_eq!(computer.commit(), "new");
+}
+
+#[test]
+fn an_engine_with_another_checksum_is_refused() {
+    let computer = updatable();
+    let list = computer.engine(1, "new");
+    computer.engine(1, "changed");
+    computer.publish(1, &list);
+    let (status, answer) = computer.json(&["update"]);
+    assert_eq!(status, 4, "{answer}");
+    assert_eq!(computer.commit(), OLD);
+}
+
+#[test]
+fn only_newer_lists_with_a_good_signature_count() {
+    let computer = updatable();
+    let app = |engine: &str| json!({"org.example.hello": {"engine": engine}});
+    let list = |serial: u64| json!({"serial": serial, "apps": app("apk-starter")});
+    let accepted = || computer.json(&["update"]).0 == 0;
+    computer.publish(1, &list(5));
+    assert!(accepted());
+    let saved = || fs::read(computer.path(".local/state/teacake/list.signed")).unwrap();
+    let good = saved();
+    computer.publish(1, &list(4));
+    assert!(!accepted(), "older");
+    let mut changed = good.clone();
+    let end = changed.len() - 4;
+    changed[end] ^= 1;
+    for bad in [&changed[..], b"", b"{}", b"<html>\n"] {
+        fs::write(computer.path("server/list.signed"), bad).unwrap();
+        assert!(!accepted(), "{bad:?}");
+    }
+    fs::remove_file(computer.path("server/list.signed")).unwrap();
+    assert!(!accepted(), "offline");
+    assert_eq!(saved(), good);
+    // The second key ends the first one, whatever that signs.
+    computer.publish(2, &list(1));
+    assert!(accepted());
+    computer.publish(1, &list(99));
+    assert!(!accepted());
+}
+
+fn told(computer: &Computer) {
+    let state = computer.path(".local/state/teacake");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join("told-about-updates"), "").unwrap();
+}
+
+#[test]
+fn nothing_goes_online_before_the_person_was_told() {
+    for press in [false, true] {
+        let computer = updatable();
+        computer.publish(1, &computer.engine(1, "new"));
+        let later = || {
+            // As if the time had come.
+            let _ = fs::remove_file(computer.path(".local/state/teacake/next-update"));
+            assert_eq!(computer.json(&["update", "--after", "0"]).0, 0);
+            computer.calls()
+        };
+        let online = |calls: &[String]| calls.iter().any(|call| call.contains("curl"));
+        // No notification can be shown.
+        for _ in 0..2 {
+            assert!(!online(&later()));
+        }
+        let tool = computer.path("bin/notify-send");
+        fs::write(&tool, NOTIFY).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        if press {
+            fs::write(computer.path("press"), "").unwrap();
+        }
+        let calls = later();
+        assert!(calls[0].contains("Automatic updates are on") && !online(&calls));
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(online(&later()), !press);
+        let (_, answer) = computer.json(&["update", "--automatic", "show"]);
+        assert_eq!(answer["data"]["chosen"], press, "{answer}");
+        assert_eq!(answer["data"]["automatic"], !press, "{answer}");
+    }
+}
+
+#[test]
+fn updates_come_by_themselves_until_turned_off() {
+    let computer = updatable();
+    computer.publish(1, &computer.engine(1, "new"));
+    assert!(computer.looks_for_updates());
+    // What that started.
+    told(&computer);
+    assert_eq!(computer.json(&["update", "--after", "0"]).0, 0);
+    assert_eq!(computer.commit(), "new");
+    assert!(!computer.looks_for_updates(), "again on the same day");
+
+    let computer = updatable();
+    computer.publish(1, &computer.engine(1, "new"));
+    let automatic =
+        |value: &str| computer.json(&["update", "--automatic", value]).1["data"].clone();
+    let state = |automatic: bool, chosen: bool| json!({"automatic": automatic, "chosen": chosen});
+    assert_eq!(automatic("show"), state(true, false));
+    assert_eq!(automatic("off"), state(false, true));
+    assert_eq!(automatic("show"), state(false, true));
+    assert!(!computer.looks_for_updates());
+    assert_eq!(computer.json(&["update", "--after", "0"]).0, 0);
+    assert_eq!(computer.commit(), OLD);
+    assert!(!computer.calls().iter().any(|call| call.contains("curl")));
+    assert_eq!(automatic("on"), state(true, true));
+    assert!(computer.looks_for_updates());
+}
+
+#[test]
+fn nothing_is_downloaded_where_it_costs_money() {
+    let computer = updatable();
+    told(&computer);
+    computer.publish(1, &computer.engine(1, "new"));
+    let gdbus = computer.path("bin/gdbus");
+    fs::write(&gdbus, GDBUS).unwrap();
+    fs::set_permissions(&gdbus, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(computer.json(&["update", "--after", "0"]).0, 0);
+    assert!(!computer.calls().iter().any(|call| call.contains("curl")));
+    // Asked for, it is.
+    assert_eq!(computer.json(&["update"]).0, 0);
+    assert_eq!(computer.commit(), "new");
+}
+
+#[test]
+fn setup_waits_for_an_update_that_is_running() {
+    let computer = updatable();
+    computer.publish(1, &computer.engine(1, "new"));
+    computer.json(&["update", "--after", "0"]);
+    // Somebody else holds it, as an update does while it downloads.
+    let lock = fs::File::open(computer.path(".local/state/teacake/next-update")).unwrap();
+    lock.lock().unwrap();
+    fs::write(computer.path("commit"), OLD).unwrap();
+    computer.calls();
+    thread::scope(|scope| {
+        let setup = scope.spawn(|| computer.json(&["setup"]).0);
+        thread::sleep(Duration::from_millis(300));
+        assert!(computer.calls().is_empty());
+        // Starting an app does not wait.
+        assert_eq!(computer.json(&["launch", "org.example.hello"]).0, 0);
+        assert!(!setup.is_finished());
+        lock.unlock().unwrap();
+        assert_eq!(setup.join().unwrap(), 0);
+    });
+    assert_eq!(computer.commit(), "new");
+}
+
+#[test]
+fn a_file_that_is_no_app_starts_no_update() {
+    let computer = updatable();
+    computer.json(&["open", &fixture("README.md")]);
+    thread::sleep(Duration::from_millis(200));
+    assert!(computer.calls().is_empty());
+}
+
+#[test]
+fn the_list_says_which_engine_comes_first() {
+    let hello = "org.example.hello";
+    let computer = || {
+        let computer = Computer::new(&[
+            ("droidloomctl", DROIDLOOMCTL),
+            ("adb", ADB),
+            ("apk-starter", APK_STARTER),
+            ("curl", SERVER),
+        ]);
+        fs::create_dir(computer.path("server")).unwrap();
+        let settings = json!({"engine": "apk-starter", "window": "420x900", "later": 1});
+        computer.publish(1, &json!({"serial": 1, "apps": {hello: settings}}));
+        assert_eq!(computer.json(&["update"]).0, 0);
+        computer
+    };
+    let file = fixture("hello.apk");
+    let new = computer();
+    let (_, answer) = new.json(&["open", &file]);
+    assert_eq!(answer["data"]["engine"], "apk-starter", "{answer}");
+    let sized = format!("apk-starter --size 420x900 {hello}");
+    assert!(new.calls().contains(&sized));
+    // Later starts have the size that the window had last.
+    new.json(&["open", &file]);
+    assert!(!new.calls().contains(&sized));
+
+    let chosen = computer();
+    chosen.json(&["use", "droidloom", "--app", hello]);
+    let (_, answer) = chosen.json(&["open", &file]);
+    assert_eq!(answer["data"]["engine"], "droidloom", "{answer}");
+
+    let other = computer();
+    fs::remove_file(other.path("bin/apk-starter")).unwrap();
+    let (_, answer) = other.json(&["open", &file]);
+    assert_eq!(answer["data"]["engine"], "droidloom", "{answer}");
 }

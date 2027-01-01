@@ -10,20 +10,23 @@ mod open;
 mod res;
 mod signature;
 mod store;
+mod updates;
 
 use std::{
     cell::RefCell,
     ffi::OsString,
     path::{Path, PathBuf},
     process::ExitCode,
+    thread,
+    time::Duration,
 };
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 
 use crate::app::{App, valid_package};
 use crate::desktop::Progress;
-use crate::engine::{EngineId, State};
+use crate::engine::{EngineId, Renewed, State};
 use crate::error::{Code, Error, Result};
 use crate::store::Store;
 
@@ -87,6 +90,16 @@ enum Command {
         #[arg(long)]
         official: bool,
     },
+    /// Look for a newer engine and newer app settings now. This also happens by
+    /// itself after an app was opened, once a day at most.
+    Update {
+        /// Whether it happens by itself from now on; "show" only tells.
+        #[arg(long)]
+        automatic: Option<Automatic>,
+        /// For Teacake's own use: wait this many seconds, then do what is due.
+        #[arg(long, hide = true, conflicts_with = "automatic")]
+        after: Option<u64>,
+    },
     /// Make a double-click on an app file open it with this program.
     Register,
     /// Choose the engine for one app, or for all apps without --app.
@@ -98,6 +111,13 @@ enum Command {
         #[arg(long)]
         app: Option<String>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Automatic {
+    On,
+    Off,
+    Show,
 }
 
 #[derive(Clone, Copy)]
@@ -112,7 +132,9 @@ fn parse_choice(text: &str) -> std::result::Result<Choice, String> {
 
 fn main() -> ExitCode {
     let cli = Cli::parse_from(with_open(std::env::args_os().collect()));
-    match run(&cli) {
+    let result = run(&cli);
+    look_for_updates(&cli, result.as_ref().err());
+    match result {
         Ok((data, text)) => {
             if cli.json {
                 println!("{}", json!({"ok": true, "data": data}));
@@ -132,6 +154,20 @@ fn main() -> ExitCode {
             }
             ExitCode::from(error.code.exit())
         }
+    }
+}
+
+/// An app that did not work is as good a reason as one that did. Without an
+/// engine, or with a file that is no app, nothing goes online.
+fn look_for_updates(cli: &Cli, error: Option<&Error>) {
+    let opens = matches!(cli.command, Command::Open { .. } | Command::Launch { .. });
+    let engine_ran = error
+        .is_none_or(|error| [Code::EngineStart, Code::Install, Code::Launch].contains(&error.code));
+    if opens
+        && engine_ran
+        && let Ok(store) = Store::from_env()
+    {
+        updates::later(&store);
     }
 }
 
@@ -289,10 +325,54 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
         }
         Command::Setup { engine, official } => {
             engine.setup(*official)?;
+            let mut text = format!("{} is installed", engine.label());
+            // Another program has to tell it itself, or a notification does.
+            let person = !cli.json && !cli.gui;
+            if person && *engine == EngineId::ApkStarter && !official {
+                text.push_str(&format!("\n{}", updates::about(store.config()?.updates())));
+                store.save_told()?;
+            }
+            Ok((json!({"engine": engine}), text))
+        }
+        Command::Update {
+            automatic: Some(automatic),
+            ..
+        } => {
+            if *automatic != Automatic::Show {
+                updates::set(&store, *automatic == Automatic::On)?;
+            }
+            let config = store.config()?;
+            let chosen = config.automatic_updates.is_some();
             Ok((
-                json!({"engine": engine}),
-                format!("{} is installed", engine.label()),
+                json!({"automatic": config.updates(), "chosen": chosen}),
+                updates::about(config.updates()),
             ))
+        }
+        Command::Update { after, .. } => {
+            let renewed = match after {
+                Some(seconds) => {
+                    thread::sleep(Duration::from_secs(*seconds));
+                    updates::in_background(&store)?
+                }
+                None => updates::now(&store)?,
+            };
+            let text = match renewed {
+                Renewed::Current => "APK Starter is up to date".to_owned(),
+                Renewed::Updated => "APK Starter was updated. Apps that are open use the new one \
+                                     when you open them again"
+                    .to_owned(),
+                Renewed::NotOurs => format!(
+                    "APK Starter stays as it is, since it was not installed by {}. To replace it, \
+                     run: {} setup",
+                    brand::NAME,
+                    brand::COMMAND
+                ),
+                Renewed::NotInstalled => {
+                    format!("APK Starter with {}'s fixes is not installed", brand::NAME)
+                }
+            };
+            let automatic = store.config()?.updates();
+            Ok((json!({"engine": renewed, "automatic": automatic}), text))
         }
         Command::Register => {
             desktop::register()?;
@@ -375,9 +455,13 @@ fn open(
     {
         let id = EngineId::ApkStarter;
         let question = format!(
-            "{} needs an engine to run Android apps.\n\nInstall {} for your user account now?",
+            "{} needs an engine to run Android apps.\n\nInstall {} for your user account now? \
+             It then stays up to date by itself: {} asks GitHub for a newer one, once a day at \
+             most. To turn that off later: {} update --automatic off",
             brand::NAME,
-            id.label()
+            id.label(),
+            brand::NAME,
+            brand::COMMAND
         );
         if !desktop::ask(&question) {
             return Err(Error::new(
@@ -385,6 +469,7 @@ fn open(
                 "No engine was installed, so the app cannot run.",
             ));
         }
+        store.save_told()?;
         let setup = Progress::show(
             &format!("Installing {}", id.label()),
             "This can take a few minutes.",
@@ -430,7 +515,14 @@ fn with_app(
     // Where the app is counts here; a choice decides only where a file opens.
     let there = records.get(package).map(|record| record.engine);
     let asked = asked.or(there.filter(|id| id.find().is_some()));
-    let mut engines = open::candidates(package, asked, &store.config()?, &records, EngineId::find)?;
+    let mut engines = open::candidates(
+        package,
+        asked,
+        &store.config()?,
+        &records,
+        None,
+        EngineId::find,
+    )?;
     // Several are left only when the app was not installed through here.
     let at = if engines.len() == 1 {
         0

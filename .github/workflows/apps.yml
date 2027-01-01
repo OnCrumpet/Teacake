@@ -2,6 +2,7 @@
 # x86-64 and 64-bit ARM. Downloads a few gigabytes, so only when these change.
 name: Apps
 on:
+  workflow_call: # before an engine goes to everybody (updates.yml)
   workflow_dispatch:
     inputs:
       names:

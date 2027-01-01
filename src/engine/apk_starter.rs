@@ -13,11 +13,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Engine, Installed, MenuEntry, State, abis, output, program, said};
+use super::{Engine, Installed, MenuEntry, Renewed, State, abis, output, program, said};
 use crate::app::AppFile;
 use crate::brand;
 use crate::desktop::{Progress, has_new_entry_for_window};
 use crate::error::{Code, Error, Result};
+use crate::store::Store;
+use crate::updates::{self, Build, List};
 
 const FLATPAK: &str = "io.github.Jimbambuli.ApkStarter";
 /// The official build, for those who ask for it.
@@ -30,6 +32,16 @@ const BRANCH: &str = "teacake";
 /// checksum of its file. Only a release knows them (`packaging/build.sh`).
 const COMMIT: Option<&str> = known(option_env!("TEACAKE_ENGINE_COMMIT"));
 const SHA256: Option<&str> = known(option_env!("TEACAKE_ENGINE_SHA256"));
+/// The engines of Teacake 0.1.0 to 0.1.2, which did not yet write down what they
+/// installed: for x86-64, then for ARM.
+const EARLIER: [&str; 6] = [
+    "9410a982a1f4c01919247ff00efaa0637f6229fcc0566f95d5e759f431ea1199",
+    "e8c902b0d1be5bc7e447fa838b770a4825fb1e313528d0b28037dbfa45360268",
+    "6b7058d95a197282cbd2885fe375d7512ca9b8896f7a4b34331e6cdde3f1d618",
+    "4569e45e2658f294f3f28133a4b50fb65dc870146989a978805c01567918b695",
+    "9b9a53bcbadb3f6df57dd3f8bf939ad97d5b779c4e4740087031f5c39fa35473",
+    "1b43ce12688aee3447965e01f13c15338f0ec842247b5721034ea086fce30daf",
+];
 /// An app that ends with an error this soon after its start did not start.
 const EARLY: Duration = Duration::from_secs(3);
 
@@ -183,52 +195,17 @@ impl Engine for ApkStarter {
         add_game_data(file)
     }
 
-    /// The command runs as long as the app does, so it is left running.
     fn launch(&self, package: &str, link: Option<&str>) -> Result<()> {
-        if self.flatpak {
-            graphics_driver();
-        }
-        // The engine then makes the desktop look for the entry again.
-        let new = self.flatpak && has_new_entry_for_window(&format!("{FLATPAK}.{package}"));
-        let options: &[&str] = if new {
-            &["--env=ATL_NEW_MENU_ENTRY=1"]
-        } else {
-            &[]
-        };
-        let mut command = self.command(options);
-        if let Some(link) = link {
-            command.args(["--uri", link]);
-        }
-        let log = match env::var_os("TEACAKE_LOG") {
-            Some(path) => Some(
-                File::create(path)
-                    .map_err(Error::with(Code::Launch, "cannot write TEACAKE_LOG"))?,
-            ),
-            None => None,
-        };
-        let mut app = command
-            .arg(package)
-            .stdin(Stdio::null())
-            .stdout(words(log.as_ref())?)
-            .stderr(words(log.as_ref())?)
-            .process_group(0)
-            .spawn()
-            .map_err(Error::with(Code::Launch, "cannot run APK Starter"))?;
-        let started = Instant::now();
-        while started.elapsed() < EARLY {
-            match app.try_wait() {
-                Ok(Some(status)) if !status.success() => {
-                    return Err(Error::new(
-                        Code::Launch,
-                        format!("the app closed right after its start ({status})"),
-                    ));
-                }
-                // A second start hands over to the running app and ends.
-                Ok(Some(_)) => return Ok(()),
-                _ => thread::sleep(Duration::from_millis(50)),
-            }
-        }
-        Ok(())
+        self.start(
+            package,
+            link.map(|link| ["--uri".to_owned(), link.to_owned()]),
+        )
+    }
+
+    /// The engine remembers the size as if the user had chosen it.
+    fn launch_new(&self, package: &str, window: Option<(u32, u32)>) -> Result<()> {
+        let size = window.map(|(width, height)| ["--size".to_owned(), format!("{width}x{height}")]);
+        self.start(package, size)
     }
 
     fn uninstall(&self, package: &str, keep_data: bool) -> Result<()> {
@@ -288,13 +265,59 @@ impl Engine for ApkStarter {
         State {
             version: self.version.clone().or_else(|| self.ask_version()),
             fixes: self.fixes(),
-            matches: COMMIT.map(|commit| self.own && build.as_deref() == Some(commit)),
+            matches: wanted().map(|wanted| self.own && build == Some(wanted.commit)),
             build,
         }
     }
 }
 
 impl ApkStarter {
+    /// The command runs as long as the app does, so it is left running.
+    fn start(&self, package: &str, arguments: Option<[String; 2]>) -> Result<()> {
+        if self.flatpak {
+            graphics_driver();
+        }
+        // The engine then makes the desktop look for the entry again.
+        let new = self.flatpak && has_new_entry_for_window(&format!("{FLATPAK}.{package}"));
+        let options: &[&str] = if new {
+            &["--env=ATL_NEW_MENU_ENTRY=1"]
+        } else {
+            &[]
+        };
+        let mut command = self.command(options);
+        command.args(arguments.into_iter().flatten());
+        let log = match env::var_os("TEACAKE_LOG") {
+            Some(path) => Some(
+                File::create(path)
+                    .map_err(Error::with(Code::Launch, "cannot write TEACAKE_LOG"))?,
+            ),
+            None => None,
+        };
+        let mut app = command
+            .arg(package)
+            .stdin(Stdio::null())
+            .stdout(words(log.as_ref())?)
+            .stderr(words(log.as_ref())?)
+            .process_group(0)
+            .spawn()
+            .map_err(Error::with(Code::Launch, "cannot run APK Starter"))?;
+        let started = Instant::now();
+        while started.elapsed() < EARLY {
+            match app.try_wait() {
+                Ok(Some(status)) if !status.success() => {
+                    return Err(Error::new(
+                        Code::Launch,
+                        format!("the app closed right after its start ({status})"),
+                    ));
+                }
+                // A second start hands over to the running app and ends.
+                Ok(Some(_)) => return Ok(()),
+                _ => thread::sleep(Duration::from_millis(50)),
+            }
+        }
+        Ok(())
+    }
+
     fn ask_version(&self) -> Option<String> {
         if self.flatpak {
             return None;
@@ -377,7 +400,62 @@ fn parse_list(list: &str) -> Vec<Installed> {
         .collect()
 }
 
-/// Installs the build with Teacake's fixes that belongs to this version, also
+/// The build for this version of Teacake: the one that the list of updates has
+/// for it, otherwise the one that it was released with. None when it is no
+/// release and not in the list.
+fn wanted() -> Option<Build> {
+    let list = Store::from_env().map_or_else(|_| List::default(), |store| List::saved(&store));
+    list.engine().or_else(|| {
+        Some(Build {
+            url: bundle_url(concat!("v", env!("CARGO_PKG_VERSION"))),
+            commit: COMMIT?.to_owned(),
+            sha256: SHA256?.to_owned(),
+        })
+    })
+}
+
+/// Puts the build for this version in place of an older one. Only if that came
+/// from here: one that somebody built themselves stays.
+pub fn renew() -> Result<Renewed> {
+    let Some(engine) = flatpak().filter(|engine| engine.own) else {
+        return Ok(Renewed::NotInstalled);
+    };
+    let Some(here) = engine.commit() else {
+        return Ok(Renewed::NotInstalled);
+    };
+    let Some(wanted) = wanted().filter(|wanted| wanted.commit != here) else {
+        return Ok(Renewed::Current);
+    };
+    let store = Store::from_env()?;
+    if store.engine().as_ref() != Some(&here) && !EARLIER.contains(&here.as_str()) {
+        return Ok(Renewed::NotOurs);
+    }
+    install_build(&store, &wanted)?;
+    Ok(Renewed::Updated)
+}
+
+fn install_build(store: &Store, build: &Build) -> Result<()> {
+    let folder = store.scratch_folder("engine-")?;
+    let bundle = folder.path().join("engine.flatpak");
+    updates::download(&build.url, &bundle).map_err(|reason| {
+        Error::new(
+            Code::NoEngine,
+            format!(
+                "APK Starter with {}'s fixes could not be downloaded from {}: {reason}",
+                brand::NAME,
+                build.url
+            ),
+        )
+    })?;
+    if !build.sha256.is_empty() {
+        check(&bundle, &build.sha256)?;
+    }
+    install(&["--bundle".as_ref(), bundle.as_os_str()])?;
+    let installed = flatpak().filter(|engine| engine.own);
+    store.save_engine(installed.and_then(|engine| engine.commit()).as_deref())
+}
+
+/// Installs the build with Teacake's fixes that is meant for this version, also
 /// over an older or newer one. Never the official one unless asked: that lacks
 /// the fixes and does not keep the apps apart.
 pub fn setup(official: bool) -> Result<()> {
@@ -387,37 +465,38 @@ pub fn setup(official: bool) -> Result<()> {
             "APK Starter needs Flatpak. Install the package flatpak first",
         ));
     }
+    let store = Store::from_env()?;
+    // An update in the background may be at it; then this finds its engine.
+    let _turn = updates::Turn::wait(&store)?;
     if official {
         return install(&[FLATPAK_REF.as_ref()]);
     }
-    if COMMIT.is_some()
-        && flatpak().is_some_and(|engine| engine.own && engine.commit().as_deref() == COMMIT)
-    {
-        return Ok(());
+    // Without it, the build that this version was released with is taken.
+    let _ = updates::fetch(&store);
+    // Not a release: the newest engine there is for this version, unchecked.
+    let wanted = wanted().unwrap_or_else(|| Build {
+        url: bundle_url(concat!("v", env!("CARGO_PKG_VERSION"))),
+        ..Build::default()
+    });
+    let here = flatpak().filter(|engine| engine.own);
+    if here.and_then(|engine| engine.commit()) == Some(wanted.commit.clone()) {
+        // From now on it is replaced by newer ones.
+        return store.save_engine(Some(&wanted.commit));
     }
-    let folder =
-        tempfile::tempdir().map_err(Error::with(Code::NoEngine, "cannot make a folder"))?;
-    let bundle = folder.path().join("engine.flatpak");
-    download(&own_build(), &bundle)?;
-    check(&bundle)?;
-    install(&["--bundle".as_ref(), bundle.as_os_str()])
+    install_build(&store, &wanted)
 }
 
-fn own_build() -> String {
+/// Where a release has the engine for this processor.
+pub fn bundle_url(tag: &str) -> String {
     format!(
-        "{}/releases/download/v{}/teacake-engine-{}.flatpak",
+        "{}/releases/download/{tag}/teacake-engine-{}.flatpak",
         env!("CARGO_PKG_REPOSITORY"),
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::ARCH
+        env::consts::ARCH
     )
 }
 
-/// Flatpak does not check a bundle's origin, so a release knows the checksum of
-/// the one that belongs to it.
-fn check(bundle: &Path) -> Result<()> {
-    let Some(expected) = SHA256 else {
-        return Ok(()); // not a release
-    };
+/// Flatpak does not check a bundle's origin, so this compares the checksum.
+fn check(bundle: &Path, expected: &str) -> Result<()> {
     let sum = output(Command::new("sha256sum").arg(bundle), Code::NoEngine)?;
     if String::from_utf8_lossy(&sum.stdout)
         .split_whitespace()
@@ -430,30 +509,6 @@ fn check(bundle: &Path) -> Result<()> {
         Code::NoEngine,
         "the downloaded engine is not the one that belongs to this version of Teacake. \
          Please try again, and report it if it happens twice",
-    ))
-}
-
-fn download(url: &str, path: &Path) -> Result<()> {
-    let mut command = if program("curl").is_some() {
-        let mut curl = Command::new("curl");
-        curl.args(["-fsSL", "--retry", "3", "-o"]);
-        curl
-    } else {
-        let mut wget = Command::new("wget");
-        wget.args(["-q", "-O"]);
-        wget
-    };
-    let output = output(command.arg(path).arg(url), Code::NoEngine)?;
-    if output.status.success() {
-        return Ok(());
-    }
-    Err(Error::new(
-        Code::NoEngine,
-        format!(
-            "APK Starter with {}'s fixes could not be downloaded from {url}: {}",
-            brand::NAME,
-            said(&output)
-        ),
     ))
 }
 

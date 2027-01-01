@@ -51,12 +51,27 @@ a double-click on an app opens it with Teacake (`install.sh` does it for you):
 
 On the first double-click without an engine, Teacake offers to install APK
 Starter. It takes the build with [Teacake's fixes](engine/README.md) that belongs
-to your version, and checks it. After an update of Teacake, run `teacake setup` to
-get the new one; `teacake engines` tells whether you have it. For Droidloom, run
-`teacake setup droidloom` in a terminal.
+to your version, and checks it. Newer ones then come [by themselves](#updates).
+For Droidloom, run `teacake setup droidloom` in a terminal; it updates itself with
+your system.
 
 Each release has the checksums of its files in `SHA256SUMS`. To check what you
 downloaded: `sha256sum --check --ignore-missing SHA256SUMS`
+
+## Updates
+
+After you open an app, Teacake looks for a newer engine, once a day at most, and
+installs it in the background. Apps that are open are not disturbed. It tells you
+before the first time, with a button to turn it off. It also gets a
+list of settings for apps that need one, such as which engine suits them better. What
+you chose yourself comes first. It does not do this over a connection that is paid by
+use, and never replaces an engine that you built.
+
+    teacake update                            look now
+    teacake update --automatic off            never by itself; "on" turns it on again
+
+Teacake itself is updated as you installed it. [How updates are made and
+signed](docs/UPDATES.md)
 
 ## Commands
 
@@ -127,8 +142,16 @@ Known not to work:
 
 ## Security and privacy
 
-Teacake itself sends nothing and collects nothing. It goes online only to
-install an engine, and for the NVIDIA driver's Flatpak part when that is missing.
+Teacake collects nothing about you or your apps. It goes online only:
+
+- to install an engine, and for the NVIDIA driver's Flatpak part when that is missing
+- to look for updates, once a day at most when you use it. It downloads one list,
+  the same for everybody, from GitHub, and a newer engine if there is one. GitHub
+  sees your internet address, as with any download, but not which apps you have.
+  `teacake update --automatic off` turns this off
+
+It uses only lists that are signed with Teacake's key and engines with the checksum
+that the list or Teacake itself has for them.
 
 In APK Starter with Teacake's fixes, on Linux 5.19 or newer, every app has an
 area of its own that the Linux kernel guards (Landlock and seccomp):
