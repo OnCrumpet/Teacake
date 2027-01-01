@@ -43,6 +43,8 @@ yourself with `packaging/build.sh`:
 - Arch: `sudo pacman -U teacake-*-x86_64.pkg.tar.zst`
 - Anything else, also without an administrator: unpack the `.tar.gz` and run
   `./install.sh`
+- Linux phones (postmarketOS, Mobian and others with Flatpak): the `aarch64`
+  `.tar.gz` and its `./install.sh`, see [Linux phones](#linux-phones)
 
 ARM computers take the `arm64` or `aarch64` files. Then run this once, so that
 a double-click on an app opens it with Teacake (`install.sh` does it for you):
@@ -93,6 +95,8 @@ an X11 display, as of December 2026:
 
 Not tested with the real thing yet:
 
+- **A phone you can hold**: see [Linux phones](#linux-phones) for what was tried
+  instead.
 - **Droidloom on ARM**, and long use of apps in it.
 - **AMD graphics**, with either engine.
 - **Demanding 3D games.**
@@ -125,13 +129,33 @@ Known not to work:
 - Teacake checks who signed an app, but not whether it has bad intentions. The next section says what
   they can and cannot reach.
 
+## Linux phones
+
+Teacake is for phones that run Linux itself, such as postmarketOS or Mobian, with
+a 64-bit ARM processor and Flatpak. Open an `.apk` from the file manager or the
+browser; Teacake asks in a notification before it installs its engine, which needs
+about 2 GB.
+
+- Apps fill the screen, and touch, menus and the on-screen keyboard work.
+- Back: in the title bar on Plasma Mobile. Phosh's windows have no title bar, so
+  there is a bar below the app with back, home and the app's open pages. An app that
+  fills the whole screen hides it; swipe in from the left or right edge to see it.
+- Older processors such as the PinePhone's Cortex-A53 run it: nothing in the engine
+  needs newer instructions, and the apps' code avoids that processor's known faults.
+
+This was tried in virtual machines with postmarketOS 26.06, with Phosh 0.55 and with
+Plasma Mobile 6.6. The ARM side was tried on GitHub's ARM machines and on an emulated
+Cortex-A53. Nobody has reported from a real phone yet; please do.
+
 ## Security and privacy
 
 Teacake itself sends nothing and collects nothing. It goes online only to
 install an engine, and for the NVIDIA driver's Flatpak part when that is missing.
 
-In APK Starter with Teacake's fixes, on Linux 5.19 or newer, every app has an
-area of its own that the Linux kernel guards (Landlock and seccomp):
+In APK Starter with Teacake's fixes, every app has an area of its own. The Linux
+kernel guards it (Landlock, in Linux 5.19 or newer, and seccomp). Where the kernel
+was built without Landlock, as postmarketOS does it, Teacake puts each app in a
+Flatpak sandbox of its own instead:
 
 - It cannot read the data of other apps, or your home folder.
 - Your files are closed to it until you allow them. An app that wants them asks,
@@ -160,6 +184,9 @@ What this does not do yet:
 - Bluetooth, notifications and, on computers with a modem, text messages are
   granted when the manifest names them. You can switch them off for each app in
   APK Starter's window.
+- Without Landlock, apps can read the numbers that identify your computer (such as
+  its hardware addresses), and cannot use game controllers and Bluetooth's own
+  connections.
 - On X11, any program can watch the keyboard. Wayland does not have this fault.
 
 Droidloom runs a real Android system with Android's own rules for apps.
