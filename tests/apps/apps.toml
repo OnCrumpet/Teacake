@@ -766,12 +766,13 @@ package = "com.smouldering_durtles.wk"
 kind = "learning"
 steps = ["see Welcome to Smouldering", "see valid API token"]
 
-# its engine is a Go program for ARM; the headings stick out of their cards
+# its engine is a Go program for ARM; the headings stick out of their cards. On a busy computer React Native 0.86 may
+# lose the start of the page's animation until the next input: the tap beside the menu is that
 [[app]]
 name = "ArrowLoop"
 package = "arrowloop.halleluja.design"
 kind = "tool"
-steps = ["see Overview", "tap Jobs", "see No jobs yet", "tap Settings", "see THIS PHONE"]
+steps = ["see Overview", "tap Jobs", "wait 2", "tap 11 40.3", "wait 2", "tap 11 40.3", "see No jobs yet", "tap Settings", "see THIS PHONE"]
 
 # reads the contacts of a work profile at its start
 [[app]]
@@ -1181,7 +1182,7 @@ steps = ["see Reclaim your time", "tap 50 66", "see Finish setting up"]
 name = "Grace Launcher"
 package = "com.galaxyrio.gracelauncher"
 kind = "tool"
-steps = ["see Home screen", "tap App list", "gone Widget screen"]
+steps = ["see Home screen", "tap App list", "see Edit app list"]
 
 [[app]]
 name = "AELF"
@@ -1722,3 +1723,117 @@ name = "Every Door"
 kind = "maps"
 package = "info.zverev.ilya.every_door"
 steps = ["see OpenStreetMap", "see No amenities"]
+
+[[app]]
+name = "Unitto"
+kind = "tool"
+package = "com.sadellie.unitto"
+steps = ["see Unit converter", "tap 67.5 68.2", "tap 93.3 68.2", "tap 73.9 68.2", "tap 93.3 92.4", "see 56", "tap Unit converter", "see Kilometer"]
+
+[[app]]
+name = "Turn the Page"
+kind = "reading"
+package = "com.avstaim.listai"
+steps = ["see Chapter I", "tap 88 50", "wait 2", "see grandfather"]
+
+[[app]]
+name = "My Expenses"
+kind = "tool"
+package = "org.totschnig.myexpenses"
+steps = ["see First things first", "see Local-First"] # its welcome pages differ from start to start
+
+[[app]]
+name = "ScreenStream"
+kind = "media"
+package = "info.dvkr.screenstream"
+steps = ["see Choose a streaming method", "tap 70 40", "see Image settings"]
+
+[[app]]
+name = "Transistor"
+kind = "media"
+package = "org.y20k.transistor"
+steps = ["see Get started", "tap Add new station", "see Find Station"]
+
+[[app]]
+name = "Orgzly"
+kind = "learning"
+package = "com.orgzlyrevived"
+# the name is typed without a click into the field
+steps = ["see New", "tap 67.4 85.3", "wait 1", "drag 30 60 3 60", "see Notebooks", "tap 95.8 94.2", "see New notebook", "type Cakes", "key Return", "see Cakes", "tap Cakes", "wait 2", "tap 95.8 94.2", "see Deadline", "type Bake scones", "tap 93.3 9.8", "see scones"]
+
+[[app]]
+name = "Fossify Paint"
+kind = "drawing"
+package = "org.fossify.paint"
+steps = ["wait 2", "changes drag 20 40 60 60"]
+
+[[app]]
+name = "Jami"
+kind = "communication"
+package = "cx.ring"
+steps = ["see Create Jami account", "tap 50 42", "see Skip choosing", "tap Skip choosing", "see Encrypt"]
+
+[[app]]
+name = "PassAndroid"
+kind = "tool"
+package = "org.ligi.passandroid"
+# a pass of one's own with a barcode
+steps = ["see No pass yet", "tap 95 94.2", "wait 1", "tap 95 84.5", "see ADD BARCODE", "tap ADD BARCODE", "see alternative Message"]
+
+[[app]]
+name = "Briar"
+kind = "communication"
+package = "org.briarproject.briar.android"
+# an account on this computer
+steps = ["see Welcome to Briar", "tap 50 57.9", "type Scone", "tap 50 93.8", "see Choose a Password", "tap 45 52", "type Teacake-Scones-42", "tap 45 63.5", "type Teacake-Scones-42", "tap 50 93.8", "see No contacts"]
+
+[[app]]
+name = "Kiwix"
+kind = "reading"
+package = "org.kiwix.kiwixmobile.standalone"
+# Get started, then the library
+steps = ["see Kiwix", "wait 2", "tap 50 89.4", "see Scan storage", "tap YES", "see No files here|Download books"]
+
+[[app]]
+name = "Vanilla Music"
+kind = "media"
+package = "ch.blinkenlights.android.vanilla"
+asks = true
+steps = ["see needs read permission", "tap 45.9 95.5", "see use your files", "tap 87 77", "wait 12", "see ARTISTS", "tap 18.7 9", "wait 1", "see testsong", "tap 15 15.3", "moves"]
+
+[[app]]
+name = "Jitsi Meet"
+kind = "communication"
+package = "org.jitsi.meet"
+steps = ["see Enter room name", "tap 46.7 22", "type teacake test", "see CREATE|JOIN"]
+
+[[app]]
+name = "Sky Map"
+kind = "learning"
+package = "com.google.android.stardroid"
+steps = ["see Terms of Service", "tap 94.2 95", "see Explore the Cosmos", "tap 4.2 95", "see Enter Manually", "tap 54.7 61.6", "wait 1", "see Constellations", "drag 20 45 75 45", "see FOV"]
+
+[[app]]
+name = "Ente Auth"
+kind = "tool"
+package = "io.ente.auth"
+steps = ["wait 5", "tap 50 91", "see Warning", "wait 1", "tap 50 93.9", "see Setup your first", "wait 1", "tap 50 89.3", "see Enter account details", "tap 31.7 24.2", "type Teacake", "tap 28.3 35.5", "type JBSWY3DPEHPK3PXP", "tap 31.7 46.9", "type tester", "tap 31.7 92.4", "see Long press on a code"]
+
+[[app]]
+name = "OpenTasks"
+package = "org.dmfs.tasks"
+kind = "tool"
+steps = ["tap 95.8 19", "see needs action", "type Buy tea", "tap 96.7 9.8", "see 1 task", "tap 6 22", "see Buy tea", "tap 8 27.9", "see My tasks (Local)|needs action"]
+
+[[app]]
+name = "OwnTracks"
+package = "org.owntracks.android"
+kind = "maps"
+asks = true
+steps = ["see Welcome", "tap 50 90.9", "see Connection", "tap 50 90.9", "see Location permissions", "tap 49.9 84.4", "see OwnTracks to use", "last Allow", "see permissions granted", "tap 50 90.9", "see Notification permissions", "tap 50 90.9", "see Done", "tap 50 90.9", "see OpenStreetMap"]
+
+[[app]]
+name = "Bitcoin Wallet"
+package = "de.schildbach.wallet"
+kind = "tool"
+steps = ["see No Bitcoins received", "tap 68.8 9.6", "see Have this code", "see Requested amount"]
