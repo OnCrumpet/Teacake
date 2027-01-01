@@ -262,9 +262,9 @@ pub fn later(store: &Store) {
         .spawn();
 }
 
-/// A file that is locked while somebody looks for updates. Its time is when to
-/// look again.
-struct Turn(File);
+/// A file that is locked while somebody looks for updates or installs an engine.
+/// Its time is when to look again.
+pub struct Turn(File);
 
 impl Turn {
     fn open(store: &Store) -> Result<(File, PathBuf)> {
@@ -277,7 +277,7 @@ impl Turn {
         Ok((file, path))
     }
 
-    fn wait(store: &Store) -> Result<Self> {
+    pub fn wait(store: &Store) -> Result<Self> {
         let (file, path) = Self::open(store)?;
         file.lock().map_err(Error::with(
             Code::General,

@@ -465,10 +465,12 @@ pub fn setup(official: bool) -> Result<()> {
             "APK Starter needs Flatpak. Install the package flatpak first",
         ));
     }
+    let store = Store::from_env()?;
+    // An update in the background may be at it; then this finds its engine.
+    let _turn = updates::Turn::wait(&store)?;
     if official {
         return install(&[FLATPAK_REF.as_ref()]);
     }
-    let store = Store::from_env()?;
     // Without it, the build that this version was released with is taken.
     let _ = updates::fetch(&store);
     // Not a release: the newest engine there is for this version, unchecked.

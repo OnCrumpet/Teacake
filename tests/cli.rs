@@ -743,6 +743,29 @@ fn nothing_is_downloaded_where_it_costs_money() {
 }
 
 #[test]
+fn setup_waits_for_an_update_that_is_running() {
+    let computer = updatable();
+    computer.publish(1, &computer.engine(1, "new"));
+    computer.json(&["update", "--after", "0"]);
+    // Somebody else holds it, as an update does while it downloads.
+    let lock = fs::File::open(computer.path(".local/state/teacake/next-update")).unwrap();
+    lock.lock().unwrap();
+    fs::write(computer.path("commit"), OLD).unwrap();
+    computer.calls();
+    thread::scope(|scope| {
+        let setup = scope.spawn(|| computer.json(&["setup"]).0);
+        thread::sleep(Duration::from_millis(300));
+        assert!(computer.calls().is_empty());
+        // Starting an app does not wait.
+        assert_eq!(computer.json(&["launch", "org.example.hello"]).0, 0);
+        assert!(!setup.is_finished());
+        lock.unlock().unwrap();
+        assert_eq!(setup.join().unwrap(), 0);
+    });
+    assert_eq!(computer.commit(), "new");
+}
+
+#[test]
 fn a_file_that_is_no_app_starts_no_update() {
     let computer = updatable();
     computer.json(&["open", &fixture("README.md")]);

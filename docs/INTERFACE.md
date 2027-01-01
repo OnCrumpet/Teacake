@@ -81,7 +81,8 @@ that is installed and stopped.
 
 `open` and `launch` use the engine that is there. Afterwards they start a process
 that looks for updates in the background, once a day at most, unless the person
-turned that off. So the engine can change without your program; `build` tells.
+turned that off. So the engine can change without your program; `build` tells. They
+do not wait for it; `setup` does, if one is running. No other command starts it.
 
 **`update`** looks for a newer engine and newer app settings now, and returns
 `{"engine", "automatic"}`. `engine` is `updated`, `current`, `not_ours` (somebody
