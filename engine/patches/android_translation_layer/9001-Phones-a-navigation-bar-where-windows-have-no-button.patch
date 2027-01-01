@@ -1,4 +1,4 @@
-From 4a842f2145f9322cbec32e966757fef9e0595348 Mon Sep 17 00:00:00 2001
+From ac90f1a44077104cede6a52133651ee5f6b270d4 Mon Sep 17 00:00:00 2001
 From: Teacake <teacake@oncrumpet.com>
 Date: Fri, 1 Jan 2027 06:10:49 +0000
 Subject: [PATCH] Phones: a navigation bar where windows have no buttons, and
@@ -13,7 +13,7 @@ Claude-Session: https://claude.ai/code/session_01HGFb9tM52Dr4QLy5QenGx8
  3 files changed, 138 insertions(+), 17 deletions(-)
 
 diff --git a/src/main-executable/main.c b/src/main-executable/main.c
-index e07e5dd9..f2c92edd 100644
+index 4dc394f1..8ad2e98a 100644
 --- a/src/main-executable/main.c
 +++ b/src/main-executable/main.c
 @@ -431,6 +431,28 @@ enum titlebar_kind {

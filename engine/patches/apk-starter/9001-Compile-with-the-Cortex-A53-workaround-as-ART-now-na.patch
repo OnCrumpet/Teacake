@@ -1,8 +1,8 @@
-From e41451fd0c4a07babba0c2db11ad047940d7a3c9 Mon Sep 17 00:00:00 2001
+From d5fe01435df99b7eab4dfc05bb605d1319cecddb Mon Sep 17 00:00:00 2001
 From: Teacake <teacake@oncrumpet.com>
 Date: Fri, 1 Jan 2027 06:10:50 +0000
-Subject: [PATCH] Compile with the Cortex-A53 workaround, as ART now names its
- features
+Subject: [PATCH 9001/9002] Compile with the Cortex-A53 workaround, as ART now
+ names its features
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01HGFb9tM52Dr4QLy5QenGx8
