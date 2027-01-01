@@ -1843,3 +1843,9 @@ name = "Bitcoin Wallet"
 package = "de.schildbach.wallet"
 kind = "tool"
 steps = ["see No Bitcoins received", "tap 68.8 9.6", "see Have this code", "see Requested amount"]
+
+[[app]]
+name = "Meritous"
+package = "net.asceai.meritous"
+kind = "game"
+steps = ["wait 12", "key Return", "wait 4", "key Return", "wait 3", "changes hold 27.9 84"]
