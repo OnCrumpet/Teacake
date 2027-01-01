@@ -3,6 +3,7 @@
 
 mod apk_starter;
 mod droidloom;
+pub mod google_play;
 
 use std::{
     env,
@@ -60,6 +61,10 @@ pub trait Engine {
     fn launch(&self, package: &str, link: Option<&str>) -> Result<()>;
     fn uninstall(&self, package: &str, keep_data: bool) -> Result<()>;
     fn installed(&self) -> Result<Vec<Installed>>;
+    /// The same without starting anything, as far as that can be known.
+    fn known(&self) -> Result<Vec<Installed>> {
+        self.installed()
+    }
     /// The installed app's own file, for an engine that leaves it to this
     /// program to compare the signers of an update.
     fn installed_file(&self, _package: &str) -> Option<PathBuf> {

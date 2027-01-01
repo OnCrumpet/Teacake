@@ -24,6 +24,10 @@ pub enum Code {
     BadSignature,
     /// The installed app is signed by someone else.
     OtherSigner,
+    /// Google Play is not set up in Droidloom.
+    NoGooglePlay,
+    /// The engine needs a Wayland session, and this is none.
+    NoWayland,
 }
 
 impl Code {
@@ -40,6 +44,8 @@ impl Code {
             Code::NotInstalled => 9,
             Code::BadSignature => 10,
             Code::OtherSigner => 11,
+            Code::NoGooglePlay => 12,
+            Code::NoWayland => 13,
         }
     }
 
@@ -55,6 +61,8 @@ impl Code {
             Code::NotInstalled => "not_installed",
             Code::BadSignature => "bad_signature",
             Code::OtherSigner => "other_signer",
+            Code::NoGooglePlay => "no_google_play",
+            Code::NoWayland => "no_wayland",
         }
     }
 }

@@ -12,7 +12,7 @@ standard output, never asks anything, and shows nothing on the desktop.
 |---|---|---|
 | 0 | | Done |
 | 1 | `general` | Anything not below, such as a folder that cannot be written |
-| 2 | | Wrong usage; plain text on standard error, no JSON |
+| 2 | | Wrong usage, or a command that this version does not have yet; plain text on standard error, no JSON |
 | 3 | `bad_file` | The file is missing or not an Android app |
 | 4 | `no_engine` | No engine is installed, or not the chosen one |
 | 5 | `engine_start` | The engine did not start |
@@ -22,6 +22,8 @@ standard output, never asks anything, and shows nothing on the desktop.
 | 9 | `not_installed` | No engine has the app |
 | 10 | `bad_signature` | The file is not signed, or was changed after that |
 | 11 | `other_signer` | The app is installed from another signer. Only removing it, with its data, makes room for this file |
+| 12 | `no_google_play` | Droidloom has no Google Play that can open |
+| 13 | `no_wayland` | The engine needs a Wayland session, and this is none |
 
 New fields can appear in `data`. Existing ones stay.
 
@@ -65,8 +67,30 @@ again, by the same signer only. A later `uninstall` without it removes that too.
 An app that was installed in APK Starter with Teacake's fixes never starts in one
 without them: `open`, `launch` and its menu entry then fail with `no_engine`.
 
-**`list`** returns `[{"package", "label", "engine"}]`. It starts Droidloom if
-that is installed and stopped.
+**`list [--no-start]`** returns `[{"package", "label", "engine"}]`. It starts
+Droidloom if that is installed and stopped. With `--no-start` it reads the menu
+entries that Droidloom keeps for its apps instead. That is quick enough to ask
+again every second or two, for example to see when an app from Google Play is
+there. Apps without a menu entry are missing then, and what changed while
+Droidloom's own menu service was not running.
+
+**`google-play`** tells whether Google Play can be used, without starting Android:
+
+    {"state": "ready", "problem": null, "running": false}
+
+- `state`: `no_droidloom`; `not_added` (Droidloom's package `droidloom-gapps` is
+  missing); `needs_new_storage` (Android has already started without it, and only
+  `droidloomctl reset-data` makes room for it, with an empty Android); `ready`
+- `problem`: why Droidloom cannot run here whatever is installed: `processor`,
+  `no_graphics`, `no_wayland`, or null
+- `running`: whether Android runs now
+
+It does not tell whether somebody is signed in, or whether Google accepts this
+Android. Google Play says so itself when it opens.
+
+**`google-play PACKAGE`** opens the app's page in Google Play, where the person
+signs in, installs, pays and updates. It returns `package` when Android has taken
+the request, not when something was installed.
 
 **`engines`** returns `[{"id", "label", "installed", "chosen", "version",
 "build", "fixes", "matches"}]`. The last four are null when they are not known:

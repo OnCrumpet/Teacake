@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, valid_package};
 use crate::desktop::Progress;
-use crate::engine::{EngineId, State};
+use crate::engine::{EngineId, State, google_play};
 use crate::error::{Code, Error, Result};
 use crate::store::Store;
 
@@ -64,7 +64,11 @@ enum Command {
         engine: Option<EngineId>,
     },
     /// List the installed apps of every engine.
-    List,
+    List {
+        /// Don't start Droidloom for it, and list what it had last.
+        #[arg(long)]
+        no_start: bool,
+    },
     /// Remove an app and its data.
     Uninstall {
         package: String,
@@ -86,6 +90,11 @@ enum Command {
         /// without Teacake's fixes, which does not keep apps apart as well.
         #[arg(long)]
         official: bool,
+    },
+    /// Show whether Google Play can be used, or open an app's page in it.
+    GooglePlay {
+        /// The app's package name.
+        package: Option<String>,
     },
     /// Make a double-click on an app file open it with this program.
     Register,
@@ -180,11 +189,16 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             })?;
             Ok((json!({"package": package, "engine": id}), String::new()))
         }
-        Command::List => {
+        Command::List { no_start } => {
             let mut apps = Vec::new();
             for id in EngineId::ALL {
                 let Some(engine) = id.find() else { continue };
-                for app in engine.installed()? {
+                let installed = if *no_start {
+                    engine.known()?
+                } else {
+                    engine.installed()?
+                };
+                for app in installed {
                     apps.push((id, app));
                 }
             }
@@ -286,6 +300,16 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
                 data
             });
             Ok((json!(data), text.join("\n")))
+        }
+        Command::GooglePlay { package } => {
+            let Some(package) = package else {
+                let status = google_play::status();
+                let text = status.problem.map_or(status.state.advice(), |p| p.reason());
+                return Ok((json!(status), text.to_owned()));
+            };
+            check_package(package)?;
+            google_play::open(package)?;
+            Ok((json!({"package": package}), String::new()))
         }
         Command::Setup { engine, official } => {
             engine.setup(*official)?;

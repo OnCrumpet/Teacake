@@ -542,3 +542,44 @@ fn kept_data_is_only_for_the_same_signer() {
         (9, &"not_installed".into())
     );
 }
+
+#[test]
+fn google_play_says_what_is_missing() {
+    let (status, answer) = Computer::new(&[]).json(&["google-play"]);
+    assert_eq!(
+        (status, &answer["data"]["state"]),
+        (0, &"no_droidloom".into())
+    );
+
+    // The stand-in Droidloom has no Google Play.
+    let computer = droidloom();
+    let (_, answer) = computer.json(&["google-play"]);
+    assert_eq!(answer["data"]["state"], "not_added");
+    assert_eq!(answer["data"]["running"], true);
+    let (status, answer) = computer.json(&["google-play", "org.example.hello"]);
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (12, &"no_google_play".into())
+    );
+    let calls = computer.calls();
+    assert!(
+        calls
+            .iter()
+            .all(|call| call == "droidloomctl --json status"),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn lists_droidlooms_apps_without_starting_it() {
+    let computer = droidloom();
+    let menu = computer.path(".local/share/applications");
+    fs::create_dir_all(&menu).unwrap();
+    let entry = "[Desktop Entry]\nName=Hello\nX-Droidloom-Package=org.example.hello\n";
+    fs::write(menu.join("hello.desktop"), entry).unwrap();
+    fs::write(menu.join("other.desktop"), "[Desktop Entry]\nName=Other\n").unwrap();
+    let (_, answer) = computer.json(&["list", "--no-start"]);
+    let hello = serde_json::json!([{"package": "org.example.hello", "label": "Hello", "engine": "droidloom"}]);
+    assert_eq!(answer["data"], hello);
+    assert!(computer.calls().is_empty(), "Android was started");
+}

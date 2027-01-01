@@ -58,6 +58,14 @@ impl Droidloom {
         .map(drop)
     }
 
+    /// Whether Android runs; asking does not start it.
+    pub fn running(&self) -> bool {
+        self.ctl(Code::General, |c| {
+            c.arg("status");
+        })
+        .is_ok_and(|answer| answer["state"] == "running")
+    }
+
     fn adb(&self) -> Result<Adb> {
         let adb = program("adb").map(Adb).ok_or_else(|| {
             Error::new(
@@ -223,6 +231,17 @@ impl Engine for Droidloom {
         Ok(applications(&answer))
     }
 
+    /// Droidloom keeps a menu entry for each app, and follows installations and
+    /// removals with them while Android runs.
+    fn known(&self) -> Result<Vec<Installed>> {
+        let mut apps: Vec<Installed> = desktop::entry_texts()
+            .filter_map(|text| of_entry(&text))
+            .collect();
+        apps.sort_by(|a, b| a.package.cmp(&b.package));
+        apps.dedup_by(|a, b| a.package == b.package);
+        Ok(apps)
+    }
+
     /// Droidloom updates itself with the system's packages.
     fn state(&self) -> State {
         let answer = output(Command::new(&self.ctl).arg("--version"), Code::General).ok();
@@ -247,6 +266,15 @@ fn wait_for_menu_entry(package: &str) {
     while !desktop::has_entry_for_window(package) && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// The app of a menu entry that Droidloom wrote.
+fn of_entry(text: &str) -> Option<Installed> {
+    let value = |key: &str| text.lines().find_map(|line| line.strip_prefix(key));
+    Some(Installed {
+        package: value("X-Droidloom-Package=")?.to_owned(),
+        label: value("Name=")?.replace("\\\\", "\\"),
+    })
 }
 
 /// One entry for each package; an app can have several launcher activities.
