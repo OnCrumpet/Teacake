@@ -1,0 +1,233 @@
+From a68e00f4cb0ab1b09bbe09241bef62f274dbd37a Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 08:06:57 +0000
+Subject: [PATCH] Spinners: as wide as their items, no frame without a
+ background, gravity
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../widgets/android_widget_Spinner.c          | 39 ++++++++-----
+ .../widgets/android_widget_TextView.c         |  7 ++-
+ src/api-impl/android/widget/Spinner.java      | 58 ++++++++++++++++++-
+ 3 files changed, 84 insertions(+), 20 deletions(-)
+
+diff --git a/src/api-impl-jni/widgets/android_widget_Spinner.c b/src/api-impl-jni/widgets/android_widget_Spinner.c
+index 5418add..0b5b86d 100644
+--- a/src/api-impl-jni/widgets/android_widget_Spinner.c
++++ b/src/api-impl-jni/widgets/android_widget_Spinner.c
+@@ -85,6 +85,8 @@ static void bind_button_item_cb(GtkListItemFactory *factory, GtkListItem *list_i
+ 		jobject params = _GET_OBJ_FIELD(view, "layout_params", "Landroid/view/ViewGroup$LayoutParams;");
+ 		bool fills = params && _GET_INT_FIELD(params, "height") == MATCH_PARENT;
+ 		gtk_widget_set_valign(child, fills ? GTK_ALIGN_FILL : GTK_ALIGN_CENTER);
++		static const GtkAlign aligns[] = {GTK_ALIGN_FILL, GTK_ALIGN_CENTER, GTK_ALIGN_END};
++		gtk_widget_set_halign(child, aligns[(*env)->CallIntMethod(env, this, _METHOD(_CLASS(this), "selectedAlignment", "()I"))]);
+ 		gtk_list_item_set_child(list_item, child);
+ 	}
+ 	(*env)->DeleteLocalRef(env, this);
+@@ -130,6 +132,20 @@ static GtkWidget *find_list_view(GtkWidget *widget)
+ 	return NULL;
+ }
+ 
++/* the view's background is drawn by its WrapperWidget (the View natives work on the GtkDropDown, whose parent is
++ * the wrapper); the GtkToggleButton inside the GtkDropDown would paint GTK's button background over it. The arrow and
++ * the padding are the background's, too, and AbsSpinner.onMeasure() leaves no room for GTK's: a
++ * spinner whose app takes the background away (Smart EggTimer) is the bare item */
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
++static void clear_button_background(GtkWidget *dropdown)
++{
++	GtkWidget *button = gtk_widget_get_first_child(dropdown);
++	gtk_drop_down_set_show_arrow(GTK_DROP_DOWN(dropdown), FALSE);
++	atl_widget_set_css(button, "atl-css-background", "background-image: none; background-color: #00000000; padding: 0; min-width: 0; min-height: 0; border: none; box-shadow: none;");
++}
++#pragma GCC diagnostic pop
++
+ JNIEXPORT jlong JNICALL Java_android_widget_Spinner_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
+ {
+ 	WrapperWidget *wrapper = g_object_ref_sink(WRAPPER_WIDGET(wrapper_widget_new()));
+@@ -150,11 +166,17 @@ JNIEXPORT jlong JNICALL Java_android_widget_Spinner_native_1constructor(JNIEnv *
+ 	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), dropdown);
+ 	wrapper_widget_set_jobject(wrapper, env, this); // after the child, like every view: it may queue the child's allocation
+ 	gtk_widget_set_name(dropdown, "Spinner");
++	clear_button_background(dropdown);
+ 	/* a row is as high as its view wants (AOSP's ListPopupWindow measures the drop-down views): with the
+ 	 * default GTK_SCROLL_MINIMUM the list gives each row its minimum height, which is 0 for a view */
+ 	GtkWidget *list_view = find_list_view(dropdown);
+-	if (list_view)
++	if (list_view) {
+ 		gtk_scrollable_set_vscroll_policy(GTK_SCROLLABLE(list_view), GTK_SCROLL_NATURAL);
++		/* and the popup as wide as its widest row, also below a narrower spinner */
++		GtkWidget *scroller = gtk_widget_get_ancestor(list_view, GTK_TYPE_SCROLLED_WINDOW);
++		if (scroller)
++			gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scroller), TRUE);
++	}
+ 	return _INTPTR(dropdown);
+ }
+ 
+@@ -176,29 +198,14 @@ JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setSelection(JNIEnv *
+ 	gtk_drop_down_set_selected(GTK_DROP_DOWN(_PTR(widget_ptr)), position < 0 ? GTK_INVALID_LIST_POSITION : position);
+ }
+ 
+-/* the view's background is drawn by its WrapperWidget (the View natives work on the GtkDropDown, whose parent is
+- * the wrapper); the GtkToggleButton inside the GtkDropDown would paint GTK's button background over it. The arrow and
+- * the padding are the background's, too, and AbsSpinner.onMeasure() leaves no room for GTK's */
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+-static void clear_button_background(GtkWidget *dropdown)
+-{
+-	GtkWidget *button = gtk_widget_get_first_child(dropdown);
+-	gtk_drop_down_set_show_arrow(GTK_DROP_DOWN(dropdown), FALSE);
+-	atl_widget_set_css(button, "atl-css-background", "background-image: none; background-color: #00000000; padding: 0; min-width: 0; min-height: 0; border: none;");
+-}
+-#pragma GCC diagnostic pop
+-
+ JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundDrawable(JNIEnv *env, jobject this, jlong widget_ptr, jlong paintable_ptr)
+ {
+ 	Java_android_view_View_native_1setBackgroundDrawable(env, this, widget_ptr, paintable_ptr);
+-	clear_button_background(GTK_WIDGET(_PTR(widget_ptr)));
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_widget_Spinner_native_1setBackgroundColor(JNIEnv *env, jobject this, jlong widget_ptr, jint color)
+ {
+ 	Java_android_view_View_native_1setBackgroundColor(env, this, widget_ptr, color);
+-	clear_button_background(GTK_WIDGET(_PTR(widget_ptr)));
+ }
+ 
+ #pragma GCC diagnostic push
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index b0245c8..a8c306d 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -497,12 +497,13 @@ static void box_set_compound_drawable(GtkWidget *box, gboolean first, jobject dr
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jobject left, jobject top, jobject right, jobject bottom)
+ {
+ 	GtkWidget *box = GTK_WIDGET(_PTR(widget_ptr));
+-	gboolean horizontal = left || right;
+-	gtk_orientable_set_orientation(GTK_ORIENTABLE(box), horizontal ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL);
++	/* without drawables side by side too, where the text has the whole height for its gravity */
++	gboolean vertical = !left && !right && (top || bottom);
++	gtk_orientable_set_orientation(GTK_ORIENTABLE(box), vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+ 	/* AOSP: the text has the space between the paddings of the drawables, the gravity places it there */
+ 	GtkLabel *label = box_get_label(env, box);
+ 	if (label)
+-		gtk_widget_set_vexpand(GTK_WIDGET(label), !horizontal && (top || bottom));
++		gtk_widget_set_vexpand(GTK_WIDGET(label), vertical);
+ 	box_set_compound_drawable(box, TRUE, left ?: top);
+ 	box_set_compound_drawable(box, FALSE, right ?: bottom);
+ }
+diff --git a/src/api-impl/android/widget/Spinner.java b/src/api-impl/android/widget/Spinner.java
+index 98e76ec..f1d9403 100644
+--- a/src/api-impl/android/widget/Spinner.java
++++ b/src/api-impl/android/widget/Spinner.java
+@@ -25,6 +25,15 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 	private boolean updating;
+ 	private Runnable selectionReporter;
+ 	private View selectedView;
++	private View widenedView; // an item that is as wide as the spinner
++
++	/* AOSP Spinner.layout(): where a narrower item goes. 0 the whole width, 1 in the middle, 2 at the right. */
++	private int selectedAlignment() {
++		if (selectedView == widenedView)
++			return 0;
++		int gravity = android.view.Gravity.getAbsoluteGravity(mGravity, getLayoutDirection()) & android.view.Gravity.HORIZONTAL_GRAVITY_MASK;
++		return gravity == android.view.Gravity.CENTER_HORIZONTAL ? 1 : gravity == android.view.Gravity.RIGHT ? 2 : 0;
++	}
+ 
+ 	/** AOSP getPopupContext(): the context of the popup theme (constructor argument), else the spinner's context */
+ 	public Context getPopupContext() {
+@@ -74,6 +83,7 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 		TypedArray a = context.obtainStyledAttributes(attributeSet, R.styleable.Spinner, defStyle, defStyleRes);
+ 		/* the android:popupTheme attribute is not in ATL's android.R.styleable.Spinner, only the argument counts */
+ 		mPopupContext = popupTheme != null ? new android.view.ContextThemeWrapper(context, popupTheme) : context;
++		mGravity = a.getInt(R.styleable.Spinner_gravity, android.view.Gravity.CENTER);
+ 		popupBackground = a.getDrawable(R.styleable.Spinner_popupBackground);
+ 		updatePopupColor(); // before a row is made
+ 		prompt = a.getText(com.android.internal.R.styleable.Spinner_prompt);
+@@ -165,6 +175,7 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 	}
+ 
+ 	private void updateSelection() {
++		contentWidth = 0;
+ 		gtk(() -> {
+ 			updating = true;
+ 			native_setSelection(widget, getSelectedItemPosition());
+@@ -201,10 +212,51 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 	@Override
+ 	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+ 		super.onMeasure(widthMeasureSpec, heightMeasureSpec);
++		if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST)
++			setMeasuredDimension(Math.min(Math.max(getMeasuredWidth(), measureContentWidth()), MeasureSpec.getSize(widthMeasureSpec)), getMeasuredHeight());
+ 		if (reportWhenMeasured)
+ 			reportSelection();
+ 	}
+ 
++	/* AOSP measureContentWidth(): a spinner is as wide as the widest of up to 15 items around the selected one. The
++	 * width is kept until the items or the selection change. */
++	private static final int MAX_ITEMS_MEASURED = 15;
++	private int contentWidth; // plus one, 0 for not measured
++
++	private int measureContentWidth() {
++		SpinnerAdapter adapter = getAdapter();
++		if (adapter == null)
++			return 0;
++		if (contentWidth == 0) {
++			int width = 0;
++			int start = Math.max(0, getSelectedItemPosition());
++			int end = Math.min(adapter.getCount(), start + MAX_ITEMS_MEASURED);
++			start = Math.max(0, end - MAX_ITEMS_MEASURED);
++			View itemView = null;
++			int itemType = 0;
++			for (int i = start; i < end; i++) {
++				int positionType = adapter.getItemViewType(i);
++				if (positionType != itemType) {
++					itemType = positionType;
++					itemView = null;
++				}
++				itemView = adapter.getView(i, itemView, this);
++				if (itemView.getLayoutParams() == null)
++					itemView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
++				itemView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
++				width = Math.max(width, itemView.getMeasuredWidth());
++			}
++			contentWidth = width + 1;
++		}
++		int width = contentWidth - 1;
++		if (getBackground() != null) {
++			android.graphics.Rect padding = new android.graphics.Rect();
++			getBackground().getPadding(padding);
++			width += padding.left + padding.right;
++		}
++		return width;
++	}
++
+ 	@Override
+ 	protected void onAttachedToWindow() {
+ 		super.onAttachedToWindow();
+@@ -229,6 +281,7 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 		if (params != null && params.width == ViewGroup.LayoutParams.MATCH_PARENT) {
+ 			params.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+ 			selectedView.setLayoutParams(params);
++			widenedView = selectedView;
+ 		}
+ 		post(this::requestLayout); // measured before, without the item
+ 		return selectedView;
+@@ -327,7 +380,7 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 		dialog.dismiss();
+ 	}
+ 
+-	private int mGravity = android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL;
++	private int mGravity;
+ 
+ 	/* AOSP: where the selected item sits in the spinner; kept, the item fills it here */
+ 	public int getGravity() {
+@@ -335,6 +388,9 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 	}
+ 
+ 	public void setGravity(int gravity) {
++		if (mGravity == gravity)
++			return;
+ 		mGravity = gravity;
++		updateItems();
+ 	}
+ }

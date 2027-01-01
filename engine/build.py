@@ -27,6 +27,15 @@ MIRRORS = {
     "https://libbsd.freedesktop.org/releases/libbsd-0.12.2.tar.xz": "http://archive.ubuntu.com/ubuntu/pool/main/libb/libbsd/libbsd_0.12.2.orig.tar.xz",
 }
 
+# GitLab made this archive anew, with another checksum. The commit of the same tag has the same files.
+COMMITS = {
+    "https://gitlab.freedesktop.org/glvnd/libglvnd/-/archive/v1.7.0/libglvnd-v1.7.0.tar.gz": {
+        "type": "git",
+        "url": "https://github.com/NVIDIA/libglvnd.git",
+        "commit": "faa23f21fc677af5792825dc30cb1ccef4bf33a6",
+    },
+}
+
 
 def run(*command, **options):
     subprocess.run([str(part) for part in command], check=True, **options)
@@ -45,6 +54,7 @@ def main():
 
     manifest = yaml.safe_load((source / f"{ID}.yml").read_text())
     for module in manifest["modules"]:
+        module["sources"] = [COMMITS.get(part.get("url"), part) for part in module["sources"]]
         for part in module["sources"]:
             if mirror := MIRRORS.get(part.get("url")):
                 part["mirror-urls"] = [part["url"]]
