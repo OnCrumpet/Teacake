@@ -61,7 +61,8 @@ downloaded: `sha256sum --check --ignore-missing SHA256SUMS`
 ## Updates
 
 After you open an app, Teacake looks for a newer engine, once a day at most, and
-installs it in the background. Apps that are open are not disturbed. It also gets a
+installs it in the background. Apps that are open are not disturbed. It tells you
+before the first time, with a button to turn it off. It also gets a
 list of settings for apps that need one, such as which engine suits them better. What
 you chose yourself comes first. It does not do this over a connection that is paid by
 use, and never replaces an engine that you built.

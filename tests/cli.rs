@@ -84,6 +84,13 @@ cat "$HOME/server/${3##*/}" >"$2" 2>/dev/null || { echo "curl: (22) 404" >&2; ex
 /// Only writes down what should run in the background.
 const NICE: &str = "#!/bin/sh\necho \"nice $*\" >>\"$HOME/calls\"\n";
 
+/// Shows a notification, on which the button is pressed if `$HOME/press` is there.
+const NOTIFY: &str = r#"#!/bin/sh
+echo "notify-send $*" >>"$HOME/calls"
+echo 7
+[ ! -f "$HOME/press" ] || echo yes
+"#;
+
 /// NetworkManager's answer when the connection is paid by use.
 const GDBUS: &str = "#!/bin/sh\necho '(<uint32 1>,)'\n";
 
@@ -702,35 +709,75 @@ fn only_newer_lists_with_a_good_signature_count() {
     assert!(!accepted());
 }
 
+fn told(computer: &Computer) {
+    let state = computer.path(".local/state/teacake");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join("told-about-updates"), "").unwrap();
+}
+
+#[test]
+fn nothing_goes_online_before_the_person_was_told() {
+    for press in [false, true] {
+        let computer = updatable();
+        computer.publish(1, &computer.engine(1, "new"));
+        let later = || {
+            // As if the time had come.
+            let _ = fs::remove_file(computer.path(".local/state/teacake/next-update"));
+            assert_eq!(computer.json(&["update", "--after", "0"]).0, 0);
+            computer.calls()
+        };
+        let online = |calls: &[String]| calls.iter().any(|call| call.contains("curl"));
+        // No notification can be shown.
+        for _ in 0..2 {
+            assert!(!online(&later()));
+        }
+        let tool = computer.path("bin/notify-send");
+        fs::write(&tool, NOTIFY).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        if press {
+            fs::write(computer.path("press"), "").unwrap();
+        }
+        let calls = later();
+        assert!(calls[0].contains("Automatic updates are on") && !online(&calls));
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(online(&later()), !press);
+        let (_, answer) = computer.json(&["update", "--automatic", "show"]);
+        assert_eq!(answer["data"]["chosen"], press, "{answer}");
+        assert_eq!(answer["data"]["automatic"], !press, "{answer}");
+    }
+}
+
 #[test]
 fn updates_come_by_themselves_until_turned_off() {
     let computer = updatable();
     computer.publish(1, &computer.engine(1, "new"));
     assert!(computer.looks_for_updates());
     // What that started.
+    told(&computer);
     assert_eq!(computer.json(&["update", "--after", "0"]).0, 0);
     assert_eq!(computer.commit(), "new");
     assert!(!computer.looks_for_updates(), "again on the same day");
 
     let computer = updatable();
     computer.publish(1, &computer.engine(1, "new"));
-    let automatic = |value: &str| {
-        computer.json(&["update", "--automatic", value]).1["data"]["automatic"].clone()
-    };
-    assert_eq!(automatic("show"), true);
-    assert_eq!(automatic("off"), false);
-    assert_eq!(automatic("show"), false);
+    let automatic =
+        |value: &str| computer.json(&["update", "--automatic", value]).1["data"].clone();
+    let state = |automatic: bool, chosen: bool| json!({"automatic": automatic, "chosen": chosen});
+    assert_eq!(automatic("show"), state(true, false));
+    assert_eq!(automatic("off"), state(false, true));
+    assert_eq!(automatic("show"), state(false, true));
     assert!(!computer.looks_for_updates());
     assert_eq!(computer.json(&["update", "--after", "0"]).0, 0);
     assert_eq!(computer.commit(), OLD);
     assert!(!computer.calls().iter().any(|call| call.contains("curl")));
-    assert_eq!(automatic("on"), true);
+    assert_eq!(automatic("on"), state(true, true));
     assert!(computer.looks_for_updates());
 }
 
 #[test]
 fn nothing_is_downloaded_where_it_costs_money() {
     let computer = updatable();
+    told(&computer);
     computer.publish(1, &computer.engine(1, "new"));
     let gdbus = computer.path("bin/gdbus");
     fs::write(&gdbus, GDBUS).unwrap();

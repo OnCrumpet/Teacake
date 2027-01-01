@@ -14,6 +14,10 @@ Teacake is used there, but not which apps somebody has.
 - After an app was opened, a process of its own waits 30 seconds and fetches the
   list: once a day at most, hourly while that fails, and not over a connection
   that is paid by use. Nothing runs while no app is opened.
+- Before the first time, a notification tells the person and has a button to turn it
+  off. At the earliest an hour later something goes online. Installing the engine from
+  Teacake's own question or in a terminal tells it too, and a choice makes it needless.
+  Where no notification can be shown, updates wait for one of these.
 - It takes a list only with a signature (ECDSA, P-256, SHA-256) by a key that is
   built in, and never an older one than it has.
 - If the list has another engine for this version of Teacake, it downloads that

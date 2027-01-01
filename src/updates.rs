@@ -17,6 +17,7 @@ use clap::ValueEnum;
 use serde::Deserialize;
 
 use crate::brand;
+use crate::desktop;
 use crate::engine::{self, EngineId, Renewed};
 use crate::error::{Code, Error, Result};
 use crate::signature;
@@ -216,7 +217,8 @@ pub fn now(store: &Store) -> Result<Renewed> {
 /// where the connection costs nothing. Nobody reads its errors.
 pub fn in_background(store: &Store) -> Result<Renewed> {
     let nothing = Ok(Renewed::Current);
-    if store.config()?.updates_off {
+    let config = store.config()?;
+    if !config.updates() {
         return nothing;
     }
     let Some(turn) = Turn::try_now(store)? else {
@@ -227,6 +229,12 @@ pub fn in_background(store: &Store) -> Result<Renewed> {
     }
     // Also when this ends early. Offline, it costs one try an hour.
     turn.next(HOUR);
+    if config.automatic_updates.is_none() && !store.told() {
+        // The person has that hour to turn it off before anything goes online.
+        drop(turn);
+        tell(store)?;
+        return nothing;
+    }
     if metered() {
         return nothing;
     }
@@ -240,10 +248,36 @@ pub fn in_background(store: &Store) -> Result<Renewed> {
     fetched.and(renewed)
 }
 
+/// Tells people once that updates come by themselves, with a button against it.
+/// Where that cannot be shown, nothing goes online until they chose.
+fn tell(store: &Store) -> Result<()> {
+    let body = format!(
+        "{} keeps its Android engine up to date. It asks GitHub once a day at most, when you \
+         open an app. GitHub does not learn which apps you have. To turn it off later: {} \
+         update --automatic off",
+        brand::NAME,
+        brand::COMMAND
+    );
+    let mut told = Ok(());
+    let off = desktop::offer("Automatic updates are on", &body, "Turn off", || {
+        told = store.save_told();
+    });
+    if off {
+        set(store, false)?;
+    }
+    told
+}
+
+pub fn set(store: &Store, automatic: bool) -> Result<()> {
+    let mut config = store.config()?;
+    config.automatic_updates = Some(automatic);
+    store.save_config(&config)
+}
+
 /// Starts looking for updates, if that is due, in a process of its own: the app
 /// that was just opened comes first.
 pub fn later(store: &Store) {
-    if store.config().map_or(true, |config| config.updates_off)
+    if store.config().map_or(true, |config| !config.updates())
         || !Turn::try_now(store).is_ok_and(|turn| turn.is_some_and(|turn| turn.due()))
     {
         return;
@@ -325,8 +359,8 @@ fn metered() -> bool {
 }
 
 /// What turning updates on or off says to people.
-pub fn about(off: bool) -> String {
-    if off {
+pub fn about(automatic: bool) -> String {
+    if !automatic {
         format!(
             "Automatic updates are off. {name} goes online only when you run \"{command} setup\" or \
              \"{command} update\", and for a missing NVIDIA driver part",
@@ -335,9 +369,11 @@ pub fn about(off: bool) -> String {
         )
     } else {
         format!(
-            "Automatic updates are on. After you open an app, {} looks for a newer engine and \
-             newer app settings, once a day at most",
-            brand::NAME
+            "Automatic updates are on. After you open an app, {} looks on GitHub for a newer \
+             engine and newer app settings, once a day at most. To turn that off, run: {} \
+             update --automatic off",
+            brand::NAME,
+            brand::COMMAND
         )
     }
 }

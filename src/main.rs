@@ -325,23 +325,27 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
         }
         Command::Setup { engine, official } => {
             engine.setup(*official)?;
-            Ok((
-                json!({"engine": engine}),
-                format!("{} is installed", engine.label()),
-            ))
+            let mut text = format!("{} is installed", engine.label());
+            // Another program has to tell it itself, or a notification does.
+            let person = !cli.json && !cli.gui;
+            if person && *engine == EngineId::ApkStarter && !official {
+                text.push_str(&format!("\n{}", updates::about(store.config()?.updates())));
+                store.save_told()?;
+            }
+            Ok((json!({"engine": engine}), text))
         }
         Command::Update {
             automatic: Some(automatic),
             ..
         } => {
-            let mut config = store.config()?;
             if *automatic != Automatic::Show {
-                config.updates_off = *automatic == Automatic::Off;
-                store.save_config(&config)?;
+                updates::set(&store, *automatic == Automatic::On)?;
             }
+            let config = store.config()?;
+            let chosen = config.automatic_updates.is_some();
             Ok((
-                json!({"automatic": !config.updates_off}),
-                updates::about(config.updates_off),
+                json!({"automatic": config.updates(), "chosen": chosen}),
+                updates::about(config.updates()),
             ))
         }
         Command::Update { after, .. } => {
@@ -367,7 +371,7 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
                     format!("APK Starter with {}'s fixes is not installed", brand::NAME)
                 }
             };
-            let automatic = !store.config()?.updates_off;
+            let automatic = store.config()?.updates();
             Ok((json!({"engine": renewed, "automatic": automatic}), text))
         }
         Command::Register => {
@@ -452,9 +456,12 @@ fn open(
         let id = EngineId::ApkStarter;
         let question = format!(
             "{} needs an engine to run Android apps.\n\nInstall {} for your user account now? \
-             It then stays up to date by itself.",
+             It then stays up to date by itself: {} asks GitHub for a newer one, once a day at \
+             most. To turn that off later: {} update --automatic off",
             brand::NAME,
-            id.label()
+            id.label(),
+            brand::NAME,
+            brand::COMMAND
         );
         if !desktop::ask(&question) {
             return Err(Error::new(
@@ -462,6 +469,7 @@ fn open(
                 "No engine was installed, so the app cannot run.",
             ));
         }
+        store.save_told()?;
         let setup = Progress::show(
             &format!("Installing {}", id.label()),
             "This can take a few minutes.",

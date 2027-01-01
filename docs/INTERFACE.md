@@ -90,8 +90,13 @@ built it; only `setup` replaces it) or `not_installed`. It fails with `general` 
 there is no connection, and changes nothing then.
 
 **`update --automatic on|off|show`** sets whether that happens by itself, for all
-programs that use Teacake, and returns `{"automatic"}`. Offer it as a switch where
-people look for settings. `show` changes nothing.
+programs that use Teacake, and returns `{"automatic", "chosen"}`. `show` changes
+nothing. `chosen` is false while nobody has decided; `automatic` is true then.
+
+While `chosen` is false, Teacake tells the person once with a notification, after an
+app was opened, and asks nothing over the network before that. Your program can ask
+instead, for example where it offers to install the engine: run `on` or `off` with
+the answer, and there is no notification. Leave it alone when `chosen` is true.
 
 **`setup ENGINE [--official]`** installs an engine and returns `engine`. For APK
 Starter that is the newest build with Teacake's fixes for this version, also in place

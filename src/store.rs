@@ -24,9 +24,9 @@ pub struct Config {
     /// The engine for every app without a choice of its own.
     pub engine: Option<EngineId>,
     pub apps: BTreeMap<String, EngineId>,
-    /// No looking for updates unless asked.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub updates_off: bool,
+    /// Whether updates come by themselves; none when nobody chose, which is yes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automatic_updates: Option<bool>,
 }
 
 /// The app file last installed for a package.
@@ -74,10 +74,18 @@ pub struct Store {
     pub list: PathBuf,
     /// Its time is when to look for updates again.
     pub next_update: PathBuf,
+    /// There once the person was told that updates come by themselves.
+    told: PathBuf,
     /// The engine that was installed from here.
     engine: PathBuf,
     /// Where bundles are unpacked.
     pub scratch: PathBuf,
+}
+
+impl Config {
+    pub fn updates(&self) -> bool {
+        self.automatic_updates.unwrap_or(true)
+    }
 }
 
 impl Store {
@@ -99,6 +107,7 @@ impl Store {
             kept: folder("XDG_STATE_HOME", ".local/state")?.join("kept-data.json"),
             list: folder("XDG_STATE_HOME", ".local/state")?.join("list.signed"),
             next_update: folder("XDG_STATE_HOME", ".local/state")?.join("next-update"),
+            told: folder("XDG_STATE_HOME", ".local/state")?.join("told-about-updates"),
             engine: folder("XDG_STATE_HOME", ".local/state")?.join("engine.json"),
             scratch: folder("XDG_CACHE_HOME", ".cache")?,
         })
@@ -158,6 +167,15 @@ impl Store {
 
     pub fn save_list(&self, list: &[u8]) -> Result<()> {
         write(&self.list, list)
+    }
+
+    /// Whether the person knows that updates come by themselves.
+    pub fn told(&self) -> bool {
+        self.told.exists()
+    }
+
+    pub fn save_told(&self) -> Result<()> {
+        write(&self.told, b"")
     }
 
     /// The commit of the engine that `setup` or an update installed. One that
