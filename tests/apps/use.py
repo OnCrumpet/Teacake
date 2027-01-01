@@ -17,6 +17,7 @@ Steps:
     type TEXT       types with the keyboard
     key KEY         presses a key, by its X name
     see TEXT        waits until the text is on the screen; a|b takes either
+    download TEXT   like see, with patience for a download of some minutes
     gone TEXT       waits until it is not
     moves           the picture changes by itself, as in a game or a video
     changes X Y     clicks there, and the picture changes; also
@@ -326,8 +327,8 @@ class Screen:
                 time.sleep(0.7 if part.endswith("/") else 0)
         elif verb == "key":
             run("xdotool", "key", rest)
-        elif verb == "see":
-            if not self.wait_for(rest, PATIENCE):
+        elif verb in ("see", "download"):
+            if not self.wait_for(rest, 300 if verb == "download" else PATIENCE):
                 raise Failed(f"“{rest}” did not appear")
         elif verb == "gone":
             if self.wait_for(rest, PATIENCE, there=False) is False:
