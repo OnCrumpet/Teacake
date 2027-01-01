@@ -1,0 +1,91 @@
+From 12cce8983252a32d5000588b362eb5115b4c7a19 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 21:51:42 +0000
+Subject: [PATCH] Redraw icons that animate inside selectors and wrappers; no
+ frame around menus whose background has a margin
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../graphics/drawable/ColorStateListDrawable.java        | 5 +++--
+ .../android/graphics/drawable/DrawableContainer.java     | 5 +++--
+ .../android/graphics/drawable/DrawableWrapper.java       | 6 ++----
+ src/api-impl/android/widget/PopupWindow.java             | 9 +++++++--
+ 4 files changed, 15 insertions(+), 10 deletions(-)
+
+diff --git a/src/api-impl/android/graphics/drawable/ColorStateListDrawable.java b/src/api-impl/android/graphics/drawable/ColorStateListDrawable.java
+index 952c7b3..3662cab 100644
+--- a/src/api-impl/android/graphics/drawable/ColorStateListDrawable.java
++++ b/src/api-impl/android/graphics/drawable/ColorStateListDrawable.java
+@@ -171,8 +171,9 @@ public class ColorStateListDrawable extends Drawable implements Drawable.Callbac
+ 
+ 	@Override
+ 	public void invalidateDrawable(@NonNull Drawable who) {
+-		if (who == mColorDrawable && getCallback() != null) {
+-			getCallback().invalidateDrawable(this);
++		/* not only the callback: GTK keeps what this drawable's own paintable showed (an animation in a button's icon) */
++		if (who == mColorDrawable) {
++			invalidateSelf();
+ 		}
+ 	}
+ 
+diff --git a/src/api-impl/android/graphics/drawable/DrawableContainer.java b/src/api-impl/android/graphics/drawable/DrawableContainer.java
+index 1d3c388..c32c5d0 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableContainer.java
++++ b/src/api-impl/android/graphics/drawable/DrawableContainer.java
+@@ -191,8 +191,9 @@ public class DrawableContainer extends Drawable implements Drawable.Callback {
+ 
+ 	@Override
+ 	public void invalidateDrawable(Drawable who) {
+-		if (who == currentDrawable() && getCallback() != null) {
+-			getCallback().invalidateDrawable(this);
++		/* not only the callback: GTK keeps what this drawable's own paintable showed (an animation in a button's icon) */
++		if (who == currentDrawable()) {
++			invalidateSelf();
+ 		}
+ 	}
+ 
+diff --git a/src/api-impl/android/graphics/drawable/DrawableWrapper.java b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+index ead5f22..e5a7072 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableWrapper.java
++++ b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+@@ -214,10 +214,8 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
+ 
+     @Override
+     public void invalidateDrawable(@NonNull Drawable who) {
+-        final Callback callback = getCallback();
+-        if (callback != null) {
+-            callback.invalidateDrawable(this);
+-        }
++        /* not only the callback: GTK keeps what this drawable's own paintable showed (an animation in a button's icon) */
++        invalidateSelf();
+     }
+ 
+     @Override
+diff --git a/src/api-impl/android/widget/PopupWindow.java b/src/api-impl/android/widget/PopupWindow.java
+index 734df17..cb7a09d 100644
+--- a/src/api-impl/android/widget/PopupWindow.java
++++ b/src/api-impl/android/widget/PopupWindow.java
+@@ -8,6 +8,7 @@ import android.content.res.TypedArray;
+ import android.graphics.PixelFormat;
+ import android.graphics.Rect;
+ import android.graphics.drawable.Drawable;
++import android.graphics.drawable.InsetDrawable;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.animation.Animator;
+@@ -306,8 +307,12 @@ public class PopupWindow {
+ 		 * widget with a parent where it is (PopupWindow(View) followed by setBackgroundDrawable()) */
+ 		gtk(() -> native_setContentView(popover, 0));
+ 		/* AOSP draws the background drawable as the window's background; the frame of the GTK theme stands in
+-		 * for it, so without a background or with a transparent one only the content shows */
+-		gtk(() -> native_setTransparentBackground(popover, background != null ? background.getOpacity() == PixelFormat.TRANSPARENT : !mStyleBackground));
++		 * for it, so without a background or with a transparent one only the content shows. A background with
++		 * an empty margin of its own (an InsetDrawable) must not get a frame around that margin */
++		boolean frameless = background != null
++		                        ? background.getOpacity() == PixelFormat.TRANSPARENT || background instanceof InsetDrawable
++		                        : !mStyleBackground;
++		gtk(() -> native_setTransparentBackground(popover, frameless));
+ 		if (contentView == null)
+ 			return;
+ 		if (contentView.getParent() instanceof ViewGroup)

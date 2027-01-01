@@ -119,6 +119,8 @@ def app_file(app, folder):
     needs a translator here, or the newest one, which cannot run."""
     if app["package"] == MICROG:
         return INSTALLED
+    if "with" in app:
+        app["with_file"] = app_file({"package": app["with"]}, folder)
     if url := app.get("url", {}):
         url = url if isinstance(url, str) else url.get(ABI)
         if url is None:
@@ -363,6 +365,26 @@ class Screen:
         time.sleep(1)
 
 
+def close():
+    run("flatpak", "kill", ENGINE)
+    for _ in range(20):
+        if not windows():
+            break
+        time.sleep(0.25)
+
+
+def install(path):
+    """Installs the app that another one is tested with."""
+    answer = teacake("open", str(path))
+    if not answer["ok"]:
+        raise Failed(answer["error"]["message"])
+    for _ in range(4 * FIRST_WINDOW):
+        if windows():
+            break
+        time.sleep(0.25)
+    close()
+
+
 def use(app, shots, file, look):
     name = app.get("name", app["package"])
     result = {"name": name, "package": app["package"], "kind": app.get("kind", ""), "machine": platform.machine()}
@@ -385,6 +407,8 @@ def use(app, shots, file, look):
             allow_files(app["package"])
         if app.get("microg"):
             microg("--setup-microg")
+        if "with" in app:
+            install(app["with_file"])
         start = time.monotonic()
         answer = teacake("launch", app["package"]) if path == INSTALLED else teacake("open", str(path))
         if not answer["ok"]:
@@ -416,11 +440,9 @@ def use(app, shots, file, look):
     except (OSError, http.client.HTTPException, subprocess.CalledProcessError) as problem:
         return result | {"result": "not tested", "reason": str(problem)}
     finally:
-        run("flatpak", "kill", ENGINE)
-        for _ in range(20):
-            if not windows():
-                break
-            time.sleep(0.25)
+        close()
+        if "with" in app:
+            teacake("uninstall", app["with"])
         if app.get("microg"):                           # the other apps are tested without it
             run("flatpak", "run", "--branch=teacake", "--env=APK_STARTER_MENU_ENTRIES=0", ENGINE, "--remove", MICROG, "--purge")
 

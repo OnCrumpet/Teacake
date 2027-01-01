@@ -1,7 +1,8 @@
 # The apps that Teacake is tested with, and what "works" means for each: steps
 # that use what the app is for. use.py explains them. An app that fails stays
 # here. With `asks` the steps answer the question about the user's files; for all
-# others it is answered before. With `microg` the engine gets microG for this test. Apps come from F-Droid, or from their makers' own releases with `url`.
+# others it is answered before. With `microg` the engine gets microG for this test,
+# and `with` names a second app that is installed for it. Apps come from F-Droid, or from their makers' own releases with `url`.
 
 [[app]]
 name = "VLC"
@@ -2018,7 +2019,7 @@ steps = ["tap 97 9.8", "tap Settings", "tap Connection", "see Relay|Connection t
 name = "EinkBro"
 package = "info.plateaukao.einkbro"
 kind = "browser"
-steps = ["see EinkBro", "tap 97.6 96.7", "see Site", "tap 95 91", "see Toolbar|Behavior|UI"]
+steps = ["see EinkBro", "tap 97.6 96.7", "see Site", "wait 2", "tap 95 91", "see Toolbar|Behavior|UI"]
 
 [[app]]
 name = "Zulip"
@@ -2037,3 +2038,133 @@ name = "ownCloud"
 package = "com.owncloud.android"
 kind = "network"
 steps = ["see Manage all your synced", "tap SKIP", "see NEW TO OWNCLOUD", "tap 50 46.5", "type cloud.example.org", "see cloud.example.org"]
+
+[[app]]
+name = "Jerboa"
+package = "com.jerboa"
+kind = "communication"
+steps = ["see Support Jerboa", "tap 50 93.6"]
+
+[[app]]
+name = "ReFra"
+package = "com.dot.gallery"
+kind = "media"
+asks = true
+steps = ["see Your private", "tap 50 94", "see Permissions", "tap 50 94", "see use your files", "tap 86 75", "wait 6", "see Your private", "tap 50 94", "wait 3", "tap 50 94", "see Make the app feel"]
+
+[[app]]
+name = "LibreSudoku"
+package = "com.kaajjo.libresudoku"
+kind = "game"
+steps = ["see The goal of the game", "tap 50 73", "see 9x9", "tap 50 72.7", "see Quick tour", "tap 50 70.9", "see Easy"]
+
+[[app]]
+name = "Smart EggTimer"
+package = "org.woheller69.eggtimer"
+kind = "tool"
+steps = ["see all apps on", "tap 62.3 59.5", "tap 50 66.3", "wait 2", "moves"]
+
+[[app]]
+name = "QuickDic"
+package = "de.reimardoeffinger.quickdic"
+kind = "reading"
+steps = ["see Downloadable dictionaries", "tap 10 9.8", "type german", "see German-Czech"]
+
+[[app]]
+name = "Threema Libre"
+package = "ch.threema.app.libre"
+kind = "communication"
+steps = ["see shop license key", "tap 46.7 32.2", "type ABCDEFGHIJ", "see ABCDE-FGHIJ"]
+
+[[app]]
+name = "Mattermost Beta"
+package = "com.mattermost.rnbeta"
+kind = "communication"
+steps = ["see Connect to your server", "tap 50 44.1", "type https://chat.example.org", "tap 50 52.8", "type Work", "see chat.example.org"]
+
+[[app]]
+name = "PixelDroid"
+package = "org.pixeldroid.app"
+kind = "communication"
+steps = ["see Domain of your instance", "tap 50 65.5", "type pixelfed.example", "see pixelfed.example"]
+
+[[app]]
+name = "Voyager"
+package = "app.vger.voyager"
+kind = "communication"
+steps = ["wait 4", "tap 78 96.3", "see Migrate Subreddits", "tap 30.4 30.4", "see Use System Text Size"]
+
+[[app]]
+name = "Raccoon for Lemmy"
+package = "com.livefast.eattrash.raccoonforlemmy.android"
+kind = "communication"
+steps = ["see via lemmy.world", "tap 2.7 13", "see Welcome to Raccoon", "tap 9.2 60", "see Blur NSFW images"]
+
+[[app]]
+name = "Nextcloud Passwords"
+package = "com.hegocre.nextcloudpasswords"
+kind = "tool"
+steps = ["see Server URL", "tap 50 51.6", "type https://cloud.example.org/", "see cloud.example.org"]
+
+[[app]]
+name = "Linphone"
+package = "org.linphone"
+kind = "communication"
+steps = ["see Welcome", "tap 95.4 10.2", "see Grant permissions", "tap 50 69", "see No account yet", "tap 26 72.4", "see General terms", "tap 50 62.5", "see Third party", "tap 26 73.6", "see Transport", "tap 53.5 22.5", "see Authentication ID"]
+
+[[app]]
+name = "LibreTorrent"
+package = "org.proninyaroslav.libretorrent"
+kind = "network"
+asks = true
+steps = ["see use your files", "tap 86 75", "wait 6", "see No torrents", "tap 4.8 16.5", "see Add link", "tap Add link", "see Enter the infohash", "type magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny", "tap 67.8 61", "see Upload into", "tap 94 94.6", "see Big Buck Bunny"]
+
+[[app]]
+name = "Password Store"
+package = "app.passwordstore.agrahn"
+kind = "tool"
+steps = ["see Password Store", "tap 50 84.6", "see Repository type", "tap 50 67.8", "see Repository visibility", "tap 3.9 48.4", "tap 50 78.6", "see multiple PGP", "tap 50 75.9", "see Add a key", "tap 95.8 94", "see Create new key", "tap 31.7 96", "see Full name", "tap 50 20.2", "type Test", "tap 50 28.4", "type test@example.org", "tap 50 36.5", "type hunter22", "tap 50 44.6", "type hunter22", "tap 96.8 9.6", "wait 5", "see Successfully created"]
+
+[[app]]
+name = "openHAB"
+package = "org.openhab.habdroid"
+kind = "tool"
+steps = ["see Welcome to openHAB", "tap 3.7 92.5", "wait 3", "tap 3.3 9.8", "see About", "tap 9 32.4", "see Demo mode", "tap Add server", "see Edit server"]
+
+[[app]]
+name = "Gotify"
+package = "com.github.gotify"
+kind = "communication"
+steps = ["see Gotify URL", "tap 50 34.5", "type https://gotify.example.org", "see gotify.example.org", "tap 59.4 41.5", "see Advanced Settings"]
+
+[[app]]
+name = "Privacy Browser"
+package = "com.stoutner.privacybrowser.standard"
+kind = "browser"
+steps = ["wait 8", "key Escape", "wait 2", "tap 2.7 9.6", "see Clear and Exit", "tap 9 70", "see Settings", "see JavaScript"]
+
+[[app]]
+name = "Blockstream App (Green)"
+package = "com.greenaddress.greenbits_android_wallet"
+kind = "tool"
+steps = ["see Everything you need", "tap 50 72", "see Create a new wallet", "wait 3", "tap 50 79.4", "see Set a PIN", "tap 50 46", "see Continue"]
+
+[[app]]
+name = "SimpMusic"
+package = "com.maxrave.simpmusic"
+kind = "media"
+steps = ["see build the lyrics database", "tap 55.8 59", "see Do not show again", "tap 56.5 63", "wait 2", "tap 2.7 80", "see Downloaded|Library"]
+
+[[app]]
+name = "InnerTune"
+package = "com.zionhuang.music"
+kind = "media"
+steps = ["see Playlists", "tap 96.3 9.6", "see Discord Integration", "tap Appearance", "see Player slider style"]
+
+[[app]]
+name = "FairEmail (with OpenKeychain)"
+package = "eu.faircode.email"
+with = "org.sufficientlysecure.keychain"
+kind = "communication"
+asks = true
+steps = ["see License agreement|open source", "tap 67.7 53.8", "wait 3", "tap 96.9 15.4", "see Allow FairEmail to use OpenKeychain", "tap 86 75", "wait 6", "tap OK", "wait 1", "drag 50 80 50 35", "see Connected"]
