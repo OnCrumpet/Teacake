@@ -1569,7 +1569,7 @@ steps = ["see Welcome to|Tilde Friends", "tap Next", "wait 2", "gone Welcome to"
 name = "8-Bit Wonders"
 package = "de.rainerhock.eightbitwonders"
 kind = "game"
-steps = ["wait 3", "try OK", "wait 1", "tap 9 22", "wait 15", "type print 234567+1", "key Return", "wait 1", "see 234568"]
+steps = ["wait 3", "try OK", "wait 1", "tap 9 22", "wait 15", "type print 234567-1", "key Return", "wait 1", "see 234566"]
 
 [[app]]
 name = "LiveTempo"
