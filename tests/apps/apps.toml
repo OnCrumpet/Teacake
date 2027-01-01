@@ -229,7 +229,7 @@ steps = ["wait 30", "try Apply", "wait 10", "see Story|Singleplayer|SuperTuxKart
 name = "Mindustry"
 package = "io.anuke.mindustry"
 kind = "game"
-steps = ["wait 12", "tap 57 55", "wait 2", "tap Fork", "wait 2", "tap Play", "wait 10", "changes drag 50 40 30 60"]
+steps = ["wait 18", "tap 57 55", "wait 2", "tap Fork", "wait 2", "tap Play", "wait 10", "changes drag 50 40 30 60"]
 
 [[app]]
 name = "Luanti"
@@ -1535,3 +1535,10 @@ name = "Tilde Friends"
 package = "com.unprompted.tildefriends.fdroid"
 kind = "network"
 steps = ["see Welcome to|Tilde Friends", "tap Next", "wait 2", "gone Welcome to"]
+
+# takes the keyboard only when Android lists one
+[[app]]
+name = "8-Bit Wonders"
+package = "de.rainerhock.eightbitwonders"
+kind = "game"
+steps = ["wait 3", "try OK", "wait 1", "tap 9 22", "wait 15", "type print 234567+1", "key Return", "wait 1", "see 234568"]

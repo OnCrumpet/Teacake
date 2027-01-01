@@ -231,6 +231,7 @@ def find(text, readings, last=False):
 class Screen:
     def __init__(self, scratch):
         self.scratch = scratch
+        self.mouse = (640, 450)
 
     def window(self):
         found = windows()
@@ -246,8 +247,17 @@ class Screen:
         _, left, top, width, height = self.window()
         return left + round(float(x) * width / 100), top + round(float(y) * height / 100)
 
+    def move(self, x, y):
+        """Moves the mouse there like a person does, across what lies between: apps may miss a mouse that jumps."""
+        from_x, from_y = self.mouse
+        steps = [word for i in range(1, 9)
+                 for word in ("mousemove", str(from_x + (x - from_x) * i // 8), str(from_y + (y - from_y) * i // 8), "sleep", "0.01")]
+        run("xdotool", *steps)
+        self.mouse = (x, y)
+
     def click(self, x, y):
-        run("xdotool", "mousemove", str(x), str(y), "sleep", "0.1", "click", "1")
+        self.move(x, y)
+        run("xdotool", "sleep", "0.1", "click", "1")
 
     def wait_for(self, text, patience, there=True, last=False):
         end = time.monotonic() + patience
@@ -288,13 +298,16 @@ class Screen:
                 raise Failed(f"no “{rest}” to tap")
         elif verb == "hold":
             x, y = self.place(*places)
-            run("xdotool", "mousemove", str(x), str(y), "mousedown", "1", "sleep", "1", "mouseup", "1")
+            self.move(x, y)
+            run("xdotool", "mousedown", "1", "sleep", "1", "mouseup", "1")
         elif verb == "drag":
             (x, y), (to_x, to_y) = self.place(*places[:2]), self.place(*places[2:])
-            run("xdotool", "mousemove", str(x), str(y), "mousedown", "1")
+            self.move(x, y)
+            run("xdotool", "mousedown", "1")
             for i in range(1, 21):
                 run("xdotool", "mousemove", str(x + (to_x - x) * i // 20), str(y + (to_y - y) * i // 20), "sleep", "0.02")
             run("xdotool", "mouseup", "1")
+            self.mouse = (to_x, to_y)
         elif verb == "type":
             run("xdotool", "type", "--delay", "100", rest)
         elif verb == "key":
