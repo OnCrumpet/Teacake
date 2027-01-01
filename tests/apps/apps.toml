@@ -772,7 +772,7 @@ steps = ["see Welcome to Smouldering", "see valid API token"]
 name = "ArrowLoop"
 package = "arrowloop.halleluja.design"
 kind = "tool"
-steps = ["see Overview", "tap Jobs", "wait 2", "tap 10 77", "see No jobs yet", "tap Settings", "see THIS PHONE"]
+steps = ["see Overview", "tap Jobs", "wait 2", "tap 11 40.3", "wait 2", "tap 11 40.3", "see No jobs yet", "tap Settings", "see THIS PHONE"]
 
 # reads the contacts of a work profile at its start
 [[app]]
