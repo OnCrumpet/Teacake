@@ -613,3 +613,47 @@ fn microg_comes_with_apk_starter() {
     }
     assert_eq!(services(), "microg");
 }
+
+/// Gives out an installer that writes down its option and what answers it.
+const CURL_INSTALLER: &str = r#"#!/bin/sh
+cat <<'END'
+it="isn't"; read -r answer; echo "installer $* [$answer] $it" >>"$HOME/calls"
+END
+"#;
+
+/// The password window: `$HOME/no-password` closes it.
+const PKEXEC: &str = r#"#!/bin/sh
+[ ! -f "$HOME/no-password" ] || exit 126
+PKEXEC_UID=1000 exec "$@"
+"#;
+
+#[test]
+fn droidlooms_installer_runs_after_the_password_window() {
+    let computer = Computer::new(&[("curl", CURL_INSTALLER), ("pkexec", PKEXEC)]);
+    for tool in ["yes", "mkdir", "systemctl"] {
+        let script = if tool == "yes" {
+            "#!/bin/sh\necho \"$1\"\n"
+        } else {
+            "#!/bin/sh\nexit 1\n" // nothing outside of this test's folder
+        };
+        let file = computer.path("bin").join(tool);
+        fs::write(&file, script).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let setup = ["setup", "droidloom", "--with", "google-play"];
+    assert_eq!(computer.json(&setup).0, 4, "nobody agreed");
+    assert!(computer.calls().is_empty());
+
+    let agreed = [&setup[..], &["--agreed"]].concat();
+    let (status, answer) = computer.json(&agreed);
+    assert_eq!(status, 0, "{answer}");
+    assert_eq!(computer.calls(), ["installer --gapps [y] isn't"]);
+
+    fs::write(computer.path("no-password"), "").unwrap();
+    let (status, answer) = computer.json(&agreed);
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (15, &"cancelled".into())
+    );
+    assert!(computer.calls().is_empty());
+}

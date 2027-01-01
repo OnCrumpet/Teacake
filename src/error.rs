@@ -28,6 +28,10 @@ pub enum Code {
     NoGooglePlay,
     /// The engine needs a Wayland session, and this is none.
     NoWayland,
+    /// Android has already started without what setup should add.
+    NeedsNewStorage,
+    /// The person closed the password window.
+    Cancelled,
 }
 
 impl Code {
@@ -46,6 +50,8 @@ impl Code {
             Code::OtherSigner => 11,
             Code::NoGooglePlay => 12,
             Code::NoWayland => 13,
+            Code::NeedsNewStorage => 14,
+            Code::Cancelled => 15,
         }
     }
 
@@ -63,6 +69,8 @@ impl Code {
             Code::OtherSigner => "other_signer",
             Code::NoGooglePlay => "no_google_play",
             Code::NoWayland => "no_wayland",
+            Code::NeedsNewStorage => "needs_new_storage",
+            Code::Cancelled => "cancelled",
         }
     }
 }

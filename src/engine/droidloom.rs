@@ -5,7 +5,6 @@
 
 use std::{
     fs,
-    io::{self, BufRead, IsTerminal, Write},
     path::{Path, PathBuf},
     process::Command,
     thread,
@@ -21,7 +20,6 @@ use crate::error::{Code, Error, Result};
 
 /// The name `adb devices -l` shows, which outlives address changes.
 const DEVICE: &str = "device:droidloom";
-const INSTALLER: &str = "https://denialwm.github.io/droidloom/install.sh";
 
 /// Where Droidloom's packages put what apps use of Google's services.
 const SERVICES: [(Services, &str); 2] = [
@@ -76,7 +74,7 @@ impl Droidloom {
         command.arg("--json");
         configure(&mut command);
         let output = output(&mut command, code)?;
-        let answer: Option<Value> = serde_json::from_slice(&output.stdout).ok();
+        let answer = answer(&output.stdout);
         match answer {
             Some(answer) if output.status.success() && answer["ok"] == true => Ok(answer),
             Some(answer) if answer["message"].is_string() => Err(Error::new(
@@ -143,6 +141,17 @@ impl Adb {
             Err(Error::new(code, said(&output)))
         }
     }
+}
+
+/// At its very first start, lines of Droidloom's setup come before the answer.
+fn answer(stdout: &[u8]) -> Option<Value> {
+    let text = String::from_utf8_lossy(stdout);
+    let start = if text.starts_with('{') {
+        0
+    } else {
+        text.find("\n{")? + 1
+    };
+    serde_json::from_str(&text[start..]).ok()
 }
 
 /// Android's own reasons, as `INSTALL_FAILED_NO_MATCHING_ABIS`.
@@ -338,93 +347,17 @@ fn applications(answer: &Value) -> Vec<Installed> {
     apps
 }
 
-/// Runs Droidloom's own installer, which adds its signed package repository
-/// and needs an administrator, so it asks first and only in a terminal.
-pub fn setup(with: Option<Services>) -> Result<()> {
-    let fail = |message: String| Error::new(Code::NoEngine, message);
-    if !io::stdin().is_terminal() {
-        return Err(fail(format!(
-            "installing Droidloom needs an administrator. Run this in a terminal: {} setup droidloom{}",
-            crate::brand::COMMAND,
-            match with {
-                Some(Services::GooglePlay) => " --with google-play",
-                Some(Services::Microg) => " --with microg",
-                None => "",
-            }
-        )));
-    }
-    let folder = tempfile::tempdir().map_err(Error::with(
-        Code::General,
-        "cannot create a temporary folder",
-    ))?;
-    let script = folder.path().join("install.sh");
-    let mut download = Command::new("curl");
-    download
-        .args(["-fsSL", "--proto", "=https", "-o"])
-        .arg(&script)
-        .arg(INSTALLER);
-    let output = output(&mut download, Code::NoEngine)?;
-    if !output.status.success() {
-        return Err(fail(format!(
-            "cannot download {INSTALLER}: {}",
-            said(&output)
-        )));
-    }
-    println!(
-        "Droidloom installs real Android: about 1 GB to download.\n\
-         Its installer adds Droidloom's package repository and asks for your password.\n\
-         To read it first: less {}",
-        script.display()
-    );
-    match with {
-        Some(Services::GooglePlay) => println!(
-            "Google Play comes with it from Droidloom's repository, about 500 MB more. It is Google's \
-             own software under Google's terms, not open source, and it connects to Google also \
-             before you sign in."
-        ),
-        Some(Services::Microg) => println!(
-            "microG comes with it, an open-source stand-in for Google's services. \
-             It has no app store, and connects to Google only once you have set it up and an \
-             app uses it."
-        ),
-        None => {}
-    }
-    print!("Run it now? [y/N] ");
-    let mut answer = String::new();
-    io::stdout()
-        .flush()
-        .and_then(|()| io::stdin().lock().read_line(&mut answer))
-        .map_err(Error::with(Code::General, "cannot read your answer"))?;
-    if !matches!(answer.trim(), "y" | "Y" | "yes") {
-        return Err(fail("Droidloom was not installed".to_owned()));
-    }
-    let status = Command::new("sh")
-        .arg(&script)
-        .args(with.map(|services| match services {
-            Services::GooglePlay => "--gapps",
-            Services::Microg => "--microg",
-        }))
-        .status()
-        .map_err(Error::with(Code::NoEngine, "cannot run the installer"))?;
-    if !status.success() {
-        return Err(fail(format!("Droidloom's installer failed ({status})")));
-    }
-    // Android's storage is the person's, so making room for them is too.
-    if let Some(services) = with
-        && ![InUse::Undecided, InUse::Has(services)].contains(&in_use())
-    {
-        println!(
-            "Android has already started without them, and cannot take them in any more. \
-             \"droidloomctl reset-data\" makes room: Android then starts empty, and its apps \
-             and their data stay in a renamed folder beside it."
-        );
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_answer_after_the_first_setup() {
+        let stdout = b"Droidloom is configured for Ubuntu.\n{\n  \"ok\": true\n}\n";
+        assert_eq!(answer(stdout).unwrap()["ok"], true);
+        assert_eq!(answer(&stdout[36..]).unwrap()["ok"], true);
+        assert!(answer(b"droidloomctl 0.1.0").is_none());
+    }
 
     #[test]
     fn reads_which_services_android_uses() {

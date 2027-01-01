@@ -94,6 +94,10 @@ enum Command {
         /// only before Android's first start; APK Starter can have microG.
         #[arg(long)]
         with: Option<Services>,
+        /// The person has agreed to install Droidloom: ask nothing but the
+        /// password, in the desktop's own window.
+        #[arg(long)]
+        agreed: bool,
     },
     /// Show whether Google Play can be used, or open an app's page in it.
     GooglePlay {
@@ -319,11 +323,18 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             engine,
             official,
             with,
+            agreed,
         } => {
-            engine.setup(*official, *with)?;
+            engine.setup(*official, *with, *agreed)?;
+            let restart = engine.needs_restart();
+            let then = if restart {
+                ". Restart the computer to use it"
+            } else {
+                ""
+            };
             Ok((
-                json!({"engine": engine}),
-                format!("{} is installed", engine.label()),
+                json!({"engine": engine, "restart": restart}),
+                format!("{} is installed{then}", engine.label()),
             ))
         }
         Command::Register => {
@@ -426,7 +437,7 @@ fn open(
             &format!("Installing {}", id.label()),
             "This can take a few minutes.",
         );
-        id.setup(false, None)?;
+        id.setup(false, None, false)?;
         setup.done(&format!("{} is installed", id.label()));
         opened = go();
     }

@@ -3,6 +3,7 @@
 
 mod apk_starter;
 mod droidloom;
+mod droidloom_setup;
 pub mod google_play;
 
 use std::{
@@ -113,10 +114,17 @@ impl EngineId {
         }
     }
 
-    /// `official` takes the engine as its makers publish it.
-    pub fn setup(self, official: bool, with: Option<Services>) -> Result<()> {
+    /// Whether the computer has to restart before the engine just installed is
+    /// there: image-based systems add packages to the next start.
+    pub fn needs_restart(self) -> bool {
+        self == EngineId::Droidloom && Path::new("/run/ostree-booted").exists()
+    }
+
+    /// `official` takes the engine as its makers publish it; `agreed` says that
+    /// the person has agreed to install Droidloom already.
+    pub fn setup(self, official: bool, with: Option<Services>, agreed: bool) -> Result<()> {
         match self {
-            EngineId::Droidloom => droidloom::setup(with),
+            EngineId::Droidloom => droidloom_setup::setup(with, agreed),
             EngineId::ApkStarter if with == Some(Services::GooglePlay) => Err(Error::new(
                 Code::General,
                 "only Droidloom can have Google Play",

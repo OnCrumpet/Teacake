@@ -24,6 +24,8 @@ standard output, never asks anything, and shows nothing on the desktop.
 | 11 | `other_signer` | The app is installed from another signer. Only removing it, with its data, makes room for this file |
 | 12 | `no_google_play` | Droidloom has no Google Play that can open |
 | 13 | `no_wayland` | The engine needs a Wayland session, and this is none |
+| 14 | `needs_new_storage` | Android has already started without what setup should add |
+| 15 | `cancelled` | The person closed the password window, or said no |
 
 New fields can appear in `data`. Existing ones stay.
 
@@ -108,14 +110,29 @@ the request, not when something was installed.
 `open` uses the engine that is there and never renews it, so look at `matches`
 after an update of Teacake.
 
-**`setup ENGINE [--official] [--with google-play|microg]`** installs an engine and returns `engine`. For APK
+**`setup ENGINE [--official] [--with google-play|microg] [--agreed]`** installs an engine and returns `engine`,
+and `restart`: whether the computer has to restart before the engine is there. For APK
 Starter that is the build with Teacake's fixes that belongs to this version, also
 in place of an older one. It does nothing when that is there. When it cannot be
 downloaded, setup fails with `no_engine`; it takes the official APK Starter, which
 has no fixes, only with `--official`. Droidloom needs an administrator, so its
-setup only works in a terminal. `--with` adds Google Play or microG to Droidloom, one
+setup asks in a terminal, and fails with `no_engine` where there is none. `--with` adds Google Play or microG to Droidloom, one
 of them. Android takes that in only before its first start; `setup` never empties it.
 APK Starter can have microG, at any time and without an administrator, and its apps
 share what is set up there.
+
+`setup droidloom --agreed` needs no terminal: it runs Droidloom's own installer, and
+the desktop's window asks for the password once. Add it only after your program has
+told the person what comes and the person has said yes:
+
+- Android and Droidloom, about 1 GB to download, from Droidloom's package
+  repository, which stays on the computer for updates. On Arch Linux its installer
+  updates the whole system.
+- With `google-play`, Google's own software under Google's terms, which is not open
+  source and connects to Google also before somebody signs in. It comes from
+  Droidloom's repository, not from Teacake, and Google has not approved it.
+
+It can take many minutes, and prints nothing until it is done. Do not end it after the
+password: that can leave the system's packages half installed.
 
 **`use ENGINE|auto [--app PACKAGE]`** sets the engine for one app or all.
