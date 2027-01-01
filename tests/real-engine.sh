@@ -44,9 +44,9 @@ try() {
 # ABI, or with code for nothing else
 fdroid() {
     local code file
-    for code in $(curl -fsS "https://f-droid.org/api/v1/packages/$1" | jq '.packages[].versionCode' | head -n 8); do
+    for code in $(curl -fsS --retry 5 "https://f-droid.org/api/v1/packages/$1" | jq '.packages[].versionCode' | head -n 8); do
         file=$work/$1_$code.apk
-        curl -fsSL -o "$file" "https://f-droid.org/repo/$1_$code.apk" || continue
+        curl -fsSL --retry 5 -o "$file" "https://f-droid.org/repo/$1_$code.apk" || continue
         if $teacake --json info "$file" | jq -e --arg abi "$2" --arg only "${3:-}" \
             '.data.abis | if $only == "" then length == 0 or index($abi) else . == [$abi] end' >/dev/null; then
             echo "$file"
