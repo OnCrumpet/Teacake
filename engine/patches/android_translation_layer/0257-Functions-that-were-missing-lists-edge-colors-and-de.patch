@@ -1,0 +1,390 @@
+From eed43940a96d47d2742ae559ecfeba5d7388270a Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 03:17:36 +0000
+Subject: [PATCH] Functions that were missing: lists' edge colors and
+ deferNotifyDataSetChanged() (0x54ask), provider calls in batches, scroll
+ capture and translation hooks of views, storage and package queries
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../content/ContentProviderOperation.java     | 71 +++++++++++++++++++
+ .../android/content/pm/PackageManager.java    | 25 +++++++
+ src/api-impl/android/graphics/Canvas.java     |  6 ++
+ src/api-impl/android/os/BaseBundle.java       |  5 ++
+ .../android/os/storage/StorageManager.java    | 37 ++++++++++
+ src/api-impl/android/view/View.java           | 32 +++++++++
+ src/api-impl/android/view/Window.java         | 17 +++++
+ src/api-impl/android/widget/AbsListView.java  | 40 +++++++++++
+ src/api-impl/android/widget/RemoteViews.java  | 16 +++++
+ 9 files changed, 249 insertions(+)
+
+diff --git a/src/api-impl/android/content/ContentProviderOperation.java b/src/api-impl/android/content/ContentProviderOperation.java
+index ce76f2f..325c1bc 100644
+--- a/src/api-impl/android/content/ContentProviderOperation.java
++++ b/src/api-impl/android/content/ContentProviderOperation.java
+@@ -17,6 +17,7 @@
+ package android.content;
+ 
+ import android.net.Uri;
++import android.os.Bundle;
+ import android.os.Parcel;
+ import android.os.Parcelable;
+ import android.util.ArrayMap;
+@@ -176,6 +177,8 @@ public class ContentProviderOperation implements Parcelable {
+ 				throw new OperationApplicationException("Insert into " + mUri + " returned no result");
+ 			return new ContentProviderResult(newUri);
+ 		}
++		if (mType == TYPE_CALL)
++			return new ContentProviderResult(provider.call(mUri.getAuthority(), mMethod, mArg, resolveExtrasBackReferences(backRefs, numBackRefs)));
+ 		final int numRows;
+ 		if (mType == TYPE_UPDATE) {
+ 			numRows = provider.update(mUri, values, mSelection, selectionArgs);
+@@ -237,6 +240,18 @@ public class ContentProviderOperation implements Parcelable {
+ 		}
+ 	}
+ 
++	/* AOSP ContentProviderOperation.resolveExtrasBackReferences */
++	public Bundle resolveExtrasBackReferences(ContentProviderResult[] backRefs, int numBackRefs) {
++		if (mExtras == null)
++			return null;
++		final Bundle extras = new Bundle();
++		for (int i = 0; i < mExtras.size(); i++) {
++			final Object value = mExtras.valueAt(i);
++			extras.putObject(mExtras.keyAt(i), value instanceof BackReference ? ((BackReference)value).resolve(backRefs, numBackRefs) : value);
++		}
++		return extras;
++	}
++
+ 	/* AOSP ContentProviderOperation.resolveSelectionArgsBackReferences */
+ 	public String[] resolveSelectionArgsBackReferences(ContentProviderResult[] backRefs, int numBackRefs) {
+ 		if (mSelectionArgs != null) {
+@@ -302,6 +317,10 @@ public class ContentProviderOperation implements Parcelable {
+ 		return new Builder(TYPE_DELETE, uri);
+ 	}
+ 
++	public static Builder newCall(Uri uri, String method, String arg) {
++		return new Builder(TYPE_CALL, uri, method, arg);
++	}
++
+ 	/* AOSP ContentProviderOperation.newAssertQuery() */
+ 	public static Builder newAssertQuery(Uri uri) {
+ 		return new Builder(TYPE_ASSERT, uri);
+@@ -312,6 +331,30 @@ public class ContentProviderOperation implements Parcelable {
+ 		return mType == TYPE_ASSERT;
+ 	}
+ 
++	public boolean isInsert() {
++		return mType == TYPE_INSERT;
++	}
++
++	public boolean isUpdate() {
++		return mType == TYPE_UPDATE;
++	}
++
++	public boolean isDelete() {
++		return mType == TYPE_DELETE;
++	}
++
++	public boolean isCall() {
++		return mType == TYPE_CALL;
++	}
++
++	public boolean isWriteOperation() {
++		return mType == TYPE_DELETE || mType == TYPE_INSERT || mType == TYPE_UPDATE;
++	}
++
++	public boolean isExceptionAllowed() {
++		return mExceptionAllowed;
++	}
++
+ 	public boolean isReadOperation() {
+ 		return mType == TYPE_ASSERT;
+ 	}
+@@ -333,6 +376,34 @@ public class ContentProviderOperation implements Parcelable {
+ 			this(type, uri, null, null);
+ 		}
+ 
++		public Builder withExceptionAllowed(boolean exceptionAllowed) {
++			mExceptionAllowed = exceptionAllowed;
++			return this;
++		}
++
++		public Builder withExtras(Bundle extras) {
++			for (String key : extras.keySet())
++				withExtra(key, extras.get(key));
++			return this;
++		}
++
++		public Builder withExtra(String key, Object value) {
++			if (mType != TYPE_CALL)
++				throw new IllegalArgumentException("only calls can have extras");
++			if (mExtras == null)
++				mExtras = new ArrayMap<>();
++			mExtras.put(key, value);
++			return this;
++		}
++
++		public Builder withExtraBackReference(String key, int fromIndex) {
++			return withExtra(key, new BackReference(fromIndex, null));
++		}
++
++		public Builder withExtraBackReference(String key, int fromIndex, String fromKey) {
++			return withExtra(key, new BackReference(fromIndex, fromKey));
++		}
++
+ 		private Builder(int type, Uri uri, String method, String arg) {
+ 			mType = type;
+ 			mUri = Objects.requireNonNull(uri);
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index 6cd01d1..17d8d3c 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -5533,4 +5533,29 @@ public class PackageManager {
+ 			java.util.function.Consumer<List<String>> callback) {
+ 		executor.execute(() -> callback.accept(new ArrayList<>()));
+ 	}
++
++	/* AOSP: banners are for television launchers; an app without one gives null */
++	public Drawable getActivityBanner(Intent intent) throws NameNotFoundException {
++		return null;
++	}
++
++	public Drawable getApplicationBanner(ApplicationInfo info) {
++		return null;
++	}
++
++	public Drawable getUserBadgedDrawableForDensity(Drawable drawable, android.os.UserHandle user, android.graphics.Rect badgeLocation, int badgeDensity) {
++		return drawable; // no work profile, no badge
++	}
++
++	public boolean isPackageStopped(String packageName) throws NameNotFoundException {
++		getApplicationInfo(packageName, 0);
++		return false;
++	}
++
++	public boolean[] canPackageQuery(String sourcePackageName, String[] targetPackageNames) throws NameNotFoundException {
++		boolean[] ret = new boolean[targetPackageNames.length];
++		for (int i = 0; i < ret.length; i++)
++			ret[i] = canPackageQuery(sourcePackageName, targetPackageNames[i]);
++		return ret;
++	}
+ }
+diff --git a/src/api-impl/android/graphics/Canvas.java b/src/api-impl/android/graphics/Canvas.java
+index 9ac0876..3f5890b 100644
+--- a/src/api-impl/android/graphics/Canvas.java
++++ b/src/api-impl/android/graphics/Canvas.java
+@@ -1219,4 +1219,10 @@ public class Canvas {
+ 			}
+ 		}
+ 	}
++
++	/* AOSP Canvas.drawRegion(Region, Paint) */
++	public void drawRegion(Region region, Paint paint) {
++		if (!region.isEmpty())
++			drawPath(region.getBoundaryPath(), paint);
++	}
+ }
+diff --git a/src/api-impl/android/os/BaseBundle.java b/src/api-impl/android/os/BaseBundle.java
+index c85977c..5319ffb 100644
+--- a/src/api-impl/android/os/BaseBundle.java
++++ b/src/api-impl/android/os/BaseBundle.java
+@@ -252,6 +252,11 @@ public class BaseBundle {
+ 		mMap.put(key, value);
+ 	}
+ 
++	/** @hide as AOSP's BaseBundle.putObject() */
++	public void putObject(String key, Object value) {
++		mMap.put(key, value);
++	}
++
+ 	/**
+ 	 * Inserts an int array value into the mapping of this Bundle, replacing
+ 	 * any existing value for the given key.  Either key or value may be null.
+diff --git a/src/api-impl/android/os/storage/StorageManager.java b/src/api-impl/android/os/storage/StorageManager.java
+index e2adbc5..0a357ca 100644
+--- a/src/api-impl/android/os/storage/StorageManager.java
++++ b/src/api-impl/android/os/storage/StorageManager.java
+@@ -219,4 +219,41 @@ public class StorageManager {
+ 			throw new IllegalArgumentException("rawPath cannot be null");
+ 		return null;
+ 	}
++
++	public long getCacheSizeBytes(UUID storageUuid) throws IOException {
++		return 0;
++	}
++
++	public boolean isAllocationSupported(java.io.FileDescriptor fd) {
++		return true;
++	}
++
++	public boolean isCheckpointSupported() {
++		return false;
++	}
++
++	/* AOSP: whether the file is on encrypted storage, which the app cannot know here */
++	public boolean isEncrypted(File file) {
++		return false;
++	}
++
++	public void setCacheBehaviorGroup(File path, boolean group) throws IOException {}
++
++	public boolean isCacheBehaviorGroup(File path) throws IOException {
++		return false;
++	}
++
++	public void setCacheBehaviorTombstone(File path, boolean tombstone) throws IOException {}
++
++	public boolean isCacheBehaviorTombstone(File path) throws IOException {
++		return false;
++	}
++
++	public java.util.List<StorageVolume> getRecentStorageVolumes() {
++		return getStorageVolumes();
++	}
++
++	public java.util.List<StorageVolume> getStorageVolumesIncludingSharedProfiles() {
++		return getStorageVolumes();
++	}
+ }
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 04a7349..60cfa83 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -9175,4 +9175,36 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
+ 	public int getExplicitStyle() {
+ 		return 0;
+ 	}
++
++	/* AOSP: content capture, translation and long screenshots are system services that ask the views; no such
++	 * service runs here, but apps' views override these and call them through super */
++	public void onProvideContentCaptureStructure(ViewStructure structure, int flags) {
++		onProvideStructure(structure);
++	}
++
++	public void onCreateViewTranslationRequest(int[] supportedFormats,
++	                                           java.util.function.Consumer<android.view.translation.ViewTranslationRequest> requestsCollector) {}
++
++	public void onCreateVirtualViewTranslationRequests(long[] virtualIds, int[] supportedFormats,
++	                                                   java.util.function.Consumer<android.view.translation.ViewTranslationRequest> requestsCollector) {}
++
++	public void onViewTranslationResponse(android.view.translation.ViewTranslationResponse response) {}
++
++	public void onVirtualViewTranslationResponses(android.util.LongSparseArray<android.view.translation.ViewTranslationResponse> response) {}
++
++	public void onScrollCaptureSearch(android.graphics.Rect localVisibleRect, android.graphics.Point windowOffset,
++	                                  java.util.function.Consumer<ScrollCaptureTarget> targets) {}
++
++	public void dispatchScrollCaptureSearch(android.graphics.Rect localVisibleRect, android.graphics.Point windowOffset,
++	                                        java.util.function.Consumer<ScrollCaptureTarget> targets) {
++		onScrollCaptureSearch(localVisibleRect, windowOffset, targets);
++	}
++
++	public boolean dispatchNestedPrePerformAccessibilityAction(int action, android.os.Bundle arguments) {
++		for (ViewParent p = getParent(); p != null; p = p.getParent()) {
++			if (p.onNestedPrePerformAccessibilityAction(this, action, arguments))
++				return true;
++		}
++		return false;
++	}
+ }
+diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
+index f4c8793..3803573 100644
+--- a/src/api-impl/android/view/Window.java
++++ b/src/api-impl/android/view/Window.java
+@@ -2669,4 +2669,21 @@ public class Window {
+ 	public void setClipToOutline(boolean clipToOutline) {
+ 		getDecorView().setClipToOutline(clipToOutline);
+ 	}
++
++	protected final boolean hasSoftInputMode() {
++		return hasSoftInputMode;
++	}
++
++	public static int getDefaultFeatures(Context context) {
++		return 1 << FEATURE_OPTIONS_PANEL | 1 << FEATURE_CONTEXT_MENU; // AOSP's config_default* on phones
++	}
++
++	public void closeAllPanels() {
++		closePanel(FEATURE_OPTIONS_PANEL);
++		closePanel(FEATURE_CONTEXT_MENU);
++	}
++
++	public void togglePanel(int featureId, KeyEvent event) {
++		openPanel(featureId, event);
++	}
+ }
+diff --git a/src/api-impl/android/widget/AbsListView.java b/src/api-impl/android/widget/AbsListView.java
+index 993e624..0b9dbc9 100644
+--- a/src/api-impl/android/widget/AbsListView.java
++++ b/src/api-impl/android/widget/AbsListView.java
+@@ -6479,4 +6479,44 @@ public abstract class AbsListView extends AdapterView<ListAdapter> implements Te
+ 			}
+ 		}
+ 	}
++
++	/* AOSP: for a RemoteViewsAdapter, which nothing here binds; the next change of the data comes at once */
++	public void deferNotifyDataSetChanged() {}
++
++	public boolean onRemoteAdapterConnected() {
++		return false;
++	}
++
++	public void onRemoteAdapterDisconnected() {}
++
++	public void setRemoteViewsAdapter(android.content.Intent intent) {}
++
++	public boolean isDrawSelectorOnTop() {
++		return mDrawSelectorOnTop;
++	}
++
++	public void setEdgeEffectColor(int color) {
++		setTopEdgeEffectColor(color);
++		setBottomEdgeEffectColor(color);
++	}
++
++	public void setTopEdgeEffectColor(int color) {
++		if (mEdgeGlowTop != null)
++			mEdgeGlowTop.setColor(color);
++		invalidate();
++	}
++
++	public void setBottomEdgeEffectColor(int color) {
++		if (mEdgeGlowBottom != null)
++			mEdgeGlowBottom.setColor(color);
++		invalidate();
++	}
++
++	public int getTopEdgeEffectColor() {
++		return mEdgeGlowTop != null ? mEdgeGlowTop.getColor() : 0;
++	}
++
++	public int getBottomEdgeEffectColor() {
++		return mEdgeGlowBottom != null ? mEdgeGlowBottom.getColor() : 0;
++	}
+ }
+diff --git a/src/api-impl/android/widget/RemoteViews.java b/src/api-impl/android/widget/RemoteViews.java
+index c0de82f..070996b 100644
+--- a/src/api-impl/android/widget/RemoteViews.java
++++ b/src/api-impl/android/widget/RemoteViews.java
+@@ -1783,4 +1783,20 @@ public class RemoteViews implements Parcelable, Cloneable {
+ 	@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+ 	public @interface RemoteView {
+ 	}
++
++	public void setLabelFor(int viewId, int labeledId) {
++		setInt(viewId, "setLabelFor", labeledId);
++	}
++
++	public void setAccessibilityTraversalBefore(int viewId, int nextId) {
++		setInt(viewId, "setAccessibilityTraversalBefore", nextId);
++	}
++
++	public void setAccessibilityTraversalAfter(int viewId, int nextId) {
++		setInt(viewId, "setAccessibilityTraversalAfter", nextId);
++	}
++
++	public void setRelativeScrollPosition(int viewId, int offset) {
++		setInt(viewId, "smoothScrollByOffset", offset);
++	}
+ }
