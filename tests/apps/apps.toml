@@ -1048,6 +1048,25 @@ kind = "game"
 steps = ["see Options", "tap 50 60", "wait 8", "gone Options"]
 
 [[app]]
+name = "Asteroid's Revenge"
+package = "com.game.asteroids_revenge"
+kind = "game"
+steps = ["wait 10", "moves"]
+
+[[app]]
+name = "Egg Returns Home"
+package = "com.yepgoryo.EggReturnsHome"
+kind = "game"
+steps = ["wait 15", "moves", "tap Settings", "wait 3", "gone About"]
+
+[[app]]
+name = "Daggerfall Unity"
+package = "net.dfworkshop.dfu"
+kind = "game"
+url = "https://github.com/Vwing/daggerfall-unity-android/releases/download/v1.1.1.9/dfu_il2cpp-64bit-v1.1.1.9_mods-not-supported.apk"
+steps = ["see Import Daggerfall|Welcome to Daggerfall"]
+
+[[app]]
 name = "Collective Club Maze"
 package = "com.qwde.ccm"
 kind = "game"
