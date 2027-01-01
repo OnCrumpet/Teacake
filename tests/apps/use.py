@@ -127,6 +127,8 @@ def app_file(app, folder):
     versions = json.loads(listed.read_text())["packages"]
     first = arm = missing = None
     for version in versions[:8]:
+        if version["versionCode"] in app.get("broken", []):
+            continue  # a release that cannot work anywhere
         name = f"{package}_{version['versionCode']}.apk"
         try:
             path = download(f"https://f-droid.org/repo/{name}", folder / name)

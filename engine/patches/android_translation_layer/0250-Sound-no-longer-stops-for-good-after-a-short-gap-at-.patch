@@ -1,0 +1,102 @@
+From ef888ef413d4799192a080dfe5778df1a9ae4df2 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 01:36:05 +0000
+Subject: [PATCH] Sound no longer stops for good after a short gap at the
+ start; parts that an app switched off are not listed to it; Enter in a field
+ counts once (AntennaPod)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../audio/android_media_AudioTrack.c          |  8 +++++++-
+ .../android/content/pm/PackageManager.java    |  5 +++++
+ src/api-impl/android/widget/EditText.java     | 20 +++++++++++++++++--
+ 3 files changed, 30 insertions(+), 3 deletions(-)
+
+diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jni/audio/android_media_AudioTrack.c
+index cf9ecd8..08939c5 100644
+--- a/src/api-impl-jni/audio/android_media_AudioTrack.c
++++ b/src/api-impl-jni/audio/android_media_AudioTrack.c
+@@ -559,7 +559,13 @@ static int write_frames(JNIEnv *env, jobject this, snd_pcm_t *pcm_handle, const
+ 	snd_pcm_sframes_t frames_written = 0;
+ 	snd_pcm_nonblock(pcm_handle, 1);
+ 	while (frames_written < frames_to_write) {
+-		snd_pcm_sframes_t ret = snd_pcm_writei(pcm_handle, (const char *)buffer + frames_written * frame_size, frames_to_write - frames_written);
++		/* ALSA refuses more than fits while less than a period (avail_min) is free. PulseAudio, out of data once,
++		 * waits for a full buffer before it plays on, so the last free frames have to be filled too */
++		snd_pcm_sframes_t chunk = frames_to_write - frames_written;
++		snd_pcm_sframes_t room = snd_pcm_avail(pcm_handle);
++		if (room >= 0 && chunk > room)
++			chunk = room;
++		snd_pcm_sframes_t ret = chunk > 0 ? snd_pcm_writei(pcm_handle, (const char *)buffer + frames_written * frame_size, chunk) : -EAGAIN;
+ 		if (ret == -EPIPE) {
+ 			printf("XRUN.\n");
+ 			_SET_INT_FIELD(this, "underrunCount", _GET_INT_FIELD(this, "underrunCount") + 1); // AudioTrack.getUnderrunCount()
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index ae1434a..6cd01d1 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -3507,6 +3507,9 @@ public class PackageManager {
+ 			if (pkg == null)
+ 				continue;
+ 			for (PackageParser.Activity r : pkg.receivers) {
++				/* AntennaPod has an old and a new receiver for media buttons, one of them switched off; Media3 wants one */
++				if (!atlIsComponentEnabled(r.info, flags))
++					continue;
+ 				boolean match = r.getComponentName().equals(intent.getComponent());
+ 				for (PackageParser.ActivityIntentInfo intentinfo : r.intents) {
+ 					if (match)
+@@ -3591,6 +3594,8 @@ public class PackageManager {
+ 			if (pkg == null)
+ 				continue;
+ 			for (Service s : pkg.services) {
++				if (!atlIsComponentEnabled(s.info, flags))
++					continue;
+ 				boolean match = s.getComponentName().equals(intent.getComponent());
+ 				for (ServiceIntentInfo intentinfo : s.intents) {
+ 					if (match)
+diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
+index 383b413..bb08e06 100644
+--- a/src/api-impl/android/widget/EditText.java
++++ b/src/api-impl/android/widget/EditText.java
+@@ -655,6 +655,21 @@ public class EditText extends TextView {
+ 		return keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
+ 	}
+ 
++	/* The action of the screen keyboard's Enter in a single line, as TextView.onCreateInputConnection() gives it */
++	private int getScreenKeyboardAction() {
++		int action = getImeOptions() & EditorInfo.IME_MASK_ACTION;
++		if (action == EditorInfo.IME_ACTION_UNSPECIFIED)
++			action = focusSearch(FOCUS_DOWN) != null ? EditorInfo.IME_ACTION_NEXT : EditorInfo.IME_ACTION_DONE;
++		return action;
++	}
++
++	/* A single line tells its listener of Enter once, as the screen keyboard of every phone does. Android calls it for
++	 * a real keyboard's key going down and again for it going up; most apps never saw that and do things twice
++	 * (AntennaPod opens a podcast in two pages, which then get in each other's way). */
++	private boolean enterInSingleLine(KeyEvent event) {
++		return event.getRepeatCount() > 0 || mOnEditorActionListener.onEditorAction(this, getScreenKeyboardAction(), null);
++	}
++
+ 	/* AOSP TextView.onKeyDown() -> doKeyDown() for Enter: the editor action listener may take it; a single line
+ 	 * editor does not take it as text. Otherwise AOSP's key listener types a new line. */
+ 	@Override
+@@ -662,7 +677,8 @@ public class EditText extends TextView {
+ 		if (!isEnter(keyCode) || !isEnabled())
+ 			return super.onKeyDown(keyCode, event);
+ 		if (event.hasNoModifiers()) {
+-			if (mOnEditorActionListener != null && mOnEditorActionListener.onEditorAction(this, getActionIdForEnterEvent(), event)) {
++			if (mOnEditorActionListener != null && (isSingleLine() ? enterInSingleLine(event)
++			                                                       : mOnEditorActionListener.onEditorAction(this, getActionIdForEnterEvent(), event))) {
+ 				mEnterDown = true;
+ 				return true;
+ 			}
+@@ -687,7 +703,7 @@ public class EditText extends TextView {
+ 			return super.onKeyUp(keyCode, event);
+ 		if (mOnEditorActionListener != null && mEnterDown) {
+ 			mEnterDown = false;
+-			if (mOnEditorActionListener.onEditorAction(this, getActionIdForEnterEvent(), event))
++			if (isSingleLine() || mOnEditorActionListener.onEditorAction(this, getActionIdForEnterEvent(), event))
+ 				return true;
+ 		}
+ 		if ((event.getFlags() & KeyEvent.FLAG_EDITOR_ACTION) != 0 || shouldAdvanceFocusOnEnter()) {

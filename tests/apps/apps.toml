@@ -831,7 +831,7 @@ steps = ["see Reverb needs these", "see Background recording"]
 name = "Invoice Ninja"
 package = "com.invoiceninja.admin"
 kind = "tool"
-steps = ["see Create your account in seconds", "tap Self-Hosted", "see Server URL"]
+steps = ["see Create your account in seconds|Select Platform", "tap Self-Hosted", "see Server URL"]
 
 [[app]]
 name = "Mapple"
@@ -994,6 +994,7 @@ steps = ["see Emacs Tutorial"]
 name = "Tuta"
 package = "de.tutao.tutanota"
 kind = "tool"
+broken = [396770] # F-Droid's file lacks the app's own start page, assets/tutanota/index-app.html
 steps = ["see Add account"]
 
 [[app]]
@@ -1233,7 +1234,7 @@ steps = ["see Please read before using", "tap 5.8 28", "see Customized Settings"
 name = "NetLens"
 package = "com.ventouxlabs.netlens"
 kind = "network"
-steps = ["see Active risk|NetLens", "tap 4 60", "see Host", "tap 40 19", "type 127.0.0.1", "tap 50 41.5", "see Summary", "see 0.0%", "gone timeout"]
+steps = ["see Active risk|NetLens", "tap 5 67", "see Host", "tap 40 19", "type 127.0.0.1", "tap 50 55", "see Summary", "see 0.0%", "gone timeout"]
 
 [[app]]
 name = "Network Scanner"
@@ -1411,7 +1412,7 @@ steps = ["tap Get started", "see Add Account", "tap 50 33.6", "tap Email address
 name = "Proton VPN"
 package = "ch.protonvpn.android"
 kind = "network"
-steps = ["see Privacy by default", "tap Sign in", "see Username or email", "type someone", "see someone"]
+steps = ["see No VPN for this computer", "tap 69.2 59.2", "wait 1", "see Privacy by default", "tap Sign in", "see Username or email", "type someone", "see someone"]
 
 [[app]]
 name = "PipePipe"
@@ -1498,4 +1499,18 @@ steps = ["see Welcome to Rufin", "tap 94.5 40.4", "see Select a Folder|Cancel", 
 name = "WebLibre"
 package = "eu.weblibre.gecko"
 kind = "browser"
-steps = ["see WebLibre is ready", "tap 28.3 82", "wait 1", "tap Quick Start", "wait 1", "tap 82.5 96.5", "see Default Search", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "see Permissions", "tap 82.5 96.5", "wait 5", "tap Search or enter URL", "wait 3", "type example.org", "wait 2", "key Return", "see Example Domain|Address Not Found"]
+steps = ["see WebLibre is ready", "tap 28.3 82", "wait 1", "tap Quick Start", "wait 1", "tap 82.5 96.5", "see Default Search", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "see Permissions", "tap 82.5 96.5", "see Search or enter URL", "wait 8", "tap Search or enter URL", "wait 6", "type example.org", "wait 4", "key Return", "see Example Domain|Address Not Found"]
+
+# a moving picture (GIF) among its resources
+[[app]]
+name = "Memetro"
+package = "com.memetro.android"
+kind = "maps"
+steps = ["see Usuari|REGISTRARSE", "tap REGISTRARSE", "see Repetir|CERRAR"]
+
+# its page is among the app's resources: file:///android_res/raw/index.html
+[[app]]
+name = "uapp"
+package = "com.angryburg.uapp"
+kind = "reading"
+steps = ["see Patch Notes", "tap Patch Notes", "wait 2", "gone Tap for Patch"]
