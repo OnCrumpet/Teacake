@@ -1680,3 +1680,45 @@ name = "mpv"
 kind = "media"
 package = "is.xyz.mpv"
 steps = ["see FILE PICKER|Remember choice", "tap SETTINGS", "see General|Video|Advanced"]
+
+[[app]]
+name = "Delta Chat"
+kind = "communication"
+package = "com.b44t.messenger"
+steps = ["see Secure Decentralized Chat", "tap ALREADY HAVE", "see Already Have a Profile"]
+
+[[app]]
+name = "YTDLnis"
+kind = "media"
+package = "com.deniscerri.ytdl"
+steps = ["see Welcome to YTDLnis", "tap 50 68.8", "see Read the guide", "tap 94.5 95.2", "wait 2", "tap 94.5 95.2", "wait 2", "tap 94.5 95.2", "see Downloads", "tap Downloads", "see No results"]
+
+[[app]]
+name = "Transportr"
+kind = "maps"
+package = "de.grobox.liberario"
+steps = ["see Choose Area", "tap Europe", "see Austria", "tap Germany", "see Deutsche Bahn", "tap Deutsche Bahn", "see Search here"]
+
+[[app]]
+name = "Omni Notes"
+kind = "tool"
+package = "it.feio.android.omninotes.foss"
+steps = ["see Welcome to Omni", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "see Nothing here", "tap 92.4 93.8", "see Text note", "tap 92.4 85.5", "see Content", "type Buy flour", "see flour"]
+
+[[app]]
+name = "Transdroid"
+kind = "network"
+package = "org.transdroid.full"
+steps = ["see No server configured", "tap 50 70.2", "see New server", "see Transmission"]
+
+[[app]]
+name = "ntfy"
+kind = "communication"
+package = "io.heckel.ntfy"
+steps = ["see any subscriptions yet", "tap 95.2 94.2", "see Subscribe to topic", "tap 38 22.5", "type teacakes", "see teacakes"]
+
+[[app]]
+name = "Every Door"
+kind = "maps"
+package = "info.zverev.ilya.every_door"
+steps = ["see OpenStreetMap", "see No amenities"]
