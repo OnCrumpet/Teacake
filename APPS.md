@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 292 of 294 on x86 and 289 of 291 on ARM.
+Working now: 296 of 297 on x86 and 293 of 294 on ARM.
 
 ## Tools
 
@@ -19,13 +19,15 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | Amaze | 3.11.5 | works | works |
 | AndroidMic | 2.2.12 | works | works |
 | App Manager | 4.1.1 | works | works |
-| ArrowLoop | 3.5.0 | works | **fails**: “No jobs yet” did not appear |
+| Arcticons |  | not tested | not tested |
+| ArrowLoop | 3.5.0 | works | works |
 | Athena | 2.0.3 | works | works |
 | Aurora Store | 4.8.6 | works | works |
 | AusweisApp | 2.5.5 | works | works |
 | Automation | 1.8.8 | works | works |
 | Backlog Tracker | 1.2.8 | works | works |
-| Bitcoin Wallet |  | not tested | not tested |
+| Binary Eye |  | not tested | not tested |
+| Bitcoin Wallet | 11.03 | works | works |
 | Breathly | 2.2.0 | works | works |
 | Breezy Weather | 6.2.3_freenet | works | works |
 | Broccoli | 1.4.7 | works | works |
@@ -33,7 +35,7 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | CajuScan | 1.0.11 | works | works |
 | Catima | 2.46.1 | works | works |
 | Chord Reader 2 | 2.4.2 | works | works |
-| Circadian Display | 2.0.5 | works | works |
+| Circadian Display | 2.0.5 | **fails**: no “Preview curve” to tap | **fails**: no “Preview curve” to tap |
 | Clock | 2.41 | works | works |
 | ConnectBot | 1.12.2-oss | works | works |
 | dahliaOS Calculator | 1.2.1 | works | works |
@@ -43,6 +45,8 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | DataStats | 4.1.0 | works | works |
 | DAVx5 | 4.5.24.1-ose | works | works |
 | Debitum | 1.7.2 | works | works |
+| Diary |  | not tested | not tested |
+| Droid-ify |  | not tested | not tested |
 | DroidOS Trackpad | 3.0 | works | works |
 | Electrum | 4.9.0 | works | works |
 | Emacs | 31.1 | works | works |
@@ -60,11 +64,13 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | Fossify Contacts | 1.6.0 | works | works |
 | Fossify Notes | 1.7.0 | works | works |
 | GeoNotes | 1.8.0 | works | works |
+| Ghost Commander |  | not tested | not tested |
 | GitNex | 15.1.0 | works | works |
 | Grace Launcher | 1.4.0 | works | works |
 | Groce | 1.0.3 | works | works |
 | Guitar Fretboard Trainer | 1.1 | works | works |
 | GymMane | 2.9.0 | works | works |
+| Home Assistant | 2026.12.3-full | works | works |
 | Home Assistant (with Google services) | 2026.12.3-full | works | works |
 | Huallet | 1.3.8 | works | works |
 | hwloc | 2.16.0-1-1.6.3 | works | works |
@@ -104,6 +110,7 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | Obtainium | 1.7.4 | works | works |
 | Omni Notes | 6.5.1 | works | works |
 | OpenCalc | 3.2.0 | works | works |
+| openHAB |  | not tested | not tested |
 | OpenKeychain | 6.0.4 | works | works |
 | Openreads | 2.14.0 | works | works |
 | openScale | 3.1.5 | works | works |
@@ -150,6 +157,8 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | Delta Chat | 2.73.0 | works | works |
 | DisasterRadio | 1.7 | works | works |
 | Element | 1.6.62 | works | works |
+| Element X |  | not tested | not tested |
+| FairEmail |  | not tested | not tested |
 | FluffyChat | 2.12.1 | works | works |
 | Forkgram | 13.4.7.0 | works | works |
 | Jami | 20261218-01 | works | works |
@@ -157,15 +166,20 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | K-9 Mail | 26.1 | works | works |
 | Kite | 1.0.119 | works | works |
 | Mastodon | 2.13.8 | works | works |
-| Nextcloud Services |  | not tested | not tested |
+| Mumla |  | not tested | not tested |
+| Nextcloud Services | 1.1-beta20 | works | works |
 | Nextcloud Talk | 25.2.1 | works | works |
 | ntfy | 1.26.0 | works | works |
+| QUIK |  | not tested | not tested |
 | Quillpad | 1.5.17 | works | works |
 | SchildiChat | 1.6.66.sc93 | works | works |
+| Session |  | not tested | not tested |
 | SimpleX | 7.1.10 | works | works |
 | Telegram X | 0.28.11.1800 | works | works |
 | Thunderbird | 26.1 | works | works |
 | Tusky | 33.1 | works | works |
+| Weechat-Android |  | not tested | not tested |
+| Zulip |  | not tested | not tested |
 
 ## Reading
 
@@ -196,6 +210,7 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | Poet Assistant | 1.32.1 | works | works |
 | Sky Map | 2.5.0:Curiosity | works | works |
 | Smouldering Durtles | 1.2.8 | works | works |
+| µMath+ |  | not tested | not tested |
 
 ## Media
 
@@ -205,8 +220,10 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | AntennaPod (in parts) | 3.13.0 | works | not tested |
 | Auxio | 4.1.5 | works | works |
 | Aves | 1.15.14 | works | works |
+| Booming Music |  | not tested | not tested |
 | Fossify Gallery | 1.14.3 | works | works |
 | Fossify Music Player | 1.8.6 | works | works |
+| Gramophone |  | not tested | not tested |
 | Helio | 3.18 | works | works |
 | Image Toolbox | 4.1.0-foss | works | works |
 | Jellyfin | 2.7.3 | works | works |
@@ -216,27 +233,34 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | LISTEN.moe | 7.0.0 | works | works |
 | LiveTempo | 1.1.4 | works | works |
 | Materialious | 1.19.5 | works | works |
-| Metronome | 6.2.0 | **fails**: the picture stands still | works |
+| Metronome | 6.2.0 | works | works |
 | MJ Gallery | 1.2.0 | works | works |
 | mpv | 2026-09-17-release | works | works |
 | Musekit | 3.1.1 | works | works |
+| MusicBrainz |  | not tested | not tested |
 | Musicore | 1.6.0 | works | works |
 | NewPipe | 0.29.3 | works | works |
 | Next Player | 0.22.0 | works | works |
 | NFC Radio | 1.6.0-fdroid | works | works |
+| Noice |  | not tested | not tested |
 | NouTube | 0.7.13 | works | works |
 | Nova Video Player | 6.4.3 | works | works |
 | Odeon | 2.1.1 | works | works |
 | Open Camera | 1.57.1 | works | works |
 | Phonograph Plus | 1.12.1 | works | works |
 | PipePipe | 5.7.1 | works | works |
+| RadioDroid |  | not tested | not tested |
 | Rufin | 0.23.0 | works | works |
 | ScreenStream | 4.6.0 | works | works |
 | Seal | 1.13.1-(F-Droid) | works | works |
+| SkyTube |  | not tested | not tested |
+| Symphony |  | not tested | not tested |
 | Transistor | 4.3.11 | works | works |
+| Ultrasonic |  | not tested | not tested |
 | Vanilla Music | 1.3.2 | works | works |
 | VLC | 3.7.2 | works | works |
 | Wolf Gallery | 4.1 | works | works |
+| Xtra |  | not tested | not tested |
 | YTDLnis | 1.9.2 | works | works |
 
 ## Drawing and notes
@@ -258,12 +282,13 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 
 | App | Version | x86 | ARM |
 |---|---|---|---|
+| CoMaps |  | not tested | not tested |
 | Every Door | 6.0.0 | works | works |
 | Kotori | 4.2.0 | works | works |
 | Memetro | 1.3 | works | works |
 | Organic Maps | 2026.12.26-2-FDroid | works | works |
 | OsmAnd | 5.5.4 | works | works |
-| OwnTracks | 2.6.0 | **fails**: “OpenStreetMap” did not appear | **fails**: “OpenStreetMap” did not appear |
+| OwnTracks | 2.6.0 | works | works |
 | Starling | 0.32.0 | works | works |
 | StreetComplete | 65.1 | works | works |
 | Trail Sense | 8.3.1 | works | works |
@@ -278,6 +303,7 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | Chromium | 160.0.8195.60 | works | works |
 | Cromite | 153.0.8010.37 | works | works |
 | DuckDuckGo | 5.307.0 | works | works |
+| EinkBro |  | not tested | not tested |
 | Fennec | 162.0.1 | works | works |
 | WebLibre | 0.40.0 | works | works |
 
@@ -322,6 +348,7 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | Lexica | 3.13.1 | works | works |
 | Lichess | 0.33.1 | works | works |
 | Luanti | 5.18.1 | works | works |
+| Meritous |  | not tested | not tested |
 | Mindustry | 8-fdroid-160.9 | works | works |
 | Minos | 1.0.4 | works | works |
 | mobapp-game | v0.9.8 | works | works |
@@ -352,9 +379,11 @@ Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 | IsMyWebsiteUp | 0.1.1 | works | works |
 | NetLens | 1.10.0 | works | works |
 | Network Scanner | 1.1.12 | works | works |
+| ownCloud |  | not tested | not tested |
 | PIA VPN | 4.1.6 | works | works |
 | pixelflood | 1.0.3 | works | works |
 | Proton VPN | 5.22.38.0 | works | works |
+| Seafile |  | not tested | not tested |
 | Syncthing-Fork | 2.2.0.2 | works | works |
 | SyncUp | 1.1.20 | works | works |
 | Tilde Friends | 0.2026.11 | works | works |

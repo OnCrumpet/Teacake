@@ -2018,3 +2018,70 @@ name = "ownCloud"
 package = "com.owncloud.android"
 kind = "network"
 steps = ["see Manage all your synced", "tap SKIP", "see NEW TO OWNCLOUD", "tap 50 46.5", "type cloud.example.org", "see cloud.example.org"]
+
+[[app]]
+name = "Jerboa"
+package = "com.jerboa"
+kind = "communication"
+steps = ["see Support Jerboa", "tap 50 93.6"]
+
+[[app]]
+name = "ReFra"
+package = "com.dot.gallery"
+kind = "media"
+asks = true
+steps = ["see Your private", "tap 50 94", "see Permissions", "tap 50 94", "see use your files", "tap 86 75", "wait 6", "see Your private", "tap 50 94", "wait 3", "tap 50 94", "see Make the app feel"]
+
+[[app]]
+name = "LibreSudoku"
+package = "com.kaajjo.libresudoku"
+kind = "game"
+steps = ["see The goal of the game", "tap 50 73", "see 9x9", "tap 50 72.7", "see Quick tour", "tap 50 70.9", "see Easy"]
+
+[[app]]
+name = "Smart EggTimer"
+package = "org.woheller69.eggtimer"
+kind = "tool"
+steps = ["see all apps on", "tap 62.3 59.5", "tap 50 66.3", "wait 2", "moves"]
+
+[[app]]
+name = "QuickDic"
+package = "de.reimardoeffinger.quickdic"
+kind = "reading"
+steps = ["see Downloadable dictionaries", "tap 10 9.8", "type german", "see German-Czech"]
+
+[[app]]
+name = "Threema Libre"
+package = "ch.threema.app.libre"
+kind = "communication"
+steps = ["see shop license key", "tap 46.7 32.2", "type ABCDEFGHIJ", "see ABCDE-FGHIJ"]
+
+[[app]]
+name = "Mattermost Beta"
+package = "com.mattermost.rnbeta"
+kind = "communication"
+steps = ["see Connect to your server", "tap 50 44.1", "type https://chat.example.org", "tap 50 52.8", "type Work", "see chat.example.org"]
+
+[[app]]
+name = "PixelDroid"
+package = "org.pixeldroid.app"
+kind = "communication"
+steps = ["see Domain of your instance", "tap 50 65.5", "type pixelfed.example", "see pixelfed.example"]
+
+[[app]]
+name = "Voyager"
+package = "app.vger.voyager"
+kind = "communication"
+steps = ["wait 4", "tap 78 96.3", "see Migrate Subreddits", "tap 30.4 30.4", "see Use System Text Size"]
+
+[[app]]
+name = "Raccoon for Lemmy"
+package = "com.livefast.eattrash.raccoonforlemmy.android"
+kind = "communication"
+steps = ["see via lemmy.world", "tap 2.7 13", "see Welcome to Raccoon", "tap 9.2 60", "see Blur NSFW images"]
+
+[[app]]
+name = "Nextcloud Passwords"
+package = "com.hegocre.nextcloudpasswords"
+kind = "tool"
+steps = ["see Server URL", "tap 50 51.6", "type https://cloud.example.org/", "see cloud.example.org"]
