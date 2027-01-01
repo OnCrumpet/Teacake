@@ -1849,4 +1849,4 @@ name = "OwnTracks"
 package = "org.owntracks.android"
 kind = "maps"
 asks = true
-steps = ["see Welcome", "tap 50 90.9", "see Connection", "tap 50 90.9", "see Location permissions", "tap 49.9 84.4", "see OwnTracks to use", "last Allow", "see permissions granted", "tap 50 90.9", "see Notification permissions", "tap 50 90.9", "see Done", "tap 50 90.9", "see OpenStreetMap"]
+steps = ["see Welcome", "tap 50 90.9", "see Connection", "tap 50 90.9", "see Location permissions", "tap 49.9 84.4", "see OwnTracks to use", "last Allow", "see permissions granted", "tap 50 90.9", "see Notification permissions", "tap 50 90.9", "see Done", "tap 50 90.9", "see OpenStreetMap|Trocad|Passy|Invalides"]
