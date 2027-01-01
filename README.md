@@ -110,8 +110,8 @@ Known not to work:
   or Google Play itself (`teacake setup droidloom --with microg` or `google-play`),
   but only before Android's first start. After that, `--start-over` gives you a
   fresh Android without your Android apps and their data, and keeps a copy of the
-  old data. Google Play comes from Droidloom's repository and under Google's terms;
-  signing in to it is not tested yet.
+  old data. Google Play comes from Droidloom's repository and under Google's terms.
+  Signing in, and installing an app and a game, worked on one computer.
 - Droidloom needs a Wayland session, and its ARM packages are for Arch Linux
   ARM only.
 - After its first start, Droidloom starts Android at every login. To have it
