@@ -1,0 +1,39 @@
+From 931a66223c82107ac951a3ac1813e8a228c95e5c Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 15:49:12 +0000
+Subject: [PATCH 310/310] libaaudio: wait for the clock while the buffer is filled as
+ far as the app wants
+
+snd_pcm_wait() returns at once when the device has room for a burst, which
+it always has when the app sets a buffer size below the capacity. Oboe does
+so by default (two bursts), so every app and game with low latency sound
+kept a whole core busy while it played: 101% of a core, now 3%.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9sPNuAdW22NEixVEg3
+---
+ src/libaaudio/aaudio.c | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/src/libaaudio/aaudio.c b/src/libaaudio/aaudio.c
+index c27d7374..0781daa8 100644
+--- a/src/libaaudio/aaudio.c
++++ b/src/libaaudio/aaudio.c
+@@ -747,7 +747,16 @@ static void *callback_thread(void *arg)
+ 			}
+ 			if (avail < stream->buffer_capacity && stream->buffer_capacity - avail + num_frames > atomic_load(&stream->buffer_size)) {
+ 				start_if_primed(stream, num_frames);
+-				snd_pcm_wait(stream->pcm, 100);
++				/*
++				 * The device counts as ready as soon as it has room for a burst. With a buffer size below
++				 * the capacity (Oboe takes two bursts) it is ready all the time, so wait for the clock.
++				 */
++				if (avail < stream->frames_per_burst) {
++					snd_pcm_wait(stream->pcm, 100);
++				} else {
++					int64_t excess = stream->buffer_capacity - avail + num_frames - atomic_load(&stream->buffer_size);
++					usleep(CLAMP(excess * 1000000 / stream->sample_rate, 1000, 100000));
++				}
+ 				continue;
+ 			}
+ 		} else {
