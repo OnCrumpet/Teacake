@@ -1,0 +1,365 @@
+From b5f6cdd0609095149ffc27f2fa66f9271cf030be Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 07:19:39 +0000
+Subject: [PATCH] microG's push connection starts with the app; location and
+ camera per app
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/app/Activity.java        |  4 +-
+ src/api-impl/android/app/ContextImpl.java     |  5 +
+ src/api-impl/android/app/Service.java         |  5 +
+ src/api-impl/android/atl/ATLPush.java         | 95 +++++++++++++++++++
+ src/api-impl/android/atl/AskedPermission.java | 52 ++++++++--
+ .../android/content/pm/PackageManager.java    |  1 +
+ .../database/sqlite/SQLiteConnection.java     |  8 +-
+ .../camera2/impl/ExternalCameraDevice.java    |  2 +
+ src/api-impl/meson.build                      |  1 +
+ src/main-executable/main.c                    |  1 +
+ 10 files changed, 162 insertions(+), 12 deletions(-)
+ create mode 100644 src/api-impl/android/atl/ATLPush.java
+
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 087d9ba..a7bb25f 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -3264,7 +3264,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 		if (requestCode < 0)
+ 			throw new IllegalArgumentException("requestCode should be >= 0");
+ 		// Like AOSP, the answer always arrives later on the main thread, here with the current grant state of each
+-		// permission. ATL's launcher asks the user for the microphone and the files, the desktop for the camera
++		// permission. ATL's launcher asks the user for this app, the desktop then once for the camera
+ 		final String[] requested = permissions.clone();
+ 		final Runnable answer = new Runnable() {
+ 			public void run() {
+@@ -3275,7 +3275,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 			}
+ 		};
+ 		java.util.List<String> all = java.util.Arrays.asList(requested);
+-		android.atl.AskedPermission.MICROPHONE.ask(all, () -> android.atl.AskedPermission.FILES.ask(all, () -> answerPermissions(requested, answer)));
++		android.atl.AskedPermission.askAll(all, () -> answerPermissions(requested, answer));
+ 	}
+ 
+ 	private void answerPermissions(String[] requested, final Runnable answer) {
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index c45bd01..4cd795f 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -8,6 +8,7 @@ import android.app.job.JobScheduler;
+ import android.atl.ATLLoadedApp;
+ import android.atl.ATLLoadedAppManager;
+ import android.atl.ATLProcess;
++import android.atl.ATLPush;
+ import android.bluetooth.BluetoothManager;
+ import android.content.*;
+ import android.content.pm.ActivityInfo;
+@@ -268,6 +269,8 @@ public final class ContextImpl extends Context {
+ 				nativeStartExternalService(intent);
+ 			return null;
+ 		}
++		if ("com.google.android.c2dm.intent.REGISTER".equals(intent.getAction()))
++			ATLPush.registering();
+ 		String processName = otherServiceProcess(targetApp, intent);
+ 		if (processName != null)
+ 			return ATLProcess.startService(intent, processName);
+@@ -331,6 +334,8 @@ public final class ContextImpl extends Context {
+ 		String processName = otherServiceProcess(targetApp, intent);
+ 		if (processName != null)
+ 			return ATLProcess.bindService(intent, serviceConnection, processName, null);
++		if ("com.google.android.c2dm.intent.REGISTER".equals(intent.getAction()))
++			ATLPush.registering();
+ 		if (targetApp.startOrBindService(intent, serviceConnection, flags, atl_loaded_app) == null)
+ 			return false;
+ 		synchronized (bound_services) {
+diff --git a/src/api-impl/android/app/Service.java b/src/api-impl/android/app/Service.java
+index 1675d86..16bad44 100644
+--- a/src/api-impl/android/app/Service.java
++++ b/src/api-impl/android/app/Service.java
+@@ -1,5 +1,6 @@
+ package android.app;
+ 
++import android.atl.ATLLoadedApp;
+ import android.content.Context;
+ import android.content.ContextWrapper;
+ import android.content.Intent;
+@@ -65,6 +66,10 @@ public abstract class Service extends ContextWrapper implements android.content.
+ 		}
+ 		if (notification == null)
+ 			throw new IllegalArgumentException("null notification");
++		/* Play Services in the app's process (microG's connection for push messages): a part of the app, which doesn't keep
++		 * it running without its window and has nothing of its own to tell */
++		if (ATLLoadedApp.play_services.contains(getPackageName()) && get_atl_loaded_app() != ATLLoadedApp.getPrimaryApplication())
++			return;
+ 		NotificationManager notificationManager = new NotificationManager();
+ 		if (foreground && notification_id != id)
+ 			notificationManager.cancel(notification_id);
+diff --git a/src/api-impl/android/atl/ATLPush.java b/src/api-impl/android/atl/ATLPush.java
+new file mode 100644
+index 0000000..cdb65cc
+--- /dev/null
++++ b/src/api-impl/android/atl/ATLPush.java
+@@ -0,0 +1,95 @@
++package android.atl;
++
++import android.content.ComponentName;
++import android.content.Intent;
++import android.content.pm.PackageParser;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.Slog;
++import android.atl.annotation.Export;
++import java.io.File;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++
++/* Push messages through microG. On a phone microG opens its connection to Google when the system tells it that the
++ * phone has started or is online. Here microG lives inside the app that uses it, so it is told when such an app
++ * starts, and after it has registered. An app that never registered, or a microG whose Cloud Messaging is switched
++ * off (as it is at first), costs nothing but the look at two files. */
++public final class ATLPush {
++	private static final String TAG = "ATLPush";
++	private static final String GMS = "com.google.android.gms";
++	private static final String RECEIVE = "com.google.android.c2dm.intent.RECEIVE";
++	private static final int START_DELAY_MS = 3000; // the app's first page goes first
++	private static boolean waiting = false;
++
++	private ATLPush() {}
++
++	/* after Application.onCreate() of the main process */
++	@Export
++	static void start() {
++		if (registrationTime() > 0 && isSwitchedOn() && receivesPush())
++			new Handler(Looper.getMainLooper()).postDelayed(ATLPush::connect, START_DELAY_MS);
++	}
++
++	/* the app asks microG for an address for push messages: as soon as it is written down, messages can come */
++	public static synchronized void registering() {
++		if (waiting || !isSwitchedOn())
++			return;
++		waiting = true;
++		retry(registrationTime(), 1000);
++	}
++
++	private static void retry(long before, long delay) {
++		new Handler(Looper.getMainLooper()).postDelayed(() -> {
++			boolean registered = registrationTime() > before;
++			if (registered)
++				connect();
++			if (registered || delay > 60000) {
++				synchronized (ATLPush.class) {
++					waiting = false;
++				}
++			} else {
++				retry(before, delay * 2);
++			}
++		}, delay);
++	}
++
++	/* microG does nothing more when it is connected already, or offline */
++	private static void connect() {
++		Slog.i(TAG, "microG, connect for push messages");
++		Intent intent = new Intent("org.microg.gms.gcm.RECONNECT");
++		intent.setComponent(new ComponentName(GMS, "org.microg.gms.gcm.TriggerReceiver"));
++		ATLLoadedApp.getPrimaryApplication().getApplication().sendBroadcast(intent);
++	}
++
++	private static boolean receivesPush() {
++		for (PackageParser.Activity receiver : ATLLoadedApp.getPrimaryApplication().pkg.receivers) {
++			if (receiver.intents == null)
++				continue;
++			for (PackageParser.IntentInfo filter : receiver.intents) {
++				if (filter.matchAction(RECEIVE))
++					return true;
++			}
++		}
++		return false;
++	}
++
++	/* when microG last wrote to its list of registered apps; 0: there is none */
++	private static long registrationTime() {
++		File database = new File(ATLLoadedAppManager.getDataDir(GMS), "databases/gcmstatus");
++		return Math.max(database.lastModified(), new File(database + "-wal").lastModified());
++	}
++
++	private static boolean isSwitchedOn() {
++		if (!ATLLoadedAppManager.isInstalled(GMS))
++			return false;
++		File settings = new File(ATLLoadedAppManager.getDataDir(GMS), "shared_prefs/" + GMS + "_preferences.xml");
++		try {
++			return new String(Files.readAllBytes(settings.toPath()), StandardCharsets.UTF_8)
++			    .matches("(?s).*<boolean name=\"gcm_enable_mcs_service\" value=\"true\".*");
++		} catch (IOException e) {
++			return false;
++		}
++	}
++}
+diff --git a/src/api-impl/android/atl/AskedPermission.java b/src/api-impl/android/atl/AskedPermission.java
+index 9869b62..25a0778 100644
+--- a/src/api-impl/android/atl/AskedPermission.java
++++ b/src/api-impl/android/atl/AskedPermission.java
+@@ -10,8 +10,9 @@ import android.os.Handler;
+ import android.os.Looper;
+ import android.os.SystemClock;
+ 
+-/* What an app gets only after the user allowed it: the microphone and the user's files (storage, media, "all files
+- * access"). The launcher keeps the app away from them until then, names the permissions concerned in
++/* What an app gets only after the user allowed it: the location, the camera, the microphone and the user's files
++ * (storage, media, "all files access"). The desktop's own questions about location and camera are for the whole
++ * engine: one yes there would count for every Android app. The launcher keeps the app away from them until then, names the permissions concerned in
+  * ATL_ASK_PERMISSIONS and has the question itself (ATL_ALLOW_COMMAND), since an app must not be able to answer it. The
+  * launcher also remembers the answer. */
+ public final class AskedPermission {
+@@ -21,20 +22,28 @@ public final class AskedPermission {
+ 	private static final int ALLOWED = 0;
+ 	private static final int REFUSED = 3;
+ 
+-	public static final AskedPermission MICROPHONE = new AskedPermission("--allow-microphone", true);
+-	public static final AskedPermission FILES = new AskedPermission("--allow-files", false);
++	private static final Set<String> KNOWN = new HashSet<>(); // what belongs to one of the first three
++	public static final AskedPermission LOCATION = new AskedPermission("--allow-location", Manifest.permission.ACCESS_FINE_LOCATION,
++	                                                                   Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION);
++	public static final AskedPermission CAMERA = new AskedPermission("--allow-camera", Manifest.permission.CAMERA);
++	public static final AskedPermission MICROPHONE = new AskedPermission("--allow-microphone", Manifest.permission.RECORD_AUDIO);
++	public static final AskedPermission FILES = new AskedPermission("--allow-files");
++	private static final AskedPermission[] ALL = {LOCATION, CAMERA, MICROPHONE, FILES};
+ 
+ 	private final String option;
+ 	private final Set<String> open = new HashSet<>();
+ 	private int refused;
+ 	private long refusedAt = -ONE_QUESTION_MS;
+ 
+-	private AskedPermission(String option, boolean microphone) {
++	/* without permissions: all others */
++	private AskedPermission(String option, String... permissions) {
+ 		this.option = option;
++		List<String> mine = Arrays.asList(permissions);
++		KNOWN.addAll(mine);
+ 		if (System.getenv("ATL_ALLOW_COMMAND") == null)
+ 			return;
+ 		for (String permission : list("ATL_ASK_PERMISSIONS"))
+-			if (Manifest.permission.RECORD_AUDIO.equals(permission) == microphone)
++			if (mine.isEmpty() ? !KNOWN.contains(permission) : mine.contains(permission))
+ 				open.add(permission);
+ 		for (String permission : list("ATL_REFUSED_ONCE"))
+ 			if (open.contains(permission))
+@@ -48,12 +57,37 @@ public final class AskedPermission {
+ 
+ 	/** whether the app does not have the permission as the user has not allowed it (yet) */
+ 	public static boolean missing(String permission) {
+-		return MICROPHONE.has(permission) || FILES.has(permission);
++		for (AskedPermission asked : ALL)
++			if (asked.has(permission))
++				return true;
++		return false;
+ 	}
+ 
+ 	/** as on Android: refused once, and the app may ask again */
+ 	public static boolean refusedOnce(String permission) {
+-		return MICROPHONE.has(permission) && MICROPHONE.refused == 1 || FILES.has(permission) && FILES.refused == 1;
++		for (AskedPermission asked : ALL)
++			if (asked.has(permission) && asked.refused == 1)
++				return true;
++		return false;
++	}
++
++	/** asks for all that is among the permissions, one after the other. The files come last, as a yes starts the app
++	 * again. There is no question about a location or a camera that this computer does not have */
++	public static void askAll(List<String> permissions, final Runnable then) {
++		askFrom(0, permissions, then);
++	}
++
++	private static void askFrom(int i, List<String> permissions, final Runnable then) {
++		if (i == ALL.length) {
++			then.run();
++			return;
++		}
++		Runnable next = () -> askFrom(i + 1, permissions, then);
++		if (ALL[i] == LOCATION && LOCATION.needsQuestion(permissions) && !android.location.LocationManager.available()
++		    || ALL[i] == CAMERA && CAMERA.needsQuestion(permissions) && !android.hardware.camera2.impl.ExternalCameraDevice.available())
++			next.run();
++		else
++			ALL[i].ask(permissions, next);
+ 	}
+ 
+ 	private synchronized boolean has(String permission) {
+@@ -102,7 +136,7 @@ public final class AskedPermission {
+ 				} catch (java.io.IOException | InterruptedException e) {
+ 					e.printStackTrace();
+ 				}
+-				final boolean restart = status == ALLOWED && (AskedPermission.this == FILES || System.getenv("PULSE_SERVER") == null);
++				final boolean restart = status == ALLOWED && (AskedPermission.this == FILES || AskedPermission.this == MICROPHONE && System.getenv("PULSE_SERVER") == null);
+ 				synchronized (AskedPermission.this) {
+ 					if (status == ALLOWED) {
+ 						open.clear();
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index d369af7..39acdb9 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -2598,6 +2598,7 @@ public class PackageManager {
+ 	 * camera of older apps asks when it is opened */
+ 	public static boolean canAskForCamera(String pkgName) {
+ 		return !deniedByUser(android.Manifest.permission.CAMERA)
++		    && !android.atl.AskedPermission.missing(android.Manifest.permission.CAMERA)
+ 		    && ATLLoadedApp.getPrimaryApplication().pkg.applicationInfo.targetSdkVersion >= 23
+ 		    && requestedPermissions(pkgName).contains(android.Manifest.permission.CAMERA)
+ 		    && android.hardware.camera2.impl.ExternalCameraDevice.needsQuestion();
+diff --git a/src/api-impl/android/database/sqlite/SQLiteConnection.java b/src/api-impl/android/database/sqlite/SQLiteConnection.java
+index d78fcb1..08f6ca7 100644
+--- a/src/api-impl/android/database/sqlite/SQLiteConnection.java
++++ b/src/api-impl/android/database/sqlite/SQLiteConnection.java
+@@ -340,9 +340,15 @@ public final class SQLiteConnection implements CancellationSignal.OnCancelListen
+ 		}
+ 	}
+ 
++	/* microG writes the thousand settings that Google answers a new device with one by one. Each waits for the disk three
++	 * times in the default journal mode, 13 seconds in all where microG gives an app's registration for push messages 10 */
++	private boolean isOfPlayServices() {
++		return mConfiguration.journalMode == null && mConfiguration.path.startsWith(android.atl.ATLLoadedAppManager.getDataDir("com.google.android.gms") + "/");
++	}
++
+ 	private void setWalModeFromConfiguration() {
+ 		if (!mConfiguration.isInMemoryDb() && !mIsReadOnlyConnection) {
+-			if ((mConfiguration.openFlags & SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING) != 0) {
++			if ((mConfiguration.openFlags & SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING) != 0 || isOfPlayServices()) {
+ 				setJournalMode("WAL");
+ 				setSyncMode(SQLiteGlobal.getWALSyncMode());
+ 			} else {
+diff --git a/src/api-impl/android/hardware/camera2/impl/ExternalCameraDevice.java b/src/api-impl/android/hardware/camera2/impl/ExternalCameraDevice.java
+index fa62667..75c1bf5 100644
+--- a/src/api-impl/android/hardware/camera2/impl/ExternalCameraDevice.java
++++ b/src/api-impl/android/hardware/camera2/impl/ExternalCameraDevice.java
+@@ -191,6 +191,8 @@ public final class ExternalCameraDevice {
+ 
+ 	/** the camera with this id (null if there is none); asks the camera portal if needed */
+ 	public static ExternalCameraDevice get(String cameraId) {
++		if (android.atl.AskedPermission.missing("android.permission.CAMERA"))
++			return null;
+ 		for (ExternalCameraDevice device : getDevices(true))
+ 			if (device.mId.equals(cameraId))
+ 				return device;
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 6466fb9..d2b1cb0 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -468,6 +468,7 @@ srcs = [
+ 	'android/appwidget/AppWidgetProviderInfo.java',
+ 	'android/atl/ATLAppFolder.java',
+ 	'android/atl/ATLExtras.java',
++	'android/atl/ATLPush.java',
+ 	'android/atl/ATLBinderConnection.java',
+ 	'android/atl/ATLKeyboardDialog.java',
+ 	'android/atl/ATLKeyboardViewer.java',
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index e07e5dd..4dc394f 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -1179,6 +1179,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 
+ 	if (!d->apk_instrumentation_class && !d->install && !d->install_internal && !atl_process_name) {
+ 		J__AlarmManager__restore(env);
++		J__ATLPush__start(env);
+ 		if ((*env)->ExceptionCheck(env)) {
+ 			(*env)->ExceptionDescribe(env);
+ 			(*env)->ExceptionClear(env);
