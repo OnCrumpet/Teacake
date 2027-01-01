@@ -1427,7 +1427,7 @@ steps = ["see COMPOSER", "tap 63.3 20.3", "see beautiful poetry", "tap 50 37.9",
 name = "F-Droid"
 package = "org.fdroid.fdroid"
 kind = "tool"
-steps = ["wait 8", "tap 49 94.7", "wait 3", "tap 49 94.7", "wait 20", "see Most downloaded", "wait 5", "tap 3.3 18.2", "wait 3", "tap 18.3 9.3", "type kiss launcher", "see TinyBit|Blazingly", "tap 17.8 20.2", "see Matthieu Bacconnier|Install"]
+steps = ["wait 8", "tap 49 94.7", "wait 3", "tap 49 94.7", "wait 50", "see Most downloaded", "wait 5", "tap 3.3 18.2", "wait 3", "tap 18.3 9.3", "type kiss launcher", "see TinyBit|Blazingly", "tap 17.8 20.2", "see Matthieu Bacconnier|Install"]
 
 [[app]]
 name = "Thunderbird"

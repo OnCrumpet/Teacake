@@ -338,6 +338,9 @@ class Screen:
                 time.sleep(2 + i * 0.17)  # not a whole number of a metronome's beats
                 if self.difference(before) > 0.2:
                     break
+                time.sleep(0.3)           # a picture that flips between two states may have been back in the first
+                if self.difference(before) > 0.2:
+                    break
             else:
                 raise Failed("the picture stands still")
         elif verb == "changes":
