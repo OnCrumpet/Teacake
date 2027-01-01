@@ -4,8 +4,9 @@
 //! and removal go through the ADB connection Droidloom keeps for its user.
 
 use std::{
+    fs,
     io::{self, BufRead, IsTerminal, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
     thread,
     time::{Duration, Instant},
@@ -21,6 +22,14 @@ use crate::error::{Code, Error, Result};
 /// The name `adb devices -l` shows, which outlives address changes.
 const DEVICE: &str = "device:droidloom";
 const INSTALLER: &str = "https://denialwm.github.io/droidloom/install.sh";
+
+/// Settings for Droidloom's system service that keep Android online next to
+/// Docker. Teacake's packages bring the file; `setup` adds it for the others.
+/// The same name in both places, so systemd reads only one of them.
+const DOCKER_FIX: &str = include_str!("../../data/droidloom-docker.conf");
+const DOCKER_FIX_PACKAGED: &str =
+    "/usr/lib/systemd/system/droidloomd.service.d/10-teacake-docker.conf";
+const DOCKER_FIX_ADDED: &str = "/etc/systemd/system/droidloomd.service.d/10-teacake-docker.conf";
 
 pub struct Droidloom {
     ctl: PathBuf,
@@ -297,6 +306,7 @@ pub fn setup() -> Result<()> {
     println!(
         "Droidloom installs real Android: about 1 GB to download.\n\
          Its installer adds Droidloom's package repository and asks for your password.\n\
+         Teacake adds a small file so that Android stays online next to Docker.\n\
          To read it first: less {}",
         script.display()
     );
@@ -313,10 +323,36 @@ pub fn setup() -> Result<()> {
         .arg(&script)
         .status()
         .map_err(Error::with(Code::NoEngine, "cannot run the installer"))?;
+    if !status.success() {
+        return Err(fail(format!("Droidloom's installer failed ({status})")));
+    }
+    // Droidloom works without it, so this is no reason to fail.
+    if !Path::new(DOCKER_FIX_PACKAGED).exists()
+        && let Err(error) = add_docker_fix(folder.path())
+    {
+        eprintln!("Android may be offline while Docker runs: {error}");
+    }
+    Ok(())
+}
+
+fn add_docker_fix(folder: &Path) -> io::Result<()> {
+    let file = folder.join("docker.conf");
+    fs::write(&file, DOCKER_FIX)?;
+    // As Droidloom's installer does it: sudo, unless this is root already.
+    let status = Command::new("sh")
+        .args([
+            "-c",
+            "[ \"$(id -u)\" -eq 0 ] || sudo=sudo\n\
+             $sudo install -D -m 644 \"$1\" \"$2\" && $sudo systemctl daemon-reload",
+            "sh",
+        ])
+        .arg(&file)
+        .arg(DOCKER_FIX_ADDED)
+        .status()?;
     if status.success() {
         Ok(())
     } else {
-        Err(fail(format!("Droidloom's installer failed ({status})")))
+        Err(io::Error::other(format!("cannot add {DOCKER_FIX_ADDED}")))
     }
 }
 
@@ -336,5 +372,18 @@ mod tests {
             .map(|a| a.package)
             .collect();
         assert_eq!(packages, ["a.a", "b.b"]);
+    }
+
+    /// A rule that stop does not remove would add up with every start.
+    #[test]
+    fn removes_every_firewall_rule_it_adds() {
+        let rules = |operation: &str| -> Vec<&str> {
+            DOCKER_FIX
+                .split('"')
+                .filter_map(|part| part.strip_prefix(operation))
+                .collect()
+        };
+        assert_eq!(rules("-A ").len(), 2);
+        assert_eq!(rules("-A "), rules("-D "));
     }
 }
