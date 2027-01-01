@@ -1,0 +1,502 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 09:13:32 +0000
+Subject: [PATCH] Apps start sooner: a small D-Bus client instead of GNOME's
+ bindings, and no network code
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9tM52Dr4QLy5QenGx8
+---
+ src/apk_starter/aurora.py  |   4 +-
+ src/apk_starter/boxed.py   |  13 +--
+ src/apk_starter/dbus.py    | 218 +++++++++++++++++++++++++++++++++++++
+ src/apk_starter/webproc.py |  93 +++++++---------
+ tests/test_dbus.py         |  83 ++++++++++++++
+ 5 files changed, 348 insertions(+), 63 deletions(-)
+ create mode 100644 src/apk_starter/dbus.py
+ create mode 100644 tests/test_dbus.py
+
+diff --git a/src/apk_starter/aurora.py b/src/apk_starter/aurora.py
+index 1a34c8f..7bdd3e4 100644
+--- a/src/apk_starter/aurora.py
++++ b/src/apk_starter/aurora.py
+@@ -1,9 +1,7 @@
+ """«Set up Aurora Store»: the official Aurora Store APK from F-Droid, checked against Aurora's signing certificate,
+ installed like any app. Aurora Store is not part of the Flatpak (Spec 15)."""
+-import http.client
+ import json
+ import urllib.error
+-import urllib.request
+ from collections.abc import Callable, Mapping
+ from pathlib import Path
+ 
+@@ -28,6 +26,8 @@ class IncompleteDownload(ConnectionError):
+ 
+ 
+ def _get(url: str, limit: int, sink) -> None:
++    import http.client                                  # only here: they would take long at the start of each app
++    import urllib.request
+     req = urllib.request.Request(url, headers={"User-Agent": "apk-starter"})
+     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+         total = 0
+diff --git a/src/apk_starter/boxed.py b/src/apk_starter/boxed.py
+index 1f662d0..2cf2bba 100644
+--- a/src/apk_starter/boxed.py
++++ b/src/apk_starter/boxed.py
+@@ -21,6 +21,7 @@ from functools import cache
+ from pathlib import Path
+ 
+ from . import confine, isolation, webproc
++from .dbus import Bus
+ from .paths import Paths
+ from .webproc import OBJECT, PORTAL
+ 
+@@ -31,15 +32,11 @@ SYSTEM_BUS = Path("/run/dbus/system_bus_socket")
+ @cache
+ def _portal_version(address: str) -> int:
+     """0 where nobody answers: not every system has Flatpak's own portal."""
+-    from gi.repository import Gio, GLib
+     try:
+-        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+-        answer = bus.call_sync(PORTAL, OBJECT, "org.freedesktop.DBus.Properties", "Get",
+-                               GLib.Variant("(ss)", (PORTAL, "version")), GLib.VariantType("(v)"),
+-                               Gio.DBusCallFlags.NONE, 5000, None)
+-        return answer.unpack()[0]
+-    except GLib.Error as e:
+-        print(f"apk-starter: no sandbox for each app: {e.message}", file=sys.stderr, flush=True)
++        with Bus(address, timeout=5) as bus:
++            return bus.call(PORTAL, OBJECT, "org.freedesktop.DBus.Properties", "Get", "ss", (PORTAL, "version"))[1][0]
++    except OSError as e:
++        print(f"apk-starter: no sandbox for each app: {e}", file=sys.stderr, flush=True)
+         return 0
+ 
+ 
+diff --git a/src/apk_starter/dbus.py b/src/apk_starter/dbus.py
+new file mode 100644
+index 0000000..b5553ee
+--- /dev/null
++++ b/src/apk_starter/dbus.py
+@@ -0,0 +1,218 @@
++"""A small D-Bus client for the few calls that the Starter makes while an app starts.
++
++GNOME's bindings (gi) take longer to load than all the rest of the Starter together: 0.3 s on an old server, and more
++than a second on a slow phone. Everything that shows a window or runs in the background uses them as before."""
++import os
++import socket
++import struct
++from collections.abc import Sequence
++from urllib.parse import unquote
++
++RETURN, ERROR, SIGNAL = 2, 3, 4
++PATH, INTERFACE, MEMBER, REPLY, DESTINATION, SENDER, SIGNATURE, FDS = 1, 2, 3, 5, 6, 7, 8, 9
++ALIGNED = {"y": 1, "g": 1, "v": 1, "b": 4, "u": 4, "h": 4, "s": 4, "o": 4, "a": 4, "(": 8, "{": 8}
++MAX_MESSAGE = 1 << 27
++
++
++class Error(OSError):
++    """What the other side, or the bus, says is wrong."""
++
++
++def _types(signature: str) -> list[str]:
++    """The complete types of a signature: "ua{ss}v" holds "u", "a{ss}" and "v"."""
++    out, start, depth = [], 0, 0
++    for i, c in enumerate(signature):
++        depth += (c in "({") - (c in ")}")
++        if depth == 0 and c != "a":
++            out.append(signature[start:i + 1])
++            start = i + 1
++    return out
++
++
++def _put(out: bytearray, kind: str, value) -> None:
++    c = kind[0]
++    out.extend(bytes(-len(out) % ALIGNED[c]))
++    if c == "y":
++        out.append(value)
++    elif c in "buh":
++        out.extend(struct.pack("<I", value))
++    elif c in "so":
++        raw = os.fsencode(value)
++        out.extend(struct.pack("<I", len(raw)) + raw + b"\0")
++    elif c == "g":
++        out.extend(bytes([len(value)]) + value.encode() + b"\0")
++    elif c == "v":
++        inner, content = value
++        _put(out, "g", inner)
++        _put(out, inner, content)
++    elif c == "a":
++        out.extend(bytes(4))
++        size = len(out) - 4
++        out.extend(bytes(-len(out) % ALIGNED[kind[1]]))         # not part of the length
++        start = len(out)
++        if kind == "ay":
++            out.extend(value)
++        else:
++            for item in value.items() if kind[1] == "{" else value:
++                _put(out, kind[1:], item)
++        struct.pack_into("<I", out, size, len(out) - start)
++    else:
++        for inner, item in zip(_types(kind[1:-1]), value, strict=True):
++            _put(out, inner, item)
++
++
++def _take(data: bytes, at: int, kind: str) -> tuple:
++    """(the value, where the next one may start)"""
++    c = kind[0]
++    at += -at % ALIGNED[c]
++    if c == "y":
++        return data[at], at + 1
++    if c in "buh":
++        return struct.unpack_from("<I", data, at)[0], at + 4
++    if c in "so":
++        end = at + 4 + struct.unpack_from("<I", data, at)[0]
++        return os.fsdecode(data[at + 4:end]), end + 1
++    if c == "g":
++        end = at + 1 + data[at]
++        return data[at + 1:end].decode(), end + 1
++    if c == "v":
++        inner, at = _take(data, at, "g")
++        return _take(data, at, inner)
++    if c == "a":
++        size = struct.unpack_from("<I", data, at)[0]
++        at += 4
++        at += -at % ALIGNED[kind[1]]
++        end, items = at + size, []
++        while at < end:
++            item, at = _take(data, at, kind[1:])
++            items.append(item)
++        return items, at
++    values = []
++    for inner in _types(kind[1:-1]):
++        value, at = _take(data, at, inner)
++        values.append(value)
++    return tuple(values), at
++
++
++class Bus:
++    """One connection of its own. Only one thread may use it."""
++
++    def __init__(self, address: str, timeout: float | None = None):
++        self.signals: list[tuple[str, str, tuple]] = []         # sender, member, values: what has arrived so far
++        self._serial = 0
++        self._read = bytearray()
++        self.socket = self._connect(address, timeout)
++        try:
++            self._send(b"\0AUTH EXTERNAL " + str(os.geteuid()).encode().hex().encode() + b"\r\n")
++            self._expect(b"OK ")
++            self._send(b"NEGOTIATE_UNIX_FD\r\n")
++            self._expect(b"AGREE_UNIX_FD")
++            self._send(b"BEGIN\r\n")
++            self.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
++        except BaseException:
++            self.close()
++            raise
++
++    def __enter__(self) -> "Bus":
++        return self
++
++    def __exit__(self, *_exc) -> None:
++        self.close()
++
++    def close(self) -> None:
++        self.socket.close()
++
++    @staticmethod
++    def _connect(address: str, timeout: float | None) -> socket.socket:
++        error: OSError = Error(f"not an address of a bus: {address}")
++        for one in address.split(";"):
++            kind, _, rest = one.partition(":")
++            parts = dict(p.split("=", 1) for p in rest.split(",") if "=" in p)
++            path = unquote(parts["path"]) if "path" in parts else "\0" + unquote(parts.get("abstract", ""))
++            if kind != "unix" or path == "\0":
++                continue
++            s = socket.socket(socket.AF_UNIX)
++            s.settimeout(timeout)
++            try:
++                s.connect(path)
++                return s
++            except OSError as e:
++                s.close()
++                error = e
++        raise error
++
++    def _send(self, data: bytes, fds: Sequence[int] = ()) -> None:
++        with_files = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack(f"{len(fds)}i", *fds))] if fds else []
++        sent = self.socket.sendmsg([data], with_files)
++        self.socket.sendall(data[sent:])
++
++    def _more(self) -> None:
++        if not (new := self.socket.recv(65536)):
++            raise Error("the bus closed the connection")
++        self._read += new
++
++    def _expect(self, start: bytes) -> None:
++        while b"\r\n" not in self._read:
++            self._more()
++        line, _, rest = bytes(self._read).partition(b"\r\n")
++        self._read = bytearray(rest)
++        if not line.startswith(start):
++            raise Error(f"the bus refuses: {line.decode(errors='replace')}")
++
++    def call(self, destination: str, path: str, interface: str, member: str, signature: str = "", values: Sequence = (),
++             fds: Sequence[int] = ()) -> tuple[str, tuple]:
++        """(who answered, the answer's values)"""
++        self._serial += 1
++        serial = self._serial
++        body = bytearray()
++        for kind, value in zip(_types(signature), values, strict=True):
++            _put(body, kind, value)
++        fields = [(PATH, ("o", path)), (INTERFACE, ("s", interface)), (MEMBER, ("s", member)),
++                  (DESTINATION, ("s", destination))]
++        if signature:
++            fields.append((SIGNATURE, ("g", signature)))
++        if fds:
++            fields.append((FDS, ("u", len(fds))))
++        head = bytearray(struct.pack("<cBBBII", b"l", 1, 0, 1, len(body), serial))
++        _put(head, "a(yv)", fields)
++        head.extend(bytes(-len(head) % 8))
++        self._send(bytes(head + body), fds)
++        while True:
++            kind, fields, answer = self._message()
++            if kind in (RETURN, ERROR) and fields.get(REPLY) == serial:
++                if kind == ERROR:
++                    raise Error(str(answer[0]) if answer else "the call failed")
++                return fields.get(SENDER, ""), answer
++
++    def receive(self) -> None:
++        """Waits for one message; a signal is in signals afterwards."""
++        self._message()
++
++    def pending(self) -> bool:
++        """Whether a message has arrived whole: the socket would not show it any more."""
++        return len(self._read) >= 16 and len(self._read) >= self._size()
++
++    def _size(self) -> int:
++        body, _serial, fields = struct.unpack_from("<III" if self._read[:1] == b"l" else ">III", self._read, 4)
++        size = 16 + fields + -fields % 8 + body
++        if size > MAX_MESSAGE:
++            raise Error("a message too long")
++        return size
++
++    def _message(self) -> tuple[int, dict, tuple]:
++        while not self.pending():
++            self._more()
++        size = self._size()
++        data = bytes(self._read[:size])
++        del self._read[:size]
++        if data[:1] != b"l":                                    # from a program of the other byte order: none that we ask
++            return 0, {}, ()
++        (_order, kind, _flags, _version, length, _serial, fields), _end = _take(data, 0, "(yyyyuua(yv))")
++        named = dict(fields)
++        values, at, body = [], 0, data[size - length:]
++        for one in _types(named.get(SIGNATURE, "")):
++            value, at = _take(body, at, one)
++            values.append(value)
++        if kind == SIGNAL:
++            self.signals.append((named.get(SENDER, ""), named.get(MEMBER, ""), tuple(values)))
++        return kind, named, tuple(values)
+diff --git a/src/apk_starter/webproc.py b/src/apk_starter/webproc.py
+index 5f72d78..5c4b4bd 100644
+--- a/src/apk_starter/webproc.py
++++ b/src/apk_starter/webproc.py
+@@ -9,10 +9,13 @@ which asks the Starter over the relay's socket, and the Starter asks the portal,
+ - it has no session bus, on which the portal could be asked again, and sound only as the app has it (sound.py);
+ - it has the internet only if the app has."""
+ import os
++import select
+ import socket
+ from collections.abc import Iterable, Sequence
+ from pathlib import Path
+ 
++from .dbus import Bus
++
+ PORTAL = "org.freedesktop.portal.Flatpak"
+ OBJECT = "/org/freedesktop/portal/Flatpak"
+ SANDBOX, NO_NETWORK, WATCH_BUS, EXPOSE_PIDS = 4, 8, 16, 32          # flatpak-portal's flags
+@@ -90,57 +93,41 @@ def open_exposed(expose: Iterable[tuple[str, bool]], rw: Iterable[Path], ro: Ite
+ def run(request: Request, fds: Sequence[int], exposed: tuple[list[int], list[int]], caller: socket.socket,
+         address: str) -> int:
+     """Asks the portal and waits for the end of the process: its exit status. It ends with the caller."""
+-    from gi.repository import Gio, GLib
+-    context = GLib.MainContext.new()
+-    context.push_thread_default()
+-    try:
+-        bus = Gio.DBusConnection.new_for_address_sync(
+-            address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+-            None, None)
+-        try:
+-            ended: dict[int, int] = {}
+-            bus.signal_subscribe(PORTAL, PORTAL, "SpawnExited", OBJECT, None, Gio.DBusSignalFlags.NONE,
+-                                 lambda *a: ended.update([a[5].unpack()]))
+-            files = Gio.UnixFDList.new()
+-            options = {"sandbox-flags": GLib.Variant("u", request.share)}
+-            for name, group in zip(("sandbox-expose-fd", "sandbox-expose-fd-ro"), exposed):
+-                if group:
+-                    options[name] = GLib.Variant("ah", [files.append(fd) for fd in group])
+-            # These last, so that they get the highest numbers in the portal: Flatpak 1.16.7 gives the paths new numbers
+-            # above these, and with others the process sometimes ended at once (status 255), when one was still in use
+-            handles = {number: files.append(fd) for number, fd in zip(request.forward, fds, strict=True)}
+-            if request.a11y_names:
+-                options["sandbox-a11y-own-names"] = GLib.Variant("as", request.a11y_names)
+-            arguments = GLib.Variant("(ayaaya{uh}a{ss}ua{sv})", (
+-                os.fsencode(request.directory) + b"\0", [os.fsencode(a) + b"\0" for a in request.command], handles,
+-                request.env, request.flags, options))
+-            answer, _files = bus.call_with_unix_fd_list_sync(
+-                PORTAL, OBJECT, PORTAL, "Spawn", arguments, GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, -1,
+-                files, None)
+-            pid = answer.unpack()[0]
+-            wake = GLib.unix_fd_source_new(caller.fileno(), GLib.IOCondition.IN | GLib.IOCondition.HUP)
+-            gone = []
++    with Bus(address) as bus:
++        bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", "s",
++                 [f"type='signal',sender='{PORTAL}',interface='{PORTAL}',member='SpawnExited',path='{OBJECT}'"])
++        files: list[int] = []
+ 
+-            def from_caller(*_a) -> bool:
+-                """The numbers of signals for the process; the end when it hangs up."""
+-                try:
+-                    signals = caller.recv(16, socket.MSG_DONTWAIT)
+-                except BlockingIOError:
+-                    return True
+-                except OSError:
+-                    signals = b""
+-                for number in signals:
+-                    bus.call_sync(PORTAL, OBJECT, PORTAL, "SpawnSignal", GLib.Variant("(uub)", (pid, number, True)),
+-                                  None, Gio.DBusCallFlags.NONE, -1, None)
+-                if not signals:
+-                    gone.append(True)
+-                return bool(signals)
+-            wake.set_callback(from_caller)
+-            wake.attach(context)
+-            while pid not in ended and not gone:
+-                context.iteration(True)
+-            return os.waitstatus_to_exitcode(ended[pid]) if pid in ended else 1
+-        finally:
+-            bus.close_sync(None)                                    # WATCH_BUS: the process ends with it
+-    finally:
+-        context.pop_thread_default()
++        def handles(group: Sequence[int]) -> list[int]:
++            files.extend(group)
++            return list(range(len(files) - len(group), len(files)))
++        options = {"sandbox-flags": ("u", request.share)}
++        for name, group in zip(("sandbox-expose-fd", "sandbox-expose-fd-ro"), exposed):
++            if group:
++                options[name] = ("ah", handles(group))
++        # These last, so that they get the highest numbers in the portal: Flatpak 1.16.7 gives the paths new numbers
++        # above these, and with others the process sometimes ended at once (status 255), when one was still in use
++        own = dict(zip(request.forward, handles(fds), strict=True))
++        if request.a11y_names:
++            options["sandbox-a11y-own-names"] = ("as", request.a11y_names)
++        portal, (pid,) = bus.call(PORTAL, OBJECT, PORTAL, "Spawn", "ayaaya{uh}a{ss}ua{sv}", (
++            os.fsencode(request.directory) + b"\0", [os.fsencode(a) + b"\0" for a in request.command], own,
++            request.env, request.flags, options), files)
++        while True:
++            for sender, member, values in bus.signals:
++                if sender == portal and member == "SpawnExited" and values[0] == pid:
++                    return os.waitstatus_to_exitcode(values[1])
++            bus.signals.clear()
++            if not bus.pending():
++                ready = select.select([bus.socket, caller], [], [])[0]
++                if caller in ready:
++                    try:
++                        signals = caller.recv(16)                   # the numbers of signals for the process
++                    except OSError:
++                        signals = b""
++                    if not signals:
++                        return 1                                    # it hung up. WATCH_BUS: the process ends too
++                    for number in signals:
++                        bus.call(PORTAL, OBJECT, PORTAL, "SpawnSignal", "uub", (pid, number, True))
++                    continue
++            bus.receive()
+diff --git a/tests/test_dbus.py b/tests/test_dbus.py
+new file mode 100644
+index 0000000..6db445a
+--- /dev/null
++++ b/tests/test_dbus.py
+@@ -0,0 +1,83 @@
++"""dbus.py: the Starter's own small D-Bus client."""
++import shutil
++import subprocess
++
++import pytest
++
++from apk_starter import dbus
++
++
++def both_ways(signature, *values):
++    out = bytearray()
++    for kind, value in zip(dbus._types(signature), values, strict=True):
++        dbus._put(out, kind, value)
++    back, at = [], 0
++    for kind in dbus._types(signature):
++        value, at = dbus._take(bytes(out), at, kind)
++        back.append(value)
++    assert at == len(out)
++    return back
++
++
++def test_values_come_back_as_they_were():
++    assert dbus._types("ayaaya{uh}a{ss}ua{sv}") == ["ay", "aay", "a{uh}", "a{ss}", "u", "a{sv}"]
++    assert both_ways("ayaaya{uh}a{ss}ua{sv}", b"/\0", [b"a\0", b"bcd\0"], {0: 3, 41: 4}, {"A": "ä=b", "": ""}, 20,
++                     {"fds": ("ah", [0, 1]), "flags": ("u", 5), "names": ("as", ["x"])}) == [
++        list(b"/\0"), [list(b"a\0"), list(b"bcd\0")], [(0, 3), (41, 4)], [("A", "ä=b"), ("", "")], 20,
++        [("fds", [0, 1]), ("flags", 5), ("names", ["x"])]]
++    assert both_ways("ya{sv}y", 1, {}, 2) == [1, [], 2]
++
++
++def test_the_same_bytes_as_gnomes_bindings():
++    try:
++        from gi.repository import Gio, GLib
++    except ImportError:
++        pytest.skip("no GNOME bindings for this Python")
++    values = (b"/\0", [b"atl\0", b"x.apk\0"], {0: 2, 1: 3}, {"A": "b"}, 20)
++    options = {"sandbox-flags": 5, "sandbox-expose-fd": [0, 1]}
++    made = GLib.Variant("(ayaaya{uh}a{ss}ua{sv})", (*values, {
++        "sandbox-flags": GLib.Variant("u", 5), "sandbox-expose-fd": GLib.Variant("ah", [0, 1])}))
++    message = Gio.DBusMessage.new_method_call(None, "/a", None, "B")
++    message.set_serial(1)
++    message.set_body(made)
++    blob = bytes(message.to_blob(Gio.DBusCapabilityFlags.UNIX_FD_PASSING))
++    out = bytearray()
++    for kind, value in zip(dbus._types("ayaaya{uh}a{ss}ua{sv}"),
++                           (*values, {"sandbox-flags": ("u", options["sandbox-flags"]),
++                                      "sandbox-expose-fd": ("ah", options["sandbox-expose-fd"])}), strict=True):
++        dbus._put(out, kind, value)
++    assert blob.endswith(bytes(out))
++
++
++CLIENT = """
++import os
++from apk_starter import dbus
++with dbus.Bus(os.environ["DBUS_SESSION_BUS_ADDRESS"], timeout=10) as bus:
++    D, P = "org.freedesktop.DBus", "/org/freedesktop/DBus"
++    sender, (names,) = bus.call(D, P, D, "ListNames")
++    assert sender == D and D in names
++    bus.call(D, P, D, "AddMatch", "s", ["type='signal',member='NameOwnerChanged'"])
++    bus.call(D, P, D, "RequestName", "su", ["org.example.A", 4])
++    while not any(member == "NameOwnerChanged" and values[0] == "org.example.A" for _s, member, values in bus.signals):
++        bus.receive()
++    try:
++        bus.call("org.example.Nobody", "/", "org.example.Nobody", "Hi")
++    except dbus.Error as e:
++        print("refused:", e)
++"""
++
++
++@pytest.mark.skipif(not shutil.which("dbus-run-session"), reason="no D-Bus here")
++def test_calls_signals_and_errors_on_a_real_bus(tmp_path):
++    import sys
++    from pathlib import Path
++    done = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", CLIENT], capture_output=True, text=True,
++                          timeout=30, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
++                                           "PYTHONPATH": str(Path(dbus.__file__).parent.parent)})
++    assert done.returncode == 0 and "refused:" in done.stdout, done.stderr
++
++
++def test_no_bus_is_an_error():
++    for address in ("", "unix:path=/nonexistent", "tcp:host=x"):
++        with pytest.raises(OSError):
++            dbus.Bus(address)
+-- 
+2.43.0
+

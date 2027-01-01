@@ -8,7 +8,7 @@ app that fails stays in the list.
 "Works" means that these steps worked, not that every part of the app does. The
 machines have no graphics card, so this says nothing about graphics drivers.
 
-Working now: 287 of 288 on x86 and 284 of 285 on ARM.
+Working now: 292 of 294 on x86 and 289 of 291 on ARM.
 
 ## Tools
 
@@ -19,12 +19,13 @@ Working now: 287 of 288 on x86 and 284 of 285 on ARM.
 | Amaze | 3.11.5 | works | works |
 | AndroidMic | 2.2.12 | works | works |
 | App Manager | 4.1.1 | works | works |
-| ArrowLoop | 3.5.0 | **fails**: “No jobs yet” did not appear | works |
+| ArrowLoop | 3.5.0 | works | **fails**: “No jobs yet” did not appear |
 | Athena | 2.0.3 | works | works |
 | Aurora Store | 4.8.6 | works | works |
 | AusweisApp | 2.5.5 | works | works |
 | Automation | 1.8.8 | works | works |
 | Backlog Tracker | 1.2.8 | works | works |
+| Bitcoin Wallet |  | not tested | not tested |
 | Breathly | 2.2.0 | works | works |
 | Breezy Weather | 6.2.3_freenet | works | works |
 | Broccoli | 1.4.7 | works | works |
@@ -46,9 +47,9 @@ Working now: 287 of 288 on x86 and 284 of 285 on ARM.
 | Electrum | 4.9.0 | works | works |
 | Emacs | 31.1 | works | works |
 | engender | 1.5.1 | works | works |
-| Ente Auth |  | not tested | not tested |
+| Ente Auth | 4.4.27 | works | works |
 | Etar | 1.0.59 | works | works |
-| F-Droid | 2.1.0-alpha1 | works | **fails**: “Most downloaded” did not appear |
+| F-Droid | 2.1.0-alpha1 | works | works |
 | Ferngeist | 1.8.5 | works | works |
 | FitoTrack | 16.3 | works | works |
 | Focus | 1.1.128 | works | works |
@@ -106,7 +107,7 @@ Working now: 287 of 288 on x86 and 284 of 285 on ARM.
 | OpenKeychain | 6.0.4 | works | works |
 | Openreads | 2.14.0 | works | works |
 | openScale | 3.1.5 | works | works |
-| OpenTasks |  | not tested | not tested |
+| OpenTasks | 1.4.2 | works | works |
 | OpenTracks | v4.29.1irreproducible | works | works |
 | OpenVPN for Android | 0.7.69 | works | works |
 | PaperCraft | 0.16.2 | works | works |
@@ -152,10 +153,11 @@ Working now: 287 of 288 on x86 and 284 of 285 on ARM.
 | FluffyChat | 2.12.1 | works | works |
 | Forkgram | 13.4.7.0 | works | works |
 | Jami | 20261218-01 | works | works |
-| Jitsi Meet |  | not tested | not tested |
+| Jitsi Meet | 26.5.0 | works | works |
 | K-9 Mail | 26.1 | works | works |
 | Kite | 1.0.119 | works | works |
 | Mastodon | 2.13.8 | works | works |
+| Nextcloud Services |  | not tested | not tested |
 | Nextcloud Talk | 25.2.1 | works | works |
 | ntfy | 1.26.0 | works | works |
 | Quillpad | 1.5.17 | works | works |
@@ -192,7 +194,7 @@ Working now: 287 of 288 on x86 and 284 of 285 on ARM.
 | Lecture français | 2.0 | works | works |
 | Orgzly | 1.26.0 | works | works |
 | Poet Assistant | 1.32.1 | works | works |
-| Sky Map |  | not tested | not tested |
+| Sky Map | 2.5.0:Curiosity | works | works |
 | Smouldering Durtles | 1.2.8 | works | works |
 
 ## Media
@@ -214,7 +216,7 @@ Working now: 287 of 288 on x86 and 284 of 285 on ARM.
 | LISTEN.moe | 7.0.0 | works | works |
 | LiveTempo | 1.1.4 | works | works |
 | Materialious | 1.19.5 | works | works |
-| Metronome | 6.2.0 | works | works |
+| Metronome | 6.2.0 | **fails**: the picture stands still | works |
 | MJ Gallery | 1.2.0 | works | works |
 | mpv | 2026-09-17-release | works | works |
 | Musekit | 3.1.1 | works | works |
@@ -232,7 +234,7 @@ Working now: 287 of 288 on x86 and 284 of 285 on ARM.
 | ScreenStream | 4.6.0 | works | works |
 | Seal | 1.13.1-(F-Droid) | works | works |
 | Transistor | 4.3.11 | works | works |
-| Vanilla Music |  | not tested | not tested |
+| Vanilla Music | 1.3.2 | works | works |
 | VLC | 3.7.2 | works | works |
 | Wolf Gallery | 4.1 | works | works |
 | YTDLnis | 1.9.2 | works | works |
@@ -261,7 +263,7 @@ Working now: 287 of 288 on x86 and 284 of 285 on ARM.
 | Memetro | 1.3 | works | works |
 | Organic Maps | 2026.12.26-2-FDroid | works | works |
 | OsmAnd | 5.5.4 | works | works |
-| OwnTracks |  | not tested | not tested |
+| OwnTracks | 2.6.0 | **fails**: “OpenStreetMap” did not appear | **fails**: “OpenStreetMap” did not appear |
 | Starling | 0.32.0 | works | works |
 | StreetComplete | 65.1 | works | works |
 | Trail Sense | 8.3.1 | works | works |

@@ -1,0 +1,537 @@
+From 68249f6ee7d5c2cd1e8007801817eec65185ece1 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 06:10:50 +0000
+Subject: [PATCH 9002/9002] A Flatpak sandbox for each app where the kernel has
+ no Landlock
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9tM52Dr4QLy5QenGx8
+---
+ src/apk_starter/boxed.py     | 162 +++++++++++++++++++++++++++++++++++
+ src/apk_starter/cli.py       |  13 +--
+ src/apk_starter/confine.py   |  22 ++++-
+ src/apk_starter/guard.py     |   2 +-
+ src/apk_starter/gui.py       |   4 +-
+ src/apk_starter/isolation.py |  18 ++--
+ src/apk_starter/run.py       |  14 +--
+ src/apk_starter/webproc.py   |  21 ++++-
+ tests/test_boxed.py          |  66 ++++++++++++++
+ 9 files changed, 296 insertions(+), 26 deletions(-)
+ create mode 100644 src/apk_starter/boxed.py
+ create mode 100644 tests/test_boxed.py
+
+diff --git a/src/apk_starter/boxed.py b/src/apk_starter/boxed.py
+new file mode 100644
+index 0000000..1f662d0
+--- /dev/null
++++ b/src/apk_starter/boxed.py
+@@ -0,0 +1,162 @@
++"""confine.py for a kernel without Landlock: each app in a Flatpak sandbox of its own, with the same files.
++
++Phones often have such a kernel (postmarketOS builds its own without Landlock), and there every app could read the data
++of all others. Flatpak can start a program in another sandbox that holds only what it is given (isolation.py). Here it is
++given what confine.py allows: the app's folders, the user's folders once the user has allowed them, the session bus, the
++sound server and the Starter behind the same filters, and the system bus behind a filter of its own, so that sensors,
++the modem, Bluetooth and Wi-Fi are there. WebKit's processes are started by the Starter (webproc.py).
++
++What is missing in comparison, since Flatpak cannot hand it on to such a sandbox: game controllers (/dev/input) and
++Bluetooth's own sockets. What stays open: numbers that identify the computer (confine.IDENTITY). The start takes a
++little longer. So Landlock comes first wherever the kernel has it."""
++import configparser
++import os
++import signal
++import socket
++import subprocess
++import sys
++import threading
++from collections.abc import Iterable, Mapping
++from functools import cache
++from pathlib import Path
++
++from . import confine, isolation, webproc
++from .paths import Paths
++from .webproc import OBJECT, PORTAL
++
++MIN_PORTAL = 3                  # sandbox-expose-fd
++SYSTEM_BUS = Path("/run/dbus/system_bus_socket")
++
++
++@cache
++def _portal_version(address: str) -> int:
++    """0 where nobody answers: not every system has Flatpak's own portal."""
++    from gi.repository import Gio, GLib
++    try:
++        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
++        answer = bus.call_sync(PORTAL, OBJECT, "org.freedesktop.DBus.Properties", "Get",
++                               GLib.Variant("(ss)", (PORTAL, "version")), GLib.VariantType("(v)"),
++                               Gio.DBusCallFlags.NONE, 5000, None)
++        return answer.unpack()[0]
++    except GLib.Error as e:
++        print(f"apk-starter: no sandbox for each app: {e.message}", file=sys.stderr, flush=True)
++        return 0
++
++
++def enabled(env: Mapping[str, str]) -> bool:
++    address = env.get("DBUS_SESSION_BUS_ADDRESS")
++    return (Path("/.flatpak-info").is_file() and env.get(confine.OFF_ENV) != "0" and confine.landlock_version() < 2
++            and bool(address) and _portal_version(address) >= MIN_PORTAL)
++
++
++class Process:
++    """What run.py uses of a Popen, for a program that the portal starts."""
++
++    def __init__(self, request: webproc.Request, exposed: tuple[list[int], list[int]], address: str):
++        self.returncode: int | None = None
++        self._ours, theirs = socket.socketpair()
++        read, write = os.pipe()
++        self.stdout = open(read, "rb", buffering=0)
++        nothing = os.open("/dev/null", os.O_RDONLY | os.O_CLOEXEC)
++
++        def wait() -> None:
++            status = 1
++            try:
++                status = webproc.run(request, (nothing, write, write), exposed, theirs, address)
++            except Exception as e:                              # of D-Bus: the portal says why there is no sandbox
++                os.write(write, f"apk-starter: {e}\n".encode())
++            finally:
++                for fd in (nothing, write, *exposed[0], *exposed[1]):
++                    os.close(fd)
++                self.returncode = status
++        self._thread = threading.Thread(target=wait, daemon=True)
++        self._thread.start()
++
++    def poll(self) -> int | None:
++        return self.returncode
++
++    def wait(self, timeout: float | None = None) -> int:
++        self._thread.join(timeout)
++        if self.returncode is None:
++            raise subprocess.TimeoutExpired("app", timeout or 0)
++        return self.returncode
++
++    def send_signal(self, number: int) -> None:
++        self._ours.send(bytes([number]))
++
++    def terminate(self) -> None:
++        self.send_signal(signal.SIGTERM)
++
++    def kill(self) -> None:
++        self.send_signal(signal.SIGKILL)
++
++
++class Boxed(confine.Confined):
++    """start() asks Flatpak's portal for the sandbox; nothing is applied to the process itself."""
++
++    def __init__(self, paths: Paths, *args, **kwargs):
++        super().__init__(paths, *args, **kwargs)
++        self.system = self.bus.with_suffix(".system")
++        self._system_proxy = None
++        self._user: list[tuple[Path, int]] = []
++
++    def _close_in(self) -> None:
++        if self._proxy is None:
++            raise OSError("no session bus for the app's sandbox")
++        if SYSTEM_BUS.is_socket():
++            self._system_proxy = self._filter_bus(f"unix:path={SYSTEM_BUS}", self.system, system_rules())
++        self._user = self._user_rules()
++
++    def renew(self, denied: Iterable[str]) -> None:
++        self.denied = tuple(denied)
++        self._prepare_home(self._desktop_config())
++        self._user = self._user_rules()
++
++    def request(self, cmd: list[str], env: Mapping[str, str]) -> webproc.Request:
++        rw, ro = self._folders()
++        rw += [self.relay, self.bus]
++        rw += [socket for socket, there in ((self.sound, self._sound), (self.system, self._system_proxy)) if there]
++        rw += [p for p, rights in self._user if rights == confine.ALL]
++        ro += [p for p, rights in self._user if rights != confine.ALL]
++        ro = [p for p in ro if not p.is_relative_to(self.paths.prefix)]         # /app is there anyway
++        out = ["--sandbox", "--sandbox-flag=share-display", "--sandbox-flag=share-gpu"]
++        if self._sound is None:
++            out.append("--sandbox-flag=share-sound")
++        out += [f"--sandbox-expose-path={p}" for p in rw] + [f"--sandbox-expose-path-ro={p}" for p in ro]
++        out += [f"--env={k}={v}" for k, v in env.items()]
++        return webproc.Request([*out, *cmd], confine.online(self.info))
++
++    def start(self, cmd: list[str], *, env: Mapping[str, str], **_popen) -> "Process":
++        """In place of subprocess.Popen() (run.py)."""
++        request = self.request(cmd, env)
++        return Process(request, webproc.open_exposed(request.expose, [Path(p) for p, write in request.expose if write],
++                                                     [Path(p) for p, _write in request.expose]),
++                       self.env["DBUS_SESSION_BUS_ADDRESS"])
++
++    def child_env(self, env: Mapping[str, str]) -> dict[str, str]:
++        out = super().child_env(env)
++        for name in isolation.NOT_INHERITED - {"DBUS_SESSION_BUS_ADDRESS", "PULSE_SERVER", isolation.RELAY_ENV}:
++            out.pop(name, None)                 # Flatpak sets them for the new sandbox
++        if self._sound is None:
++            out.pop("PULSE_SERVER", None)
++        if self._system_proxy is not None:
++            out["DBUS_SYSTEM_BUS_ADDRESS"] = f"unix:path={self.system}"
++        return out
++
++    def close(self) -> None:
++        super().close()
++        if self._system_proxy is not None:
++            process, ready = self._system_proxy
++            os.close(ready)                     # the proxy ends with it
++            process.wait()
++            self._system_proxy = None
++            self.system.unlink(missing_ok=True)
++
++
++def system_rules() -> list[str]:
++    """What the Flatpak may do on the system bus: its manifest."""
++    info = configparser.ConfigParser(delimiters=("=",), interpolation=None)
++    info.optionxform = str
++    info.read("/.flatpak-info", encoding="utf-8")
++    policies = info["System Bus Policy"].items() if info.has_section("System Bus Policy") else ()
++    return ["--filter", *(f"--{policy}={name}" for name, policy in policies if policy in ("see", "talk", "own"))]
+diff --git a/src/apk_starter/cli.py b/src/apk_starter/cli.py
+index ece6637..51ff436 100644
+--- a/src/apk_starter/cli.py
++++ b/src/apk_starter/cli.py
+@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlsplit
+ from .apkinfo import PACKAGE_RE, ApkInfo, read_apk_info, read_icon
+ from .errors import ApkError, NoMenuEntry, SignatureConflict, StarterError, UsageError, describe_error
+ from .i18n import _
+-from . import alarms, androidroot, confine, dexopt, diag, i18n, isolation, shaders, splits
++from . import alarms, androidroot, boxed, confine, dexopt, diag, i18n, isolation, shaders, splits
+ from .microg import GMS, SERVICES
+ from .permissions import MICROPHONE, OPTIONS, asked_groups, denied_permissions, is_open
+ from .launch import (DEFAULT_SIZE, build_command, build_env, cached_apk_info, choose_graphics, parse_size, prepare_apk,
+@@ -781,17 +781,19 @@ def _start(paths: Paths, args, level: str | None, into: Path | None, tail: list[
+         with contextlib.suppress(OSError):
+             paths.started(info.package).touch()
+     ending = threading.Event()
++    # without Landlock in the kernel (phones with postmarketOS) a Flatpak sandbox for each app does the same
++    box = debug_dir is None and not isolation.enabled(env) and boxed.enabled(env)
+ 
+     def in_background() -> None:
+         ending.wait(COMPILE_DELAY_S)
+-        if confine.enabled(env):
++        if confine.enabled(env) or box:
+             shaders.make(paths, child_env)              # for the next app's first start
+         _compile_later(paths, env, later)
+     background = threading.Thread(target=in_background, daemon=True)
+     background.start()
+     ended: dict = {}
+     try:
+-        apart = debug_dir is None and not isolation.enabled(env) and confine.enabled(env)
++        apart = debug_dir is None and not isolation.enabled(env) and (box or confine.enabled(env))
+         if not args.alarm and info.target_sdk is not None and info.target_sdk < 23:
+             _allow_first(paths, info, env, apart)
+         denied = _ask_later(paths, info, child_env, apart)
+@@ -805,11 +807,12 @@ def _start(paths: Paths, args, level: str | None, into: Path | None, tail: list[
+             opened = [Path(unquote(urlsplit(a[6:]).path)) for a in atl_args if a.startswith("--uri=file:")]
+             def microphone() -> bool:              # asked for each recording: the user may change it meanwhile
+                 return MICROPHONE in load_settings(paths.settings()).app(info.package).allowed
+-            with confine.Confined(paths, info, app_id, env, denied, opened, child_env, microphone) as confined:
++            kind = boxed.Boxed if box else confine.Confined
++            with kind(paths, info, app_id, env, denied, opened, child_env, microphone) as confined:
+                 def renew() -> tuple[dict[str, str], Callable[[], None] | None]:
+                     confined.renew(_ask_later(paths, info, child_env, True))
+                     return confined.child_env(child_env), confined.apply
+-                rc = run_atl(cmd, confined.child_env(child_env), None, {}, ended, confined.apply, renew)
++                rc = run_atl(cmd, confined.child_env(child_env), None, {}, ended, confined.apply, renew, confined.start)
+         else:
+             rc = run_atl(cmd, child_env, None, {}, ended)
+         _tell_crash(env, info.label, rc, ended.get("gpu_lost", False), ended.get("itself", False))
+diff --git a/src/apk_starter/confine.py b/src/apk_starter/confine.py
+index e8ec130..a5a53dd 100644
+--- a/src/apk_starter/confine.py
++++ b/src/apk_starter/confine.py
+@@ -210,6 +210,7 @@ def app_folder(info: ApkInfo) -> str:
+ 
+ class Confined(isolation.Sandbox):
+     """For one start of an app: its folders, the socket to the Starter, and apply() for the new process."""
++    start = subprocess.Popen                    # what starts the app
+ 
+     def __init__(self, paths: Paths, info: ApkInfo, app_id: str, env: Mapping[str, str], denied: Iterable[str],
+                  files: Iterable[Path] = (), graphics: Mapping[str, str] | None = None,
+@@ -244,6 +245,9 @@ class Confined(isolation.Sandbox):
+         self._start_relay()
+         if self._proxy is not None and (real := sound.server(self.env)) is not None:
+             self._sound = sound.Sound(self.sound, real, self.microphone)
++        self._close_in()
++
++    def _close_in(self) -> None:
+         if self._proxy is not None and landlock_version() < SOCKETS:
+             self._guard = guard.Guard(self._closed(), self.sockets, (self.bus, self.relay, self.sound))
+         self.apply = self._prepare(self._rules())
+@@ -306,12 +310,17 @@ class Confined(isolation.Sandbox):
+         lines = [l for l in config.read_text(encoding="utf-8").splitlines() if "XDG_DOWNLOAD_DIR" not in l]
+         config.write_text("\n".join([*lines, f'XDG_DOWNLOAD_DIR="{own}"', ""]), encoding="utf-8")
+ 
+-    def _rules(self) -> list[tuple[Path, int]]:
++    def _folders(self) -> tuple[list[Path], list[Path]]:
++        """The app's own folders and what it shares with all apps: (to write, to read)."""
+         rw, ro, _rw_try, _ro_try = self.exposed()
+         ro += [self.paths.cache_home / "fontconfig", androidroot.shared(self.paths)]
+         home = Path(self.env.get("HOME", "/"))
+-        ro += [*self._desktop_config().values(), home / ".themes", home / ".local/share/themes"]
+-        code = Path(__file__).resolve().parent.parent
++        ro += [*self._desktop_config().values(), home / ".themes", home / ".local/share/themes",
++               Path(__file__).resolve().parent.parent, *self.files]
++        return rw, ro
++
++    def _rules(self) -> list[tuple[Path, int]]:
++        rw, ro = self._folders()
+         rules = _system()
+         # An older Flatpak gives all devices where a newer one gives the game controllers. The camera only comes
+         # through the desktop, which asks the user
+@@ -323,10 +332,15 @@ class Confined(isolation.Sandbox):
+         rules += [(node, ALL) for node in Path("/dev/snd").glob("*") if may_record or not RECORDS.fullmatch(node.name)]
+         # GLib and GTK read what the Flatpak may do; without it GLib says that there is no network
+         ro.append(Path("/.flatpak-info"))
+-        rules += [(p, READ) for p in [*ro, code, *self.files]] + [(p, ALL) for p in rw]
++        rules += [(p, READ) for p in ro] + [(p, ALL) for p in rw]
+         if self._proxy is not None and self._guard is None:
+             rules += [(p, CONNECT) for p in (self.bus, self.relay, self.sound, Path("/tmp/.X11-unix"),
+                                              *_sockets((Path("/run"), Path(self.env.get("XDG_RUNTIME_DIR", "/run"))), self._closed()))]
++        return rules + self._user_rules()
++
++    def _user_rules(self) -> list[tuple[Path, int]]:
++        """The user's folders, as the app is allowed them."""
++        rules: list[tuple[Path, int]] = []
+         for name, folder in self._user_dirs().items():
+             if name not in MEDIA or not folder.is_dir():
+                 continue
+diff --git a/src/apk_starter/guard.py b/src/apk_starter/guard.py
+index 6a1e8a1..2a6739b 100644
+--- a/src/apk_starter/guard.py
++++ b/src/apk_starter/guard.py
+@@ -51,8 +51,8 @@ class Guard:
+         threading.Thread(target=self._listeners, daemon=True).start()
+ 
+     def close(self) -> None:
++        self._ours.shutdown(socket.SHUT_RDWR)       # first: the thread closes it once the other end is gone
+         self.childs.close()
+-        self._ours.shutdown(socket.SHUT_RDWR)
+ 
+     def hand_over(self, listener: int) -> None:
+         """In the app's process, before exec()."""
+diff --git a/src/apk_starter/gui.py b/src/apk_starter/gui.py
+index 15d23b6..14f1715 100644
+--- a/src/apk_starter/gui.py
++++ b/src/apk_starter/gui.py
+@@ -9,7 +9,7 @@ import threading
+ from collections.abc import Callable, Mapping
+ from pathlib import Path
+ 
+-from . import aurora, confine, dexopt, diag, microg, permissions, splits, theme
++from . import aurora, boxed, confine, dexopt, diag, microg, permissions, splits, theme
+ from .cli import (APP_ID, ENTRY_PREFIX, add_menu_entry, clear_data, has_menu_entry, install_files, lang_from_env,
+                   microg_hint, native_notice, prepare_all, remove_app, remove_menu_entry, setup_microg, VERSION)
+ from .apkinfo import read_apk_info
+@@ -835,7 +835,7 @@ class Window(Gtk.ApplicationWindow):
+             row = Gtk.Box(spacing=12)
+             row.append(label(_(permissions.LABELS[key]), hexpand=True))
+             on = key not in app.denied
+-            if key in permissions.asked_groups(confine.enabled(self.env)):      # until the user allows it
++            if key in permissions.asked_groups(confine.enabled(self.env) or boxed.enabled(self.env)):      # until the user allows it
+                 on = key in app.allowed
+             sw = Gtk.Switch(active=on, valign=Gtk.Align.CENTER)
+             sw.connect("notify::active", switched, r.package, key)
+diff --git a/src/apk_starter/isolation.py b/src/apk_starter/isolation.py
+index 08041ca..35131b4 100644
+--- a/src/apk_starter/isolation.py
++++ b/src/apk_starter/isolation.py
+@@ -225,21 +225,27 @@ class Sandbox:
+ 
+     def _start_proxy(self) -> None:
+         bus = self.env.get("DBUS_SESSION_BUS_ADDRESS")
++        if bus and (started := self._filter_bus(bus, self.bus, self.bus_rules())) is not None:
++            self._proxy, self._proxy_ready = started
++
++    def _filter_bus(self, bus: str, listen: Path, rules: list[str]) -> tuple[subprocess.Popen, int] | None:
++        """A filter in front of a bus: its process and the pipe it ends with. None without the program."""
+         ours = self.paths.prefix / "libexec/apk-starter" / PROXY     # why: see the Flatpak's manifest
+         proxy = str(ours) if ours.exists() else shutil.which(PROXY)
+-        if not bus or proxy is None:
+-            return
+-        rules = self.bus_rules()
++        if proxy is None:
++            return None
+         r, w = os.pipe()
+         try:
+-            self._proxy = subprocess.Popen([proxy, f"--fd={w}", bus, str(self.bus), *rules], pass_fds=(w,),
+-                                           stdin=subprocess.DEVNULL)
++            process = subprocess.Popen([proxy, f"--fd={w}", bus, str(listen), *rules], pass_fds=(w,),
++                                       stdin=subprocess.DEVNULL)
+         finally:
+             os.close(w)
+-        self._proxy_ready = r
+         if os.read(r, 1) != b"x":                  # it writes one byte when it listens
++            os.close(r)
++            process.wait()
+             self.close()
+             raise OSError("xdg-dbus-proxy did not start")
++        return process, r
+ 
+     def _start_relay(self) -> None:
+         srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
+diff --git a/src/apk_starter/run.py b/src/apk_starter/run.py
+index 942d460..bbe0521 100644
+--- a/src/apk_starter/run.py
++++ b/src/apk_starter/run.py
+@@ -96,12 +96,14 @@ def _emit_stderr(chunk: bytes) -> None:
+ 
+ def run_atl(cmd: list[str], env: dict[str, str], log: Path | None, header: dict[str, str],
+             ended: dict | None = None, confine: Callable[[], None] | None = None,
+-            renew: Callable[[], tuple[dict[str, str], Callable[[], None] | None]] | None = None) -> int:
++            renew: Callable[[], tuple[dict[str, str], Callable[[], None] | None]] | None = None,
++            start: Callable[..., subprocess.Popen] = subprocess.Popen) -> int:
+     """ATL's exit status (128+N for signal N, also when ART reported a fatal signal N and then hard-exited);
+     `ended` gets "gpu_lost": True if the graphics driver reported a lost GPU, and "itself": True if
+     the app called System.exit();
+     `confine` runs in the new process before ATL (confine.py);
+-    `renew` gives the environment and `confine` anew when the app starts again: the user may have allowed more."""
++    `renew` gives the environment and `confine` anew when the app starts again: the user may have allowed more;
++    `start` takes the place of Popen() (boxed.py)."""
+     logf = None
+     if log is not None:
+         try:
+@@ -116,7 +118,7 @@ def run_atl(cmd: list[str], env: dict[str, str], log: Path | None, header: dict[
+     restarts = 0
+     while True:
+         seen: dict = {}
+-        rc, last = _run_once(cmd, env, log, logf, seen, confine)
++        rc, last = _run_once(cmd, env, log, logf, seen, confine, start)
+         if rc != EXIT_RESTART or restarts == MAX_RESTARTS:
+             break
+         restarts += 1
+@@ -153,14 +155,14 @@ def run_atl(cmd: list[str], env: dict[str, str], log: Path | None, header: dict[
+ 
+ 
+ def _run_once(cmd: list[str], env: dict[str, str], log: Path | None, logf, seen: dict,
+-              confine: Callable[[], None] | None = None) -> tuple[int, bytes]:
++              confine: Callable[[], None] | None = None,
++              start: Callable[..., subprocess.Popen] = subprocess.Popen) -> tuple[int, bytes]:
+     """One ATL process: its exit status (negative: the signal) and the last byte of its output; `seen` gets
+     the fatal signal ART reported and whether the GPU was lost. The output goes on to stderr (and the log)."""
+     try:
+         # As on Android, where apps start in "/": Tuta finds its page only there, and the home folder's name is no app's
+         # business
+-        proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+-                                preexec_fn=confine, cwd="/")
++        proc = start(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=confine, cwd="/")
+     except FileNotFoundError:
+         if logf:
+             logf.close()
+diff --git a/src/apk_starter/webproc.py b/src/apk_starter/webproc.py
+index fbde090..5f72d78 100644
+--- a/src/apk_starter/webproc.py
++++ b/src/apk_starter/webproc.py
+@@ -102,11 +102,13 @@ def run(request: Request, fds: Sequence[int], exposed: tuple[list[int], list[int
+             bus.signal_subscribe(PORTAL, PORTAL, "SpawnExited", OBJECT, None, Gio.DBusSignalFlags.NONE,
+                                  lambda *a: ended.update([a[5].unpack()]))
+             files = Gio.UnixFDList.new()
+-            handles = {number: files.append(fd) for number, fd in zip(request.forward, fds, strict=True)}
+             options = {"sandbox-flags": GLib.Variant("u", request.share)}
+             for name, group in zip(("sandbox-expose-fd", "sandbox-expose-fd-ro"), exposed):
+                 if group:
+                     options[name] = GLib.Variant("ah", [files.append(fd) for fd in group])
++            # These last, so that they get the highest numbers in the portal: Flatpak 1.16.7 gives the paths new numbers
++            # above these, and with others the process sometimes ended at once (status 255), when one was still in use
++            handles = {number: files.append(fd) for number, fd in zip(request.forward, fds, strict=True)}
+             if request.a11y_names:
+                 options["sandbox-a11y-own-names"] = GLib.Variant("as", request.a11y_names)
+             arguments = GLib.Variant("(ayaaya{uh}a{ss}ua{sv})", (
+@@ -118,7 +120,22 @@ def run(request: Request, fds: Sequence[int], exposed: tuple[list[int], list[int
+             pid = answer.unpack()[0]
+             wake = GLib.unix_fd_source_new(caller.fileno(), GLib.IOCondition.IN | GLib.IOCondition.HUP)
+             gone = []
+-            wake.set_callback(lambda *_a: gone.append(True) or False)
++
++            def from_caller(*_a) -> bool:
++                """The numbers of signals for the process; the end when it hangs up."""
++                try:
++                    signals = caller.recv(16, socket.MSG_DONTWAIT)
++                except BlockingIOError:
++                    return True
++                except OSError:
++                    signals = b""
++                for number in signals:
++                    bus.call_sync(PORTAL, OBJECT, PORTAL, "SpawnSignal", GLib.Variant("(uub)", (pid, number, True)),
++                                  None, Gio.DBusCallFlags.NONE, -1, None)
++                if not signals:
++                    gone.append(True)
++                return bool(signals)
++            wake.set_callback(from_caller)
+             wake.attach(context)
+             while pid not in ended and not gone:
+                 context.iteration(True)
+diff --git a/tests/test_boxed.py b/tests/test_boxed.py
+new file mode 100644
+index 0000000..68b4811
+--- /dev/null
++++ b/tests/test_boxed.py
+@@ -0,0 +1,66 @@
++"""boxed.py: what goes into an app's sandbox where the kernel has no Landlock."""
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++from apk_starter import boxed, webproc
++from apk_starter.paths import Paths
++
++P = "android.permission."
++
++
++@pytest.fixture
++def box(tmp_path):
++    def make(permissions, denied=()):
++        paths = Paths(tmp_path / "data", tmp_path / "cache", Path("/app"))
++        config = tmp_path / ".config"
++        config.mkdir(exist_ok=True)
++        (config / "user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Downloads"\nXDG_PICTURES_DIR="$HOME/Pictures"\n')
++        for name in ("Downloads", "Pictures"):
++            (tmp_path / name).mkdir(exist_ok=True)
++        info = SimpleNamespace(package="org.a", label="A", web_page=False, permissions=[P + p for p in permissions])
++        env = {"HOME": str(tmp_path), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/real/bus", "WAYLAND_DISPLAY": "w"}
++        made = boxed.Boxed(paths, info, "id", env, [P + p for p in denied])
++        for folder in (paths.data("org.a"), paths.data("org.b"), made.sockets):
++            folder.mkdir(parents=True, exist_ok=True)
++        made._prepare_home({})
++        made.renew(made.denied)
++        return made
++    return make
++
++
++def given(made):
++    request = made.request(["atl", "x.apk"], made.child_env({"ATL_X": "1", "WAYLAND_DISPLAY": "w"}))
++    assert request.command == ["atl", "x.apk"] and request.flags & webproc.SANDBOX
++    write, read = ([path for path, may_write in request.expose if may_write is kind] for kind in (True, False))
++    return request, write, read
++
++
++def test_only_the_apps_own_folders(box, tmp_path):
++    made = box(["INTERNET"])
++    request, write, read = given(made)
++    assert str(made.paths.data("org.a")) in write
++    assert str(tmp_path / "Downloads/A") in write                   # its own folder in Downloads
++    assert not {str(tmp_path / n) for n in ("Downloads", "Pictures")} & {*write, *read}
++    assert not any("org.b" in path for path in write + read)
++    assert not request.flags & webproc.NO_NETWORK
++    assert request.env["ATL_X"] == "1" and "WAYLAND_DISPLAY" not in request.env
++
++
++def test_the_users_folders_only_once_allowed(box, tmp_path):
++    made = box(["READ_EXTERNAL_STORAGE"], denied=["READ_EXTERNAL_STORAGE"])
++    assert str(tmp_path / "Pictures") not in given(made)[2]
++    made.renew(())
++    _request, write, read = given(made)
++    assert str(tmp_path / "Pictures") in read and str(tmp_path / "Pictures") not in write
++    assert str(tmp_path / "Downloads") in write
++
++
++def test_no_internet_without_the_permission(box):
++    assert given(box([]))[0].flags & webproc.NO_NETWORK
++
++
++def test_without_a_filter_for_the_bus_nothing_starts(box):
++    with pytest.raises(OSError):
++        box([])._close_in()
