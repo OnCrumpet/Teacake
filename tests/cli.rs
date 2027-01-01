@@ -3,6 +3,7 @@
 
 use std::{
     fs,
+    io::Read,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Output},
@@ -34,6 +35,8 @@ const ADB: &str = r#"#!/bin/sh
 echo "adb $*" >>"$HOME/calls"
 case "$*" in
 *absent*) echo "Failure [DELETE_FAILED_INTERNAL_ERROR]"; exit 1 ;;
+*"pm path"*) echo package:/data/app/hello/base.apk; exit ;;
+*unzip*) [ ! -f "$HOME/manifest" ] || cat "$HOME/manifest"; exit ;;
 esac
 echo Success
 "#;
@@ -579,13 +582,53 @@ fn lists_droidlooms_apps_without_starting_it() {
     let computer = droidloom();
     let menu = computer.path(".local/share/applications");
     fs::create_dir_all(&menu).unwrap();
-    let entry = "[Desktop Entry]\nName=Hello\nX-Droidloom-Package=org.example.hello\n";
+    let entry =
+        "[Desktop Entry]\nName=Hello\nIcon=droidloom-1\nX-Droidloom-Package=org.example.hello\n";
     fs::write(menu.join("hello.desktop"), entry).unwrap();
     fs::write(menu.join("other.desktop"), "[Desktop Entry]\nName=Other\n").unwrap();
     let (_, answer) = computer.json(&["list", "--no-start"]);
-    let hello = serde_json::json!([{"package": "org.example.hello", "label": "Hello", "engine": "droidloom"}]);
-    assert_eq!(answer["data"], hello);
-    assert!(computer.calls().is_empty(), "Android was started");
+    let hello = |icon: Value, game: Value| {
+        serde_json::json!([{"package": "org.example.hello", "label": "Hello",
+            "engine": "droidloom", "icon": icon, "game": game}])
+    };
+    assert_eq!(answer["data"], hello(Value::Null, Value::Null));
+    let starts = ["start", "applications", "launch"];
+    let calls = computer.calls();
+    assert!(
+        !calls.iter().any(|c| starts.iter().any(|s| c.contains(s))),
+        "Android was started: {calls:?}"
+    );
+
+    let icons = computer.path(".local/share/icons/hicolor/128x128/apps");
+    fs::create_dir_all(&icons).unwrap();
+    let icon = icons.join("droidloom-1.png");
+    fs::write(&icon, "").unwrap();
+    fs::write(computer.path("manifest"), game_manifest()).unwrap();
+    let game = hello(icon.to_str().into(), true.into());
+    assert_eq!(computer.json(&["list", "--no-start"]).1["data"], game);
+    computer.calls();
+    // Android is asked once only.
+    assert_eq!(computer.json(&["list", "--no-start"]).1["data"], game);
+    assert!(computer.calls().is_empty());
+    assert_eq!(computer.json(&["list"]).1["data"], game);
+}
+
+/// The test app's manifest, with its one yes-or-no attribute made into isGame.
+fn game_manifest() -> Vec<u8> {
+    let file = fs::File::open(fixture("hello.apk")).unwrap();
+    let mut zip = zip::ZipArchive::new(file).unwrap();
+    let mut manifest = Vec::new();
+    zip.by_name("AndroidManifest.xml")
+        .unwrap()
+        .read_to_end(&mut manifest)
+        .unwrap();
+    let (extract_native_libs, is_game) = (0x0101_04ea_u32, 0x0101_03f4_u32);
+    let at = manifest
+        .windows(4)
+        .position(|bytes| bytes == extract_native_libs.to_le_bytes())
+        .unwrap();
+    manifest[at..at + 4].copy_from_slice(&is_game.to_le_bytes());
+    manifest
 }
 
 /// Market offers Install for it then, not Open.

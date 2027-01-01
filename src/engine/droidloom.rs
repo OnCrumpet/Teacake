@@ -14,9 +14,10 @@ use std::{
 use serde_json::Value;
 
 use super::{Engine, Installed, Services, State, abis, output, program, said};
-use crate::app::AppFile;
+use crate::app::{AppFile, valid_package};
 use crate::desktop;
 use crate::error::{Code, Error, Result};
+use crate::res;
 
 /// The name `adb devices -l` shows, which outlives address changes.
 const DEVICE: &str = "device:droidloom";
@@ -336,7 +337,13 @@ impl Engine for Droidloom {
         let answer = self.ctl(Code::General, |c| {
             c.arg("applications");
         })?;
-        Ok(applications(&answer))
+        let mut apps = applications(&answer);
+        let known = self.known()?;
+        for app in &mut apps {
+            let entry = known.iter().find(|entry| entry.package == app.package);
+            app.icon = entry.and_then(|entry| entry.icon.clone());
+        }
+        Ok(apps)
     }
 
     /// Droidloom keeps a menu entry for each app, and follows installations and
@@ -348,6 +355,37 @@ impl Engine for Droidloom {
         apps.sort_by(|a, b| a.package.cmp(&b.package));
         apps.dedup_by(|a, b| a.package == b.package);
         Ok(apps)
+    }
+
+    fn is_game(&self, package: &str) -> Option<bool> {
+        if !valid_package(package) || !self.running() {
+            return None;
+        }
+        let adb = Adb(program("adb")?);
+        let files = adb
+            .run(Code::General, |c| {
+                c.args(["shell", "pm", "path", package]);
+            })
+            .ok()?;
+        let base = files
+            .lines()
+            .filter_map(|line| line.strip_prefix("package:"))
+            .find(|path| {
+                path.ends_with("/base.apk") && !path.contains([' ', '\'', '"', '$', ';'])
+            })?;
+        // Only the manifest, as the whole app can have gigabytes.
+        let mut command = Command::new(&adb.0);
+        command.args([
+            "-s",
+            DEVICE,
+            "exec-out",
+            "unzip",
+            "-p",
+            base,
+            "AndroidManifest.xml",
+        ]);
+        let manifest = output(&mut command, Code::General).ok()?;
+        Some(res::manifest(&manifest.stdout)?.game)
     }
 
     /// Droidloom updates itself with the system's packages.
@@ -387,6 +425,9 @@ fn of_entry(text: &str) -> Option<Installed> {
     Some(Installed {
         package: value("X-Droidloom-Package=")?.to_owned(),
         label: value("Name=")?.replace("\\\\", "\\"),
+        icon: value("Icon=")
+            .filter(|name| name.starts_with("droidloom-") && !name.contains('/'))
+            .and_then(desktop::icon),
     })
 }
 
@@ -400,6 +441,7 @@ fn applications(answer: &Value) -> Vec<Installed> {
             Some(Installed {
                 package: app["package"].as_str()?.to_owned(),
                 label: app["name"].as_str()?.to_owned(),
+                icon: None,
             })
         })
         .collect();

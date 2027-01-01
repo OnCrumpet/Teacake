@@ -69,8 +69,14 @@ again, by the same signer only. A later `uninstall` without it removes that too.
 An app that was installed in APK Starter with Teacake's fixes never starts in one
 without them: `open`, `launch` and its menu entry then fail with `no_engine`.
 
-**`list [--no-start]`** returns `[{"package", "label", "engine"}]`. It starts
-Droidloom if that is installed and stopped. With `--no-start` it reads the menu
+**`list [--no-start]`** returns `[{"package", "label", "engine", "icon", "game"}]`:
+
+- `icon`: the path of a PNG on this computer, or null
+- `game`: whether the app calls itself a game, by its Android category or the older
+  `isGame` flag. Null while that is not known: for an app in Droidloom it is read
+  once while Android runs, and remembered
+
+It starts Droidloom if that is installed and stopped. With `--no-start` it reads the menu
 entries that Droidloom keeps for its apps instead. That is quick enough to ask
 again every second or two, for example to see when an app from Google Play is
 there. Nothing changes in Android while it is stopped, so the answer holds then

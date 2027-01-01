@@ -33,6 +33,8 @@ pub enum EngineId {
 pub struct Installed {
     pub package: String,
     pub label: String,
+    /// A PNG on this computer, where there is one.
+    pub icon: Option<PathBuf>,
 }
 
 /// What an engine has for apps that use Google's services.
@@ -78,6 +80,9 @@ pub trait Engine {
     fn known(&self) -> Result<Vec<Installed>> {
         self.installed()
     }
+    /// Whether the installed app calls itself a game, where that can be told
+    /// now without starting anything.
+    fn is_game(&self, package: &str) -> Option<bool>;
     /// The installed app's own file, for an engine that leaves it to this
     /// program to compare the signers of an update.
     fn installed_file(&self, _package: &str) -> Option<PathBuf> {

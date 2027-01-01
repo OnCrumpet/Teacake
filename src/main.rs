@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, valid_package};
 use crate::desktop::Progress;
-use crate::engine::{EngineId, Services, State, google_play};
+use crate::engine::{EngineId, Installed, Services, State, google_play};
 use crate::error::{Code, Error, Result};
 use crate::store::Store;
 
@@ -210,17 +210,23 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
                 } else {
                     engine.installed()?
                 };
-                for app in installed {
-                    apps.push((id, app));
+                let games = games(&store, id, engine.as_ref(), &installed);
+                for (app, game) in installed.into_iter().zip(games) {
+                    apps.push((id, app, game));
                 }
             }
             let text: Vec<String> = apps
                 .iter()
-                .map(|(id, app)| format!("{}\t{}\t{}", app.package, app.label, id.label()))
+                .map(|(id, app, _)| format!("{}\t{}\t{}", app.package, app.label, id.label()))
                 .collect();
             let data: Vec<Value> = apps
                 .iter()
-                .map(|(id, app)| json!({"package": app.package, "label": app.label, "engine": id}))
+                .map(|(id, app, game)| {
+                    let mut data = json!(app);
+                    data["engine"] = json!(id);
+                    data["game"] = json!(game);
+                    data
+                })
                 .collect();
             Ok((json!(data), text.join("\n")))
         }
@@ -372,6 +378,39 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             Ok((json!({"engine": choice, "package": app}), String::new()))
         }
     }
+}
+
+/// Whether each of these apps is a game, where that is known.
+fn games(
+    store: &Store,
+    id: EngineId,
+    engine: &dyn engine::Engine,
+    apps: &[Installed],
+) -> Vec<Option<bool>> {
+    if id != EngineId::Droidloom {
+        return apps
+            .iter()
+            .map(|app| engine.is_game(&app.package))
+            .collect();
+    }
+    let before = store.games();
+    let games: Vec<Option<bool>> = apps
+        .iter()
+        .map(|app| {
+            let known = before.get(&app.package).copied();
+            known.or_else(|| engine.is_game(&app.package))
+        })
+        .collect();
+    // Only what is there now: the next app of that name can be another one.
+    let now = apps
+        .iter()
+        .zip(&games)
+        .filter_map(|(app, game)| Some((app.package.clone(), (*game)?)))
+        .collect();
+    if now != before {
+        store.save_games(&now);
+    }
+    games
 }
 
 /// An installed engine, for people.

@@ -274,6 +274,11 @@ fn read_manifest(path: &Path) -> Result<(res::Manifest, BTreeSet<String>)> {
     Ok((manifest, abis))
 }
 
+/// Whether the installed app in this file calls itself a game.
+pub fn is_game(path: &Path) -> Option<bool> {
+    Some(read_manifest(path).ok()?.0.game)
+}
+
 type Unpacked = (Vec<PathBuf>, Vec<(String, PathBuf)>);
 
 fn unpack(zip: &mut ZipArchive<File>, source: &Path, folder: &Path) -> Result<Unpacked> {

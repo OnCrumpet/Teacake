@@ -14,7 +14,7 @@ use std::{
 };
 
 use super::{Engine, Installed, MenuEntry, Services, State, abis, output, program, said};
-use crate::app::AppFile;
+use crate::app::{self, AppFile};
 use crate::brand;
 use crate::desktop::{self, Progress, has_new_entry_for_window};
 use crate::error::{Code, Error, Result};
@@ -252,9 +252,8 @@ impl Engine for ApkStarter {
         if !self.flatpak {
             return None;
         }
-        let icon = data()?.join(format!("apps/{package}.png"));
         Some(MenuEntry {
-            icon: icon.is_file().then_some(icon),
+            icon: self.icon(package),
             window_class: format!("{FLATPAK}.{package}"),
         })
     }
@@ -263,7 +262,15 @@ impl Engine for ApkStarter {
         let list = self.run(&[], Code::General, |c| {
             c.arg("--list");
         })?;
-        Ok(parse_list(&list))
+        let mut apps = parse_list(&list);
+        for app in &mut apps {
+            app.icon = self.icon(&app.package);
+        }
+        Ok(apps)
+    }
+
+    fn is_game(&self, package: &str) -> Option<bool> {
+        app::is_game(&self.installed_file(package)?)
     }
 
     /// The engine compares the signers itself, but does not notice when a file
@@ -327,6 +334,14 @@ impl ApkStarter {
         } else {
             "--no-session-bus"
         }
+    }
+
+    /// The one that the engine drew when it installed the app.
+    fn icon(&self, package: &str) -> Option<PathBuf> {
+        if !self.flatpak {
+            return None;
+        }
+        Some(data()?.join(format!("apps/{package}.png"))).filter(|icon| icon.is_file())
     }
 
     fn ask_version(&self) -> Option<String> {
@@ -406,6 +421,7 @@ fn parse_list(list: &str) -> Vec<Installed> {
             Some(Installed {
                 package: fields.next().filter(|p| !p.is_empty())?.to_owned(),
                 label: fields.next()?.to_owned(),
+                icon: None,
             })
         })
         .collect()
@@ -600,7 +616,8 @@ mod tests {
             parse_list(list),
             [Installed {
                 package: "org.videolan.vlc".into(),
-                label: "VLC".into()
+                label: "VLC".into(),
+                icon: None,
             }]
         );
     }

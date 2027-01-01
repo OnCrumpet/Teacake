@@ -96,6 +96,12 @@ pub fn entry_texts() -> impl Iterator<Item = String> {
         .filter_map(|path| fs::read_to_string(path).ok())
 }
 
+/// A program's icon among the user's own, as Droidloom puts them there.
+pub fn icon(name: &str) -> Option<PathBuf> {
+    let path = format!("icons/hicolor/128x128/apps/{name}.png");
+    Some(data_home()?.join(path)).filter(|icon| icon.is_file())
+}
+
 /// Whether the user's menu has an entry for windows with this class.
 pub fn has_entry_for_window(class: &str) -> bool {
     let line = format!("StartupWMClass={class}");
