@@ -1831,3 +1831,9 @@ package = "org.owntracks.android"
 kind = "maps"
 asks = true
 steps = ["see Welcome", "tap 50 90.9", "see Connection", "tap 50 90.9", "see Location permissions", "tap 49.9 84.4", "see OwnTracks to use", "last Allow", "see permissions granted", "tap 50 90.9", "see Notification permissions", "tap 50 90.9", "see Done", "tap 50 90.9", "see OpenStreetMap"]
+
+[[app]]
+name = "Bitcoin Wallet"
+package = "de.schildbach.wallet"
+kind = "tool"
+steps = ["see No Bitcoins received", "tap 68.8 9.6", "see Have this code", "see Requested amount"]
