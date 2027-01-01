@@ -367,12 +367,11 @@ impl Engine for Droidloom {
                 c.args(["shell", "pm", "path", package]);
             })
             .ok()?;
+        // The base comes first, before the app's other parts.
         let base = files
             .lines()
-            .filter_map(|line| line.strip_prefix("package:"))
-            .find(|path| {
-                path.ends_with("/base.apk") && !path.contains([' ', '\'', '"', '$', ';'])
-            })?;
+            .find_map(|line| line.strip_prefix("package:"))
+            .filter(|path| !path.contains([' ', '\'', '"', '$', ';']))?;
         // Only the manifest, as the whole app can have gigabytes.
         let mut command = Command::new(&adb.0);
         command.args([
