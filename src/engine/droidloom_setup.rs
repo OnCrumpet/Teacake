@@ -4,7 +4,7 @@
 //! asks for the password.
 
 use std::{
-    env, fs,
+    env,
     io::{self, BufRead, IsTerminal, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -12,7 +12,7 @@ use std::{
 
 use super::{
     Services,
-    droidloom::{InUse, in_use},
+    droidloom::{added, in_use},
     output, program, said,
 };
 use crate::brand;
@@ -30,33 +30,51 @@ const DOCKER_FIX_ADDED: &str = "/etc/systemd/system/droidloomd.service.d/10-teac
 
 const AS_ROOT: &str = include_str!("../../data/droidloom-setup.sh");
 
-pub fn setup(with: Option<Services>, agreed: bool) -> Result<()> {
+/// What the person calls it.
+fn what(with: Option<Services>) -> &'static str {
+    match with {
+        Some(Services::GooglePlay) => "Google Play",
+        Some(Services::Microg) => "microG",
+        None => "Droidloom",
+    }
+}
+
+pub fn setup(with: Option<Services>, agreed: bool, start_over: bool) -> Result<()> {
     // Android's storage is the person's, so making room in it is too.
-    if let Some(services) = with
-        && ![InUse::Undecided, InUse::Has(services)].contains(&in_use())
-    {
+    let blocked = with.is_some_and(|services| in_use().blocks(services));
+    if blocked && !start_over {
         return Err(Error::new(
             Code::NeedsNewStorage,
-            "Android has already started without that, and cannot take it in any more. \
-             \"droidloomctl reset-data\" makes room: Android then starts empty, and its apps \
-             and their data stay in a renamed folder beside it",
+            format!(
+                "Android is already set up on this computer without {0}, and can only get it by \
+                 starting over: your Android apps and their data would no longer be there. A copy \
+                 of the old data is kept. To do that, add --start-over",
+                what(with)
+            ),
         ));
     }
     if agreed {
-        return with_password_window(with);
+        return with_password_window(with, blocked, true);
     }
     if !io::stdin().is_terminal() {
         return Err(fail(format!(
-            "installing Droidloom needs an administrator. Run this in a terminal: {} setup droidloom{}",
+            "this asks questions first. Run it in a terminal: {} setup droidloom{}{}",
             brand::COMMAND,
             match with {
                 Some(Services::GooglePlay) => " --with google-play",
                 Some(Services::Microg) => " --with microg",
                 None => "",
-            }
+            },
+            if start_over { " --start-over" } else { "" }
         )));
     }
-    in_terminal(with)
+    if !agrees(with, blocked)? {
+        return Err(Error::new(
+            Code::Cancelled,
+            format!("{} was not installed", what(with)),
+        ));
+    }
+    with_password_window(with, blocked, false)
 }
 
 fn fail(message: String) -> Error {
@@ -88,7 +106,7 @@ fn installer() -> Result<String> {
 
 /// The installer goes to the administrator's shell directly, never through a
 /// file that another program of this user could change in between.
-fn with_password_window(with: Option<Services>) -> Result<()> {
+fn with_password_window(with: Option<Services>, start_over: bool, quiet: bool) -> Result<()> {
     let pkexec = program("pkexec").ok_or_else(|| {
         fail("this needs pkexec, which asks for the password (package polkit)".to_owned())
     })?;
@@ -102,22 +120,27 @@ fn with_password_window(with: Option<Services>) -> Result<()> {
         ("installer", &installer()?),
         ("option", option(with).unwrap_or_default()),
         ("answer", answer_to_all()),
+        ("start_over", if start_over { "yes" } else { "" }),
+        ("replaced", replaced(with)),
         ("docker_fix", DOCKER_FIX),
         ("docker_file", docker_file),
         ("data", &text(folder("XDG_DATA_HOME", ".local/share")?)),
         ("state", &text(folder("XDG_STATE_HOME", ".local/state")?)),
     ]);
-    let what = match with {
-        Some(Services::GooglePlay) => "Droidloom and Google Play",
-        Some(Services::Microg) => "Droidloom and microG",
-        None => "Droidloom",
+    let what = what(with);
+    let shown = || {
+        if quiet {
+            Stdio::piped()
+        } else {
+            Stdio::inherit()
+        }
     };
     // The password window shows the command, so the last word says what it is.
     let mut child = Command::new(pkexec)
         .args(["/bin/sh", "-s", &format!("Install {what}")])
         .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(shown())
+        .stderr(shown())
         .spawn()
         .map_err(Error::with(Code::NoEngine, "cannot run pkexec"))?;
     // Without the password nobody reads it, and the exit status tells that.
@@ -129,11 +152,24 @@ fn with_password_window(with: Option<Services>) -> Result<()> {
         .map_err(Error::with(Code::NoEngine, "cannot run the installer"))?;
     match output.status.code() {
         Some(0) => Ok(()),
-        Some(126) => Err(Error::new(Code::Cancelled, "Droidloom was not installed")),
+        Some(126) => Err(Error::new(
+            Code::Cancelled,
+            format!("{what} was not installed, because the password was not given"),
+        )),
         _ => Err(fail(format!(
-            "Droidloom's installer failed: {}",
+            "{what} could not be installed. Its installer said: {}",
             said(&output)
         ))),
+    }
+}
+
+/// The package that has to make room first: only one of the two can be there,
+/// and some package managers refuse instead of asking.
+fn replaced(with: Option<Services>) -> &'static str {
+    match added().filter(|there| with.is_some_and(|with| with != *there)) {
+        Some(Services::GooglePlay) => "droidloom-gapps",
+        Some(Services::Microg) => "droidloom-microg",
+        None => "",
     }
 }
 
@@ -165,79 +201,43 @@ fn folder(variable: &str, default: &str) -> Result<PathBuf> {
         .ok_or_else(|| Error::new(Code::General, "there is no home folder"))
 }
 
-fn in_terminal(with: Option<Services>) -> Result<()> {
-    let folder = tempfile::tempdir().map_err(Error::with(
-        Code::General,
-        "cannot create a temporary folder",
-    ))?;
-    let script = folder.path().join("install.sh");
-    fs::write(&script, installer()?)
-        .map_err(Error::with(Code::General, "cannot write the installer"))?;
+/// Says what comes, and asks.
+fn agrees(with: Option<Services>, start_over: bool) -> Result<bool> {
     println!(
-        "Droidloom installs real Android: about 1 GB to download.\n\
-         Its installer adds Droidloom's package repository and asks for your password.\n\
-         Teacake adds a small file so that Android stays online next to Docker.\n\
-         To read it first: less {}",
-        script.display()
+        "This installs Droidloom, which runs real Android on this computer. It downloads more \
+         than 1 GB."
     );
     match with {
         Some(Services::GooglePlay) => println!(
-            "Google Play comes with it from Droidloom's repository. It is Google's own software \
-             under Google's terms, not open source, and it connects to Google also before you \
-             sign in."
+            "\nGoogle Play comes with it. You sign in with your Google account, and get apps as on \
+             a phone. It is Google's own software under Google's terms, not open source, and it \
+             connects to Google also before you sign in."
         ),
         Some(Services::Microg) => println!(
-            "microG comes with it, an open-source stand-in for Google's services. \
-             It has no app store, and connects to Google only once you have set it up and an \
-             app uses it."
+            "\nmicroG comes with it. It is a free, open-source replacement for Google's services, \
+             which many apps need. It has no app store, and does not connect to Google until you \
+             set it up."
         ),
         None => {}
     }
-    print!("Run it now? [y/N] ");
+    if start_over {
+        println!(
+            "\nAndroid starts over: the Android apps in Droidloom and their data will no longer be \
+             there. A copy of the old data is kept in /var/lib/droidloom, and takes up space until \
+             you delete it."
+        );
+    }
+    if program("pacman").is_some() {
+        println!("\nYour system's own updates are installed with it, as Arch Linux needs that.");
+    }
+    println!("\nYou will be asked for your password. Droidloom's own installer: {INSTALLER}");
+    print!("Install it now? [y/N] ");
     let mut answer = String::new();
     io::stdout()
         .flush()
         .and_then(|()| io::stdin().lock().read_line(&mut answer))
         .map_err(Error::with(Code::General, "cannot read your answer"))?;
-    if !matches!(answer.trim(), "y" | "Y" | "yes") {
-        return Err(Error::new(Code::Cancelled, "Droidloom was not installed"));
-    }
-    let status = Command::new("sh")
-        .arg(&script)
-        .args(option(with))
-        .status()
-        .map_err(Error::with(Code::NoEngine, "cannot run the installer"))?;
-    if !status.success() {
-        return Err(fail(format!("Droidloom's installer failed ({status})")));
-    }
-    // Droidloom works without it, so this is no reason to fail.
-    if !Path::new(DOCKER_FIX_PACKAGED).exists()
-        && let Err(error) = add_docker_fix(folder.path())
-    {
-        eprintln!("Android may be offline while Docker runs: {error}");
-    }
-    Ok(())
-}
-
-fn add_docker_fix(folder: &Path) -> io::Result<()> {
-    let file = folder.join("docker.conf");
-    fs::write(&file, DOCKER_FIX)?;
-    // As Droidloom's installer does it: sudo, unless this is root already.
-    let status = Command::new("sh")
-        .args([
-            "-c",
-            "[ \"$(id -u)\" -eq 0 ] || sudo=sudo\n\
-             $sudo install -D -m 644 \"$1\" \"$2\" && $sudo systemctl daemon-reload",
-            "sh",
-        ])
-        .arg(&file)
-        .arg(DOCKER_FIX_ADDED)
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!("cannot add {DOCKER_FIX_ADDED}")))
-    }
+    Ok(matches!(answer.trim(), "y" | "Y" | "yes"))
 }
 
 #[cfg(test)]

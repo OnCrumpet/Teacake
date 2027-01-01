@@ -73,19 +73,25 @@ without them: `open`, `launch` and its menu entry then fail with `no_engine`.
 Droidloom if that is installed and stopped. With `--no-start` it reads the menu
 entries that Droidloom keeps for its apps instead. That is quick enough to ask
 again every second or two, for example to see when an app from Google Play is
-there. Apps without a menu entry are missing then, and what changed while
-Droidloom's own menu service was not running.
+there. Nothing changes in Android while it is stopped, so the answer holds then
+too. Apps without a menu entry are missing, and after Android started over its old
+apps are listed until its next start. If `launch` fails with `not_installed`, the
+app is gone: offer to install it again.
 
 **`google-play`** tells whether Google Play can be used, without starting Android:
 
-    {"state": "ready", "problem": null, "running": false}
+    {"state": "ready", "problem": null, "running": false, "start_over": false}
 
 - `state`: `no_droidloom`; `not_added` (Droidloom's package `droidloom-gapps` is
-  missing); `microg` (Droidloom has microG instead, which has no store); `needs_new_storage` (Android has already started without it, and only
-  `droidloomctl reset-data` makes room for it, with an empty Android); `ready`
+  missing); `microg` (Droidloom has microG instead, which has no store);
+  `needs_new_storage` (it is installed, but Android was set up without it); `ready`
 - `problem`: why Droidloom cannot run here whatever is installed: `processor`,
   `no_graphics`, `no_wayland`, or null
 - `running`: whether Android runs now
+- `start_over`: whether `setup droidloom --with google-play` needs `--start-over`,
+  since Android already has apps or data without it. Ask the person first, in words
+  such as: "Google Play needs a fresh Android. Your Android apps in Droidloom and
+  their data will no longer be there. A copy of the old data is kept."
 
 It does not tell whether somebody is signed in, or whether Google accepts this
 Android. Google Play says so itself when it opens.
@@ -110,14 +116,20 @@ the request, not when something was installed.
 `open` uses the engine that is there and never renews it, so look at `matches`
 after an update of Teacake.
 
-**`setup ENGINE [--official] [--with google-play|microg] [--agreed]`** installs an engine and returns `engine`,
-and `restart`: whether the computer has to restart before the engine is there. For APK
+**`setup ENGINE [--official] [--with google-play|microg] [--agreed] [--start-over]`**
+installs an engine and returns `engine`, and `restart`: whether the computer has to
+restart before the engine is there. For APK
 Starter that is the build with Teacake's fixes that belongs to this version, also
 in place of an older one. It does nothing when that is there. When it cannot be
 downloaded, setup fails with `no_engine`; it takes the official APK Starter, which
 has no fixes, only with `--official`. Droidloom needs an administrator, so its
-setup asks in a terminal, and fails with `no_engine` where there is none. `--with` adds Google Play or microG to Droidloom, one
-of them. Android takes that in only before its first start; `setup` never empties it.
+setup asks in a terminal, and fails with `no_engine` where there is none.
+
+`--with` adds Google Play or microG to Droidloom, one of them; it takes the place
+of the other. Android takes that in only before its first start. Later, `setup` fails
+with `needs_new_storage` and changes nothing, unless `--start-over` lets Android
+start empty. The old storage is renamed and stays in `/var/lib/droidloom`, where it
+takes up space. Where `restart` is true, run the same `setup` again after the restart.
 APK Starter can have microG, at any time and without an administrator, and its apps
 share what is set up there.
 
@@ -125,7 +137,7 @@ share what is set up there.
 the desktop's window asks for the password once. Add it only after your program has
 told the person what comes and the person has said yes:
 
-- Android and Droidloom, about 1 GB to download, from Droidloom's package
+- Android and Droidloom, about 1.3 GB to download, from Droidloom's package
   repository, which stays on the computer for updates. On Arch Linux its installer
   updates the whole system.
 - With `google-play`, Google's own software under Google's terms, which is not open

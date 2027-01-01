@@ -10,6 +10,7 @@ use super::{
     Engine, Services,
     droidloom::{self, InUse},
 };
+use crate::brand;
 use crate::error::{Code, Error, Result};
 
 const STORE: &str = "com.android.vending";
@@ -21,6 +22,9 @@ pub struct Status {
     pub problem: Option<Problem>,
     /// Whether Android runs now.
     pub running: bool,
+    /// Whether adding it means that Android starts over empty, so that the
+    /// person can be asked before `setup`.
+    pub start_over: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -49,29 +53,42 @@ pub enum Problem {
 impl State {
     pub fn advice(self) -> &'static str {
         match self {
-            State::NoDroidloom => "Google Play needs Droidloom, which is not installed",
-            State::NotAdded => {
-                "Droidloom is here without Google Play, which is its package droidloom-gapps"
-            }
+            State::NoDroidloom | State::NotAdded => "Google Play is not installed yet",
             State::Microg => {
-                "Droidloom has microG here, which stands in for Google's services but has no Google Play"
+                "Android has microG on this computer, which has no app store. \
+                 Google Play can take its place"
             }
             State::NeedsNewStorage => {
-                "Google Play is installed, but Android has already started without it and needs new storage for it. \
-                 \"droidloomctl reset-data\" makes that: Android starts empty, and its apps and their data \
-                 stay in a renamed folder beside it"
+                "Google Play is installed, but Android was set up without it and has to start over \
+                 to use it"
             }
             State::Ready => "Google Play is ready to open",
         }
     }
 }
 
+impl Status {
+    /// How to get it in a terminal.
+    pub fn how(&self) -> String {
+        format!(
+            "To set it up: {} setup droidloom --with google-play{}",
+            brand::COMMAND,
+            if self.start_over { " --start-over" } else { "" }
+        )
+    }
+}
+
 impl Problem {
     pub fn reason(self) -> &'static str {
         match self {
-            Problem::Processor => "Droidloom does not run on this kind of processor",
-            Problem::NoGraphics => "Droidloom needs a graphics card with its driver",
-            Problem::NoWayland => "Droidloom needs a Wayland session, and this is none",
+            Problem::Processor => "Google Play does not run on this computer's processor",
+            Problem::NoGraphics => {
+                "Google Play needs a graphics card, and its driver was not found"
+            }
+            Problem::NoWayland => {
+                "Google Play needs a Wayland desktop. Log out, and choose one without \"X11\" in its name \
+                 on the login screen"
+            }
         }
     }
 }
@@ -87,6 +104,7 @@ pub fn status() -> Status {
             State::NoDroidloom
         },
         problem: problem(),
+        start_over: droidloom::in_use().blocks(Services::GooglePlay),
     }
 }
 
@@ -126,7 +144,12 @@ pub fn open(package: &str) -> Result<()> {
     let status = status();
     let engine = droidloom::find()
         .filter(|_| status.state == State::Ready)
-        .ok_or_else(|| Error::new(Code::NoGooglePlay, status.state.advice()))?;
+        .ok_or_else(|| {
+            Error::new(
+                Code::NoGooglePlay,
+                format!("{}. {}", status.state.advice(), status.how()),
+            )
+        })?;
     if let Some(problem) = status.problem {
         let code = match problem {
             Problem::NoWayland => Code::NoWayland,

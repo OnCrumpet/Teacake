@@ -121,13 +121,20 @@ impl EngineId {
     }
 
     /// `official` takes the engine as its makers publish it; `agreed` says that
-    /// the person has agreed to install Droidloom already.
-    pub fn setup(self, official: bool, with: Option<Services>, agreed: bool) -> Result<()> {
+    /// the person has agreed to install Droidloom already; `start_over` lets
+    /// Droidloom's Android start empty where it must.
+    pub fn setup(
+        self,
+        official: bool,
+        with: Option<Services>,
+        agreed: bool,
+        start_over: bool,
+    ) -> Result<()> {
         match self {
-            EngineId::Droidloom => droidloom_setup::setup(with, agreed),
+            EngineId::Droidloom => droidloom_setup::setup(with, agreed, start_over),
             EngineId::ApkStarter if with == Some(Services::GooglePlay) => Err(Error::new(
                 Code::General,
-                "only Droidloom can have Google Play",
+                "Google Play works only in Droidloom, not in APK Starter",
             )),
             EngineId::ApkStarter => apk_starter::setup(official, with.is_some()),
         }

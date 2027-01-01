@@ -38,6 +38,13 @@ pub enum InUse {
     Has(Services),
 }
 
+impl InUse {
+    /// Whether Android must start over before it can have these services.
+    pub fn blocks(self, wanted: Services) -> bool {
+        ![InUse::Undecided, InUse::Has(wanted)].contains(&self)
+    }
+}
+
 /// The services that are installed for Android; only one can be.
 pub fn added() -> Option<Services> {
     let here = SERVICES
@@ -102,6 +109,12 @@ impl Droidloom {
         .is_ok_and(|answer| answer["state"] == "running")
     }
 
+    /// Whether Android surely does not have this app.
+    fn lacks(&self, package: &str) -> bool {
+        self.installed()
+            .is_ok_and(|apps| apps.iter().all(|app| app.package != package))
+    }
+
     fn adb(&self) -> Result<Adb> {
         let adb = program("adb").map(Adb).ok_or_else(|| {
             Error::new(
@@ -123,6 +136,13 @@ impl Droidloom {
             }
         }
     }
+}
+
+fn not_installed(package: &str) -> Error {
+    Error::new(
+        Code::NotInstalled,
+        format!("{package} is not installed in Droidloom"),
+    )
 }
 
 struct Adb(PathBuf);
@@ -245,6 +265,8 @@ impl Engine for Droidloom {
                     }
                 })
             }
+            // It may have been removed in Android's settings or in Google Play.
+            Err(_) if self.lacks(package) => Err(not_installed(package)),
             other => other,
         }
     }
@@ -258,12 +280,10 @@ impl Engine for Droidloom {
         match removed {
             // Android calls an app that is not there an internal error.
             Err(error) if error.message.contains("DELETE_FAILED_INTERNAL_ERROR") => {
-                Err(match self.installed() {
-                    Ok(apps) if apps.iter().all(|app| app.package != package) => Error::new(
-                        Code::NotInstalled,
-                        format!("{package} is not installed in Droidloom"),
-                    ),
-                    _ => error,
+                Err(if self.lacks(package) {
+                    not_installed(package)
+                } else {
+                    error
                 })
             }
             other => other.map(drop),

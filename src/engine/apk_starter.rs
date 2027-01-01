@@ -16,7 +16,7 @@ use std::{
 use super::{Engine, Installed, MenuEntry, Services, State, abis, output, program, said};
 use crate::app::AppFile;
 use crate::brand;
-use crate::desktop::{Progress, has_new_entry_for_window};
+use crate::desktop::{self, Progress, has_new_entry_for_window};
 use crate::error::{Code, Error, Result};
 
 const FLATPAK: &str = "io.github.Jimbambuli.ApkStarter";
@@ -143,17 +143,9 @@ impl Engine for ApkStarter {
                 ),
             ));
         }
-        // `menu_entry` stands in for the portal's entry, which the user would
-        // have to confirm in a dialog first. The official build can only be
-        // kept from that by having no session bus, and draws no icons then.
-        let quiet = if self.own {
-            "--env=APK_STARTER_MENU_ENTRIES=0"
-        } else {
-            "--no-session-bus"
-        };
         // An app that is started next needs not wait until it is compiled for
         // this computer: that is done while it runs.
-        let mut options = vec![quiet];
+        let mut options = vec![self.without_menu_entries()];
         options.extend(launch.then_some("--env=APK_STARTER_START_FOLLOWS=1"));
         let installed = self.run(&options, Code::Install, |c| {
             c.arg("--install");
@@ -311,10 +303,30 @@ impl ApkStarter {
 
     /// The engine downloads microG from its makers and checks who signed it.
     fn add_microg(&self) -> Result<()> {
-        self.run(&[], Code::Install, |c| {
+        self.run(&[self.without_menu_entries()], Code::Install, |c| {
             c.arg("--setup-microg");
-        })
-        .map(drop)
+        })?;
+        // Without its entry it still works, but nobody finds its settings.
+        let services = MICROG[0];
+        let apps = self.installed().unwrap_or_default();
+        if let (Some(entry), Some(app)) = (
+            self.menu_entry(services),
+            apps.iter().find(|app| app.package == services),
+        ) {
+            desktop::add_entry(services, &app.label, &entry);
+        }
+        Ok(())
+    }
+
+    /// `menu_entry` stands in for the portal's entry, which the user would
+    /// have to confirm in a dialog first. The official build can only be
+    /// kept from that by having no session bus, and draws no icons then.
+    fn without_menu_entries(&self) -> &'static str {
+        if self.own {
+            "--env=APK_STARTER_MENU_ENTRIES=0"
+        } else {
+            "--no-session-bus"
+        }
     }
 
     fn ask_version(&self) -> Option<String> {

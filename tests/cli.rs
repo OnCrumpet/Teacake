@@ -53,6 +53,9 @@ case "$*" in
 list*) [ ! -f "$HOME/branches" ] || while read -r branch; do
     printf 'io.github.Jimbambuli.ApkStarter\t%s\t0.9.6\n' "$branch"; done <"$HOME/branches" ;;
 info*) echo 0123abcd ;;
+*" --list")
+    [ ! -f "$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps/com.google.android.gms.apk" ] ||
+        printf 'com.google.android.gms\tmicroG settings\t0.3\n' ;;
 *" --remove "*)
     app=$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps/org.example.hello.apk
     [ -f "$app" ] || { echo "not installed" >&2; exit 2; }
@@ -556,6 +559,7 @@ fn google_play_says_what_is_missing() {
     let (_, answer) = computer.json(&["google-play"]);
     assert_eq!(answer["data"]["state"], "not_added");
     assert_eq!(answer["data"]["running"], true);
+    assert_eq!(answer["data"]["start_over"], false);
     let (status, answer) = computer.json(&["google-play", "org.example.hello"]);
     assert_eq!(
         (status, &answer["error"]["code"]),
@@ -584,6 +588,23 @@ fn lists_droidlooms_apps_without_starting_it() {
     assert!(computer.calls().is_empty(), "Android was started");
 }
 
+/// Market offers Install for it then, not Open.
+#[test]
+fn an_app_that_was_removed_in_android_is_not_installed() {
+    let computer = droidloom();
+    fs::write(computer.path("no-app"), "").unwrap();
+    let launch = ["launch", "org.example.gone", "--engine", "droidloom"];
+    let (status, answer) = computer.json(&launch);
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (9, &"not_installed".into())
+    );
+    // One that is there tells why it did not start.
+    fs::write(computer.path("no-app"), "").unwrap();
+    let launch = ["launch", "org.example.hello", "--engine", "droidloom"];
+    assert_eq!(computer.json(&launch).0, 8);
+}
+
 #[test]
 fn microg_comes_with_apk_starter() {
     let computer = Computer::new(&[("flatpak", FLATPAK)]);
@@ -598,7 +619,7 @@ fn microg_comes_with_apk_starter() {
     assert_eq!(computer.json(&[&setup[..], &["microg"]].concat()).0, 0);
     let calls = computer.calls();
     assert!(
-        calls.last().unwrap().ends_with("--setup-microg"),
+        calls.iter().any(|call| call.ends_with("--setup-microg")),
         "{calls:?}"
     );
 
@@ -612,6 +633,24 @@ fn microg_comes_with_apk_starter() {
         fs::write(apps.join(format!("{part}.apk")), "").unwrap();
     }
     assert_eq!(services(), "microg");
+
+    // microG's own settings get into the menu.
+    computer.json(&[&setup[..], &["microg"]].concat());
+    let calls = computer.calls();
+    let asks_nobody = ["MENU_ENTRIES=0", "--setup-microg"];
+    assert!(
+        calls
+            .iter()
+            .any(|call| asks_nobody.iter().all(|part| call.contains(part))),
+        "{calls:?}"
+    );
+    let menu = computer.path(".local/share/applications");
+    let entry = "io.github.Jimbambuli.ApkStarter.com.google.android.gms.desktop";
+    assert!(
+        fs::read_to_string(menu.join(entry))
+            .unwrap()
+            .contains("Name=microG")
+    );
 }
 
 /// Gives out an installer that writes down its option and what answers it.

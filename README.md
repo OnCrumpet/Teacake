@@ -108,8 +108,10 @@ Known not to work:
   may not work. `teacake setup apk-starter --with microg` adds
   [microG](https://microg.org), an open-source stand-in. Droidloom can have microG
   or Google Play itself (`teacake setup droidloom --with microg` or `google-play`),
-  but only before Android's first start. Google Play comes from Droidloom's
-  repository and under Google's terms; signing in to it is not tested yet.
+  but only before Android's first start. After that, `--start-over` gives you a
+  fresh Android without your Android apps and their data, and keeps a copy of the
+  old data. Google Play comes from Droidloom's repository and under Google's terms;
+  signing in to it is not tested yet.
 - Droidloom needs a Wayland session, and its ARM packages are for Arch Linux
   ARM only.
 - After its first start, Droidloom starts Android at every login. To have it

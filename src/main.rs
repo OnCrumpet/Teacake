@@ -98,6 +98,10 @@ enum Command {
         /// password, in the desktop's own window.
         #[arg(long)]
         agreed: bool,
+        /// Let Droidloom's Android start over empty if it cannot take --with in
+        /// otherwise. A copy of its old data is kept.
+        #[arg(long)]
+        start_over: bool,
     },
     /// Show whether Google Play can be used, or open an app's page in it.
     GooglePlay {
@@ -312,8 +316,12 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
         Command::GooglePlay { package } => {
             let Some(package) = package else {
                 let status = google_play::status();
-                let text = status.problem.map_or(status.state.advice(), |p| p.reason());
-                return Ok((json!(status), text.to_owned()));
+                let text = match (status.problem, status.state) {
+                    (Some(problem), _) => problem.reason().to_owned(),
+                    (None, google_play::State::Ready) => status.state.advice().to_owned(),
+                    (None, _) => format!("{}. {}", status.state.advice(), status.how()),
+                };
+                return Ok((json!(status), text));
             };
             check_package(package)?;
             google_play::open(package)?;
@@ -324,8 +332,9 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             official,
             with,
             agreed,
+            start_over,
         } => {
-            engine.setup(*official, *with, *agreed)?;
+            engine.setup(*official, *with, *agreed, *start_over)?;
             let restart = engine.needs_restart();
             let then = if restart {
                 ". Restart the computer to use it"
@@ -423,21 +432,22 @@ fn open(
     {
         let id = EngineId::ApkStarter;
         let question = format!(
-            "{} needs an engine to run Android apps.\n\nInstall {} for your user account now?",
+            "To open Android apps, {} first needs to download one more part: {}. It is free, \
+             and needs no password.\n\nInstall it now?",
             brand::NAME,
             id.label()
         );
         if !desktop::ask(&question) {
             return Err(Error::new(
                 Code::NoEngine,
-                "No engine was installed, so the app cannot run.",
+                "Nothing was installed, so the app cannot open. Open it again to be asked again.",
             ));
         }
         let setup = Progress::show(
             &format!("Installing {}", id.label()),
             "This can take a few minutes.",
         );
-        id.setup(false, None, false)?;
+        id.setup(false, None, false, false)?;
         setup.done(&format!("{} is installed", id.label()));
         opened = go();
     }
