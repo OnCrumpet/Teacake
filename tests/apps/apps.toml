@@ -1181,7 +1181,7 @@ steps = ["see Reclaim your time", "tap 50 66", "see Finish setting up"]
 name = "Grace Launcher"
 package = "com.galaxyrio.gracelauncher"
 kind = "tool"
-steps = ["see Home screen", "tap App list", "gone Widget screen"]
+steps = ["see Home screen", "tap App list", "see Edit app list"]
 
 [[app]]
 name = "AELF"
@@ -1771,3 +1771,24 @@ name = "Jami"
 kind = "communication"
 package = "cx.ring"
 steps = ["see Create Jami account", "tap 50 42", "see Skip choosing", "tap Skip choosing", "see Encrypt"]
+
+[[app]]
+name = "PassAndroid"
+kind = "tool"
+package = "org.ligi.passandroid"
+# a pass of one's own with a barcode
+steps = ["see No pass yet", "tap 95 94.2", "wait 1", "tap 95 84.5", "see ADD BARCODE", "tap ADD BARCODE", "see alternative Message"]
+
+[[app]]
+name = "Briar"
+kind = "communication"
+package = "org.briarproject.briar.android"
+# an account on this computer
+steps = ["see Welcome to Briar", "tap 50 57.9", "type Scone", "tap 50 93.8", "see Choose a Password", "tap 45 52", "type Teacake-Scones-42", "tap 45 63.5", "type Teacake-Scones-42", "tap 50 93.8", "see No contacts"]
+
+[[app]]
+name = "Kiwix"
+kind = "reading"
+package = "org.kiwix.kiwixmobile.standalone"
+# Get started, then the library
+steps = ["see Kiwix", "wait 2", "tap 50 89.4", "see Scan storage", "tap YES", "see No files here|Download books"]
