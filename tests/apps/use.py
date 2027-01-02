@@ -495,6 +495,20 @@ def engine_log(path):
     return [f"LOG {line[:600]}" for line in chosen]
 
 
+def quick(apps, commit):
+    """The apps for a short test: a few that stand for all, and those whose test changed since the commit."""
+    there = run("git", "-C", str(HERE), "show", f"{commit}:./apps.toml")
+    if there.returncode:
+        sys.exit(f"no apps.toml in {commit}: {there.stderr.strip()}")
+    old = tomllib.loads(there.stdout)["app"]
+
+    def test(app):
+        return {key: value for key, value in app.items() if key != "quick"}
+
+    old = [test(app) for app in old]
+    return [app for app in apps if app.get("quick") or test(app) not in old]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--shots", type=Path, default=Path("screens"))
@@ -503,6 +517,7 @@ def main():
     parser.add_argument("--log", action="store_true", help="print small pictures as base64, and why an app failed")
     parser.add_argument("--fresh", action="store_true", help="remove each app and its data first")
     parser.add_argument("--part", default="1/1", help="2/5: the second fifth of the apps")
+    parser.add_argument("--quick", metavar="COMMIT", help="only the apps marked quick, and those whose test is another one in COMMIT")
     parser.add_argument("names", nargs="*")
     options = parser.parse_args()
     options.shots.mkdir(parents=True, exist_ok=True)
@@ -510,10 +525,15 @@ def main():
     log = options.shots.resolve() / "engine.log"
     os.environ["TEACAKE_LOG"] = str(log)
     apps = tomllib.loads((HERE / "apps.toml").read_text())["app"]
+    if options.names:
+        known = {name for app in apps for name in (app["package"], app.get("name"))}
+        if unknown := set(options.names) - known:
+            sys.exit(f"not in apps.toml: {', '.join(sorted(unknown))}")
+        apps = [app for app in apps if {app["package"], app.get("name")} & set(options.names)]
+    if options.quick:
+        apps = quick(apps, options.quick)
     part, parts = map(int, options.part.split("/"))
     apps = apps[part - 1 :: parts]
-    if options.names:
-        apps = [app for app in apps if {app["package"], app.get("name")} & set(options.names)]
     bad = 0
     # the next apps come while one is used: F-Droid sends some of them slower than they are tested
     pool = ThreadPoolExecutor(4)

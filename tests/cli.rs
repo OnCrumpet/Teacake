@@ -57,8 +57,14 @@ list*) [ ! -f "$HOME/branches" ] || while read -r branch; do
     printf 'io.github.Jimbambuli.ApkStarter\t%s\t0.9.6\n' "$branch"; done <"$HOME/branches" ;;
 info*) echo 0123abcd ;;
 *" --list")
-    [ ! -f "$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps/com.google.android.gms.apk" ] ||
-        printf 'com.google.android.gms\tmicroG settings\t0.3\n' ;;
+    apps=$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps
+    [ ! -f "$apps/com.google.android.gms.apk" ] || printf 'com.google.android.gms\tmicroG settings\t0.3\n'
+    [ ! -f "$apps/com.android.vending.json" ] || printf 'com.android.vending\tGoogle Play Store\t1\n' ;;
+*" --setup-google-play")
+    apps=$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps
+    /bin/mkdir -p "$apps"
+    for app in com.google.android.gms com.google.android.gsf com.android.vending; do : >"$apps/$app.apk"; done
+    : >"$apps/com.android.vending.json" ;;
 *" --remove "*)
     app=$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps/org.example.hello.apk
     [ -f "$app" ] || { echo "not installed" >&2; exit 2; }
@@ -551,11 +557,22 @@ fn kept_data_is_only_for_the_same_signer() {
 
 #[test]
 fn google_play_says_what_is_missing() {
-    let (status, answer) = Computer::new(&[]).json(&["google-play"]);
-    assert_eq!(
-        (status, &answer["data"]["state"]),
-        (0, &"no_droidloom".into())
-    );
+    // Programs made for 0.1.4 know only Droidloom's states.
+    let computer = Computer::new(&[]);
+    for (arguments, engine, state) in [
+        (&["google-play"][..], "droidloom", "no_droidloom"),
+        (
+            &["google-play", "--engine", "apk-starter"],
+            "apk-starter",
+            "not_added",
+        ),
+    ] {
+        let (status, answer) = computer.json(arguments);
+        assert_eq!(
+            (status, &answer["data"]["engine"], &answer["data"]["state"]),
+            (0, &engine.into(), &state.into())
+        );
+    }
 
     // The stand-in Droidloom has no Google Play.
     let computer = droidloom();
@@ -646,6 +663,44 @@ fn an_app_that_was_removed_in_android_is_not_installed() {
     fs::write(computer.path("no-app"), "").unwrap();
     let launch = ["launch", "org.example.hello", "--engine", "droidloom"];
     assert_eq!(computer.json(&launch).0, 8);
+}
+
+/// Its download of the engine gives nothing, which the stand-in Flatpak takes.
+#[test]
+fn google_play_comes_with_teacakes_engine() {
+    let computer = Computer::new(&[("flatpak", FLATPAK), ("curl", "#!/bin/sh\n")]);
+    fs::write(computer.path("branches"), "teacake\n").unwrap();
+    let setup = ["setup", "--with", "google-play"];
+    let (status, answer) = computer.json(&setup);
+    assert_eq!(status, 4, "nobody agreed: {answer}");
+    assert!(computer.calls().is_empty());
+
+    let (status, answer) = computer.json(&[&setup[..], &["--agreed"]].concat());
+    assert_eq!(status, 0, "{answer}");
+    let (_, answer) = computer.json(&["google-play"]);
+    assert_eq!(
+        (&answer["data"]["engine"], &answer["data"]["state"]),
+        (&"apk-starter".into(), &"ready".into())
+    );
+    let (_, answer) = computer.json(&["engines"]);
+    assert_eq!(answer["data"][1]["services"], "google_play");
+    let entry =
+        ".local/share/applications/io.github.Jimbambuli.ApkStarter.com.android.vending.desktop";
+    assert!(
+        fs::read_to_string(computer.path(entry))
+            .unwrap()
+            .contains("Name=Google Play Store")
+    );
+
+    computer.calls();
+    let (status, answer) = computer.json(&["google-play", "org.example.hello"]);
+    assert_eq!(
+        (status, &answer["data"]["engine"]),
+        (0, &"apk-starter".into())
+    );
+    let page = "--uri market://details?id=org.example.hello com.android.vending";
+    let calls = computer.calls();
+    assert!(calls.iter().any(|call| call.ends_with(page)), "{calls:?}");
 }
 
 #[test]

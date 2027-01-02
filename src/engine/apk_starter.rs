@@ -289,7 +289,11 @@ impl Engine for ApkStarter {
             fixes: self.fixes(),
             matches: COMMIT.map(|commit| self.own && build.as_deref() == Some(commit)),
             build,
-            services: self.has_microg().then_some(Services::Microg),
+            services: if self.flatpak && has_google_play() {
+                Some(Services::GooglePlay)
+            } else {
+                self.has_microg().then_some(Services::Microg)
+            },
         }
     }
 }
@@ -301,6 +305,14 @@ const MICROG: [&str; 3] = [
     "com.android.vending",
 ];
 
+/// Google's own Play Store, rather than microG's stand-in of the same name,
+/// which the engine keeps out of its list. Quick, and true only where Teacake's
+/// build can run it.
+pub fn has_google_play() -> bool {
+    data().is_some_and(|data| data.join(format!("apps/{}.json", MICROG[2])).is_file())
+        && flatpak().is_some_and(|engine| engine.own)
+}
+
 impl ApkStarter {
     fn has_microg(&self) -> bool {
         MICROG
@@ -308,19 +320,23 @@ impl ApkStarter {
             .all(|package| self.installed_file(package).is_some())
     }
 
-    /// The engine downloads microG from its makers and checks who signed it.
-    fn add_microg(&self) -> Result<()> {
+    /// The engine downloads microG from its makers, and Google Play too, and
+    /// checks who signed them.
+    fn add(&self, services: Services) -> Result<()> {
+        let (option, apps) = match services {
+            Services::Microg => ("--setup-microg", &MICROG[..1]),
+            Services::GooglePlay => ("--setup-google-play", &[MICROG[0], MICROG[2]][..]),
+        };
         self.run(&[self.without_menu_entries()], Code::Install, |c| {
-            c.arg("--setup-microg");
+            c.arg(option);
         })?;
-        // Without its entry it still works, but nobody finds its settings.
-        let services = MICROG[0];
-        let apps = self.installed().unwrap_or_default();
-        if let (Some(entry), Some(app)) = (
-            self.menu_entry(services),
-            apps.iter().find(|app| app.package == services),
-        ) {
-            desktop::add_entry(services, &app.label, &entry);
+        // Without its entry it still works, but nobody finds it.
+        for app in self.installed().unwrap_or_default() {
+            if let Some(entry) = self.menu_entry(&app.package)
+                && apps.contains(&app.package.as_str())
+            {
+                desktop::add_entry(&app.package, &app.label, &entry);
+            }
         }
         Ok(())
     }
@@ -430,12 +446,12 @@ fn parse_list(list: &str) -> Vec<Installed> {
 /// Installs the build with Teacake's fixes that belongs to this version, also
 /// over an older or newer one. Never the official one unless asked: that lacks
 /// the fixes and does not keep the apps apart.
-pub fn setup(official: bool, microg: bool) -> Result<()> {
+pub fn setup(official: bool, with: Option<Services>) -> Result<()> {
     install_engine(official)?;
-    if microg {
+    if let Some(services) = with {
         find()
             .ok_or_else(|| Error::new(Code::NoEngine, "APK Starter is not installed"))?
-            .add_microg()?;
+            .add(services)?;
     }
     Ok(())
 }

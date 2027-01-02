@@ -1,85 +1,36 @@
 #!/usr/bin/env python3
-"""Builds APK Starter from its source with Teacake's patches, as a Flatpak file.
+"""Builds Teacake's engine, as a Flatpak file.
 
     build.py WORK_FOLDER OUTPUT.flatpak
 
-It keeps its name but gets the branch "teacake", so it can be installed next to
-the original. Needs git, flatpak, flatpak-builder and python3-yaml. WORK_FOLDER
-keeps what is built, so the next build only does what changed; the first one
-takes about an hour.
+Takes the commit below of the engine's repository and runs its own build.py.
+Needs git, flatpak, flatpak-builder and python3-yaml. WORK_FOLDER keeps what is
+built, so the next build only does what changed; the first one takes about an
+hour.
 """
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
-import yaml
-
-HERE = Path(__file__).resolve().parent
-SOURCE = "https://github.com/Jimbambuli/apk-starter.git"
-COMMIT = "f5b3a947651d80099fd2f4d6a60170b6fc65cc5e"
-ID = "io.github.Jimbambuli.ApkStarter"
-BRANCH = "teacake"
-# The same files (their checksums are checked) at places that answer reliably.
-MIRRORS = {
-    "https://libbsd.freedesktop.org/releases/libmd-1.1.0.tar.xz": "http://archive.ubuntu.com/ubuntu/pool/main/libm/libmd/libmd_1.1.0.orig.tar.xz",
-    "https://libbsd.freedesktop.org/releases/libbsd-0.12.2.tar.xz": "http://archive.ubuntu.com/ubuntu/pool/main/libb/libbsd/libbsd_0.12.2.orig.tar.xz",
-}
-
-# GitLab made this archive anew, with another checksum. The commit of the same tag has the same files.
-COMMITS = {
-    "https://gitlab.freedesktop.org/glvnd/libglvnd/-/archive/v1.7.0/libglvnd-v1.7.0.tar.gz": {
-        "type": "git",
-        "url": "https://github.com/NVIDIA/libglvnd.git",
-        "commit": "faa23f21fc677af5792825dc30cb1ccef4bf33a6",
-    },
-}
-
-
-def run(*command, **options):
-    subprocess.run([str(part) for part in command], check=True, **options)
+SOURCE = "https://github.com/OnCrumpet/Teacake-Engine.git"
+COMMIT = "0543849c697272c3bb21b6b6a02d09a7b3e4686a"
 
 
 def main():
     work, output = (Path(path).resolve() for path in sys.argv[1:3])
-    source = work / "apk-starter"
-    if not source.exists():
-        run("git", "clone", "-q", SOURCE, source)
-    run("git", "-C", source, "fetch", "-q", "origin")
-    run("git", "-C", source, "checkout", "-q", "--force", COMMIT)
-    run("git", "-C", source, "clean", "-qfd")
-    # The manifest is part of this source, so its patches come first.
-    run("git", "-C", source, "apply", *sorted((HERE / "patches" / "apk-starter").glob("*.patch")))
+    source = work / "engine"
 
-    manifest = yaml.safe_load((source / f"{ID}.yml").read_text())
-    for module in manifest["modules"]:
-        module["sources"] = [COMMITS.get(part.get("url"), part) for part in module["sources"]]
-        for part in module["sources"]:
-            if mirror := MIRRORS.get(part.get("url")):
-                part["mirror-urls"] = [part["url"]]
-                part["url"] = mirror
-            # A commit says it all, and stays valid when its branch moves on.
-            if part.get("commit"):
-                part.pop("branch", None)
-                part.pop("tag", None)
-        if module["name"] == "apk-starter":
-            continue
-        for patch in sorted((HERE / "patches" / module["name"]).glob("*.patch")):
-            module["sources"].append({"type": "patch", "path": str(patch)})
-    # Older flatpak-builders would choose lib64, where the runtime does not look.
-    manifest["build-options"]["libdir"] = "/app/lib"
-    changed = source / f"{ID}.teacake.json"
-    changed.write_text(json.dumps(manifest, indent=1))
+    def git(*command):
+        subprocess.run(["git", "-C", source, *command], check=True)
 
-    run(
-        *("flatpak-builder", "--user", "--force-clean", "--disable-rofiles-fuse", "--ccache"),
-        *("--install-deps-from=flathub", f"--default-branch={BRANCH}", f"--repo={work / 'repo'}"),
-        *(f"--state-dir={work / 'state'}", work / "app", changed),
-    )
-    # The bundle says where its runtime is, so that a computer without Flathub finds it.
-    flathub = "--runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo"
-    run("flatpak", "build-bundle", flathub, work / "repo", output, ID, BRANCH)
+    source.mkdir(parents=True, exist_ok=True)
+    git("init", "-q")
+    # Only this commit: the whole history is 300 MB.
+    git("fetch", "-q", "--depth=1", SOURCE, COMMIT)
+    git("checkout", "-q", "--force", "--detach", COMMIT)
+    git("clean", "-qfd")
+    subprocess.run([source / "build.py", work, output], check=True)
 
 
 if __name__ == "__main__":
