@@ -64,8 +64,10 @@ if [ ! -d "${XDG_RUNTIME_DIR:-/none}" ] || [[ $XDG_RUNTIME_DIR == /tmp/* ]]; the
 fi
 # What the desktop's parts say goes to the log, and only use.py's own words to the terminal.
 exec 3>&1 4>&2 >>"$log" 2>&1
-# From there, since some apps save a file in the folder that the desktop's file dialog was started in.
-cd screens
+# Some apps save a file in the folder that the desktop's file dialog was started in: a new one each time.
+here=$PWD
+export here
+cd "$(mktemp -d)"
 # In a group of its own, so that nothing stays behind when this script is stopped, such as by `timeout`.
 setsid xvfb-run -a --server-args="-screen 0 1280x900x24" dbus-run-session -- bash -c '
     openbox & started=$!
@@ -76,7 +78,7 @@ setsid xvfb-run -a --server-args="-screen 0 1280x900x24" dbus-run-session -- bas
         pacat --latency-msec=20 /dev/zero & started="$started $!"
     fi
     status=0
-    ../tests/apps/use.py --fresh --shots . --downloads ../downloads "$@" >&3 2>&4 || status=$?
+    "$here/tests/apps/use.py" --fresh --shots "$here/screens" --downloads "$here/downloads" "$@" >&3 2>&4 || status=$?
     kill $started 2>/dev/null
     exit $status
 ' - "$@" &
