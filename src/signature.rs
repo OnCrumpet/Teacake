@@ -167,7 +167,9 @@ impl Apk {
         let length = self.directory - self.entries_end - 32;
         let data = read(&self.file, self.entries_end + 8, length)?;
         let mut data = Reader(&data);
-        while !data.0.is_empty() {
+        // Android ignores a few bytes behind the last entry, which some
+        // programs for signing leave there.
+        while data.0.len() >= 8 {
             let size = u64_at(data.take(8)?, 0);
             let size = usize::try_from(size).map_err(|_| "its signature is damaged")?;
             let mut pair = Reader(data.take(size)?);
@@ -401,5 +403,25 @@ mod tests {
             std::fs::write(&file, &data[..length]).unwrap();
             assert!(verify(&file).is_err(), "{length}");
         }
+    }
+
+    /// Some programs for signing leave a few bytes behind the last entry of
+    /// the signing block, and Android installs their files.
+    #[test]
+    fn puts_up_with_a_few_spare_bytes() {
+        let path = fixture("hello.apk");
+        let apk = Apk::open(&path).unwrap();
+        let (start, directory) = (apk.entries_end as usize, apk.directory as usize);
+        let mut data = std::fs::read(&path).unwrap();
+        let size = (u64_at(&data, start) + 4).to_le_bytes();
+        data[start..start + 8].copy_from_slice(&size);
+        data[directory - 24..directory - 16].copy_from_slice(&size);
+        let end = apk.end as usize;
+        data[end + 16..end + 20].copy_from_slice(&(directory as u32 + 4).to_le_bytes());
+        data.splice(directory - 24..directory - 24, [0x87, 0x1d, 0, 0]);
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("spare.apk");
+        std::fs::write(&file, data).unwrap();
+        assert_eq!(verify(&file).unwrap(), verify(&path).unwrap());
     }
 }
