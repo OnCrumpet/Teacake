@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 SOURCE = "https://github.com/OnCrumpet/Teacake-Engine.git"
-COMMIT = "12fdad3e9b802e4efef2caf34c1b35b09fd816a9"
+COMMIT = "0543849c697272c3bb21b6b6a02d09a7b3e4686a"
 
 
 def main():
