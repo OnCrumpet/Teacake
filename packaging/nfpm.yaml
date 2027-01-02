@@ -11,8 +11,13 @@ contents:
   - {src: data/teacake.desktop, dst: /usr/share/applications/teacake.desktop}
   - {src: data/teacake.xml, dst: /usr/share/mime/packages/teacake.xml}
   - {src: data/teacake.svg, dst: /usr/share/icons/hicolor/scalable/apps/teacake.svg}
+  # Does nothing without Droidloom. `teacake setup droidloom` knows this path too.
+  - {src: data/droidloom-docker.conf, dst: /usr/lib/systemd/system/droidloomd.service.d/10-teacake-docker.conf}
   - {src: LICENSE, dst: /usr/share/licenses/teacake/LICENSE}
   - {src: README.md, dst: /usr/share/doc/teacake/README.md}
+scripts:
+  postinstall: packaging/reload.sh
+  postremove: packaging/reload.sh
 # Dialogs, notifications, the default app, Droidloom's bundles, APK Starter.
 recommends: [xdg-utils, flatpak, zenity]
 overrides:

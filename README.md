@@ -116,6 +116,10 @@ Known not to work:
   ARM only.
 - After its first start, Droidloom starts Android at every login. To have it
   start only when an app needs it: `systemctl --user disable droidloom.service`
+- Docker takes Droidloom's Android offline, and Droidloom can do the same to
+  Docker's containers. Teacake's packages and `teacake setup droidloom` add a
+  small file against both, `droidloomd.service.d/10-teacake-docker.conf` in
+  systemd's folder. It works from Droidloom's next start.
 - GNOME takes a few seconds to notice a new app, so the first window of an app
   in Droidloom can show another app's icon until you open it again.
 - In APK Starter, apps that lock themselves ask for one PIN, which you choose the
