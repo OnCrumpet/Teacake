@@ -323,8 +323,16 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             Ok((json!(data), text.join("\n")))
         }
         Command::GooglePlay { package, engine } => {
+            // For a person the light engine, where adding it needs no administrator,
+            // no certain desktop and no fresh Android. Programs made for 0.1.4 know
+            // only Droidloom, and set it up there.
+            let otherwise = if cli.json {
+                EngineId::Droidloom
+            } else {
+                EngineId::ApkStarter
+            };
+            let status = google_play::status(*engine, otherwise);
             let Some(package) = package else {
-                let status = google_play::status(*engine);
                 let text = match (status.problem, status.state) {
                     (Some(problem), _) => problem.reason().to_owned(),
                     (None, google_play::State::Ready) => status.state.advice().to_owned(),
@@ -333,7 +341,7 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
                 return Ok((json!(status), text));
             };
             check_package(package)?;
-            let id = google_play::open(package, *engine)?;
+            let id = google_play::open(package, &status)?;
             Ok((json!({"package": package, "engine": id}), String::new()))
         }
         Command::Setup {

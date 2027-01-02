@@ -101,9 +101,8 @@ impl Problem {
 }
 
 /// Quick, and does not start Android. Without a choice it is about the engine
-/// that has Google Play, and else about the light one, where adding it needs no
-/// administrator, no certain desktop, and no fresh start of Android.
-pub fn status(asked: Option<EngineId>) -> Status {
+/// where Google Play can open, and else about `otherwise`.
+pub fn status(asked: Option<EngineId>, otherwise: EngineId) -> Status {
     let about = |id| match id {
         EngineId::Droidloom => in_droidloom(),
         EngineId::ApkStarter => in_apk_starter(),
@@ -115,7 +114,7 @@ pub fn status(asked: Option<EngineId>) -> Status {
         .into_iter()
         .map(about)
         .find(|status| status.state == State::Ready && status.problem.is_none())
-        .unwrap_or_else(in_apk_starter)
+        .unwrap_or_else(|| about(otherwise))
 }
 
 fn in_apk_starter() -> Status {
@@ -179,8 +178,7 @@ fn problem() -> Option<Problem> {
 }
 
 /// Opens an app's page in the Play Store.
-pub fn open(package: &str, asked: Option<EngineId>) -> Result<EngineId> {
-    let status = status(asked);
+pub fn open(package: &str, status: &Status) -> Result<EngineId> {
     if status.state != State::Ready {
         return Err(Error::new(
             Code::NoGooglePlay,

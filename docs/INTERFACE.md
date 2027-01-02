@@ -90,9 +90,9 @@ starting Android:
     {"engine": "apk-starter", "state": "ready", "problem": null, "running": false, "start_over": false}
 
 - `engine`: the engine that the rest is about. Without `--engine` that is the one
-  where Google Play can open, and where none can, `apk-starter`: adding it there needs
-  no administrator, no graphics card and no certain desktop. To add it, run `setup`
-  with this engine
+  where Google Play can open, and where none can, `droidloom`, as in 0.1.4. To offer
+  Google Play, better ask with `--engine apk-starter`: adding it there needs no
+  administrator, no graphics card and no certain desktop
 - `state`: `not_added` (for Droidloom: its package `droidloom-gapps` is missing);
   `ready`; and only for Droidloom `no_droidloom`, `microg` (Droidloom has microG
   instead, which has no store) and `needs_new_storage` (it is installed, but Android

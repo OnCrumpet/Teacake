@@ -557,13 +557,14 @@ fn kept_data_is_only_for_the_same_signer() {
 
 #[test]
 fn google_play_says_what_is_missing() {
+    // Programs made for 0.1.4 know only Droidloom's states.
     let computer = Computer::new(&[]);
     for (arguments, engine, state) in [
-        (&["google-play"][..], "apk-starter", "not_added"),
+        (&["google-play"][..], "droidloom", "no_droidloom"),
         (
-            &["google-play", "--engine", "droidloom"],
-            "droidloom",
-            "no_droidloom",
+            &["google-play", "--engine", "apk-starter"],
+            "apk-starter",
+            "not_added",
         ),
     ] {
         let (status, answer) = computer.json(arguments);
@@ -575,7 +576,7 @@ fn google_play_says_what_is_missing() {
 
     // The stand-in Droidloom has no Google Play.
     let computer = droidloom();
-    let (_, answer) = computer.json(&["google-play", "--engine", "droidloom"]);
+    let (_, answer) = computer.json(&["google-play"]);
     assert_eq!(answer["data"]["state"], "not_added");
     assert_eq!(answer["data"]["running"], true);
     assert_eq!(answer["data"]["start_over"], false);
