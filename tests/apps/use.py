@@ -21,7 +21,8 @@ Steps:
     back X Y X Y TEXT  waits for the text; while it is missing, clicks the first
                     place and then the second: to another page and back
     gone TEXT       waits until it is not
-    moves           the picture changes by itself, as in a game or a video
+    moves           the picture changes by itself, as in a game or a video;
+                    moves 0.02: if only by so many percent, as with a clock
     changes X Y     clicks there, and the picture changes; also
                     "changes hold X Y" and "changes drag X Y X Y"
     wait SECONDS
@@ -179,12 +180,17 @@ def allow_files(package):
 # The screen
 
 
+def shown(window):
+    """Whether a window is on the screen: GTK keeps those of closed menus for the next time."""
+    return "IsViewable" in run("xwininfo", "-id", window).stdout
+
+
 def windows():
     """The windows the size of an app: id, x, y, width, height; topmost first."""
     found = []
     for line in run("xwininfo", "-root", "-tree").stdout.splitlines():
         match = re.match(r" +(0x[0-9a-f]+) (?:\"|\(has no name).*?(\d+)x(\d+)\+-?\d+\+-?\d+ +\+(-?\d+)\+(-?\d+)$", line)
-        if match and int(match[2]) >= 200 and int(match[3]) >= 100:
+        if match and int(match[2]) >= 200 and int(match[3]) >= 100 and shown(match[1]):
             found.append((match[1], int(match[4]), int(match[5]), int(match[2]), int(match[3])))
     return found
 
@@ -347,13 +353,14 @@ class Screen:
             if self.wait_for(rest, PATIENCE, there=False) is False:
                 raise Failed(f"“{rest}” stayed")
         elif verb == "moves":
+            enough = float(rest or 0.2)
             for i in range(5):
                 before = self.photo("before")
                 time.sleep(2 + i * 0.17)  # not a whole number of a metronome's beats
-                if self.difference(before) > 0.2:
+                if self.difference(before) > enough:
                     break
                 time.sleep(0.3)           # a picture that flips between two states may have been back in the first
-                if self.difference(before) > 0.2:
+                if self.difference(before) > enough:
                     break
             else:
                 raise Failed("the picture stands still")
