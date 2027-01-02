@@ -16,12 +16,17 @@ const CHUNK_TYPE: u16 = 0x0201;
 
 const TYPE_REFERENCE: u8 = 0x01;
 const TYPE_STRING: u8 = 0x03;
+const TYPE_DECIMAL: u8 = 0x10;
+const TYPE_BOOLEAN: u8 = 0x12;
 
 const ATTR_LABEL: u32 = 0x0101_0001;
 const ATTR_NAME: u32 = 0x0101_0003;
 const ATTR_VERSION_CODE: u32 = 0x0101_021b;
 const ATTR_VERSION_NAME: u32 = 0x0101_021c;
 const ATTR_VERSION_CODE_MAJOR: u32 = 0x0101_0576;
+const ATTR_IS_GAME: u32 = 0x0101_03f4;
+const ATTR_APP_CATEGORY: u32 = 0x0101_0545;
+const CATEGORY_GAME: u32 = 0;
 
 const FLAG_SPARSE: u8 = 0x01;
 const FLAG_OFFSET16: u8 = 0x02;
@@ -148,6 +153,8 @@ pub struct Manifest {
     pub split_required: bool,
     /// It has a screen to start with. Add-ons for other apps have none.
     pub has_start: bool,
+    /// It calls itself a game: by its category, or the flag from before that.
+    pub game: bool,
 }
 
 struct Attribute {
@@ -253,6 +260,12 @@ fn read_element(found: &mut Manifest, element: &str, attributes: &[Attribute]) {
                 found.split_required |= a.value != 0;
             }
             ("application", Some(ATTR_LABEL), _) => found.label = a.text(),
+            ("application", Some(ATTR_IS_GAME), _) if a.kind == TYPE_BOOLEAN => {
+                found.game |= a.value != 0;
+            }
+            ("application", Some(ATTR_APP_CATEGORY), _) if a.kind == TYPE_DECIMAL => {
+                found.game |= a.value == CATEGORY_GAME;
+            }
             // MAIN alone does not start an app from a menu
             ("category", Some(ATTR_NAME), _) => {
                 found.has_start |= matches!(

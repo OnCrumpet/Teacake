@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, valid_package};
 use crate::desktop::Progress;
-use crate::engine::{EngineId, State};
+use crate::engine::{EngineId, Installed, Services, State, google_play};
 use crate::error::{Code, Error, Result};
 use crate::store::Store;
 
@@ -64,7 +64,11 @@ enum Command {
         engine: Option<EngineId>,
     },
     /// List the installed apps of every engine.
-    List,
+    List {
+        /// Don't start Droidloom for it, and list what it had last.
+        #[arg(long)]
+        no_start: bool,
+    },
     /// Remove an app and its data.
     Uninstall {
         package: String,
@@ -86,6 +90,23 @@ enum Command {
         /// without Teacake's fixes, which does not keep apps apart as well.
         #[arg(long)]
         official: bool,
+        /// Add this for apps that use Google's services. Droidloom takes it in
+        /// only before Android's first start; APK Starter can have microG.
+        #[arg(long)]
+        with: Option<Services>,
+        /// The person has agreed to install Droidloom: ask nothing but the
+        /// password, in the desktop's own window.
+        #[arg(long)]
+        agreed: bool,
+        /// Let Droidloom's Android start over empty if it cannot take --with in
+        /// otherwise. A copy of its old data is kept.
+        #[arg(long)]
+        start_over: bool,
+    },
+    /// Show whether Google Play can be used, or open an app's page in it.
+    GooglePlay {
+        /// The app's package name.
+        package: Option<String>,
     },
     /// Make a double-click on an app file open it with this program.
     Register,
@@ -180,21 +201,32 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             })?;
             Ok((json!({"package": package, "engine": id}), String::new()))
         }
-        Command::List => {
+        Command::List { no_start } => {
             let mut apps = Vec::new();
             for id in EngineId::ALL {
                 let Some(engine) = id.find() else { continue };
-                for app in engine.installed()? {
-                    apps.push((id, app));
+                let installed = if *no_start {
+                    engine.known()?
+                } else {
+                    engine.installed()?
+                };
+                let games = games(&store, id, engine.as_ref(), &installed);
+                for (app, game) in installed.into_iter().zip(games) {
+                    apps.push((id, app, game));
                 }
             }
             let text: Vec<String> = apps
                 .iter()
-                .map(|(id, app)| format!("{}\t{}\t{}", app.package, app.label, id.label()))
+                .map(|(id, app, _)| format!("{}\t{}\t{}", app.package, app.label, id.label()))
                 .collect();
             let data: Vec<Value> = apps
                 .iter()
-                .map(|(id, app)| json!({"package": app.package, "label": app.label, "engine": id}))
+                .map(|(id, app, game)| {
+                    let mut data = json!(app);
+                    data["engine"] = json!(id);
+                    data["game"] = json!(game);
+                    data
+                })
                 .collect();
             Ok((json!(data), text.join("\n")))
         }
@@ -287,11 +319,37 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             });
             Ok((json!(data), text.join("\n")))
         }
-        Command::Setup { engine, official } => {
-            engine.setup(*official)?;
+        Command::GooglePlay { package } => {
+            let Some(package) = package else {
+                let status = google_play::status();
+                let text = match (status.problem, status.state) {
+                    (Some(problem), _) => problem.reason().to_owned(),
+                    (None, google_play::State::Ready) => status.state.advice().to_owned(),
+                    (None, _) => format!("{}. {}", status.state.advice(), status.how()),
+                };
+                return Ok((json!(status), text));
+            };
+            check_package(package)?;
+            google_play::open(package)?;
+            Ok((json!({"package": package}), String::new()))
+        }
+        Command::Setup {
+            engine,
+            official,
+            with,
+            agreed,
+            start_over,
+        } => {
+            engine.setup(*official, *with, *agreed, *start_over)?;
+            let restart = engine.needs_restart();
+            let then = if restart {
+                ". Restart the computer to use it"
+            } else {
+                ""
+            };
             Ok((
-                json!({"engine": engine}),
-                format!("{} is installed", engine.label()),
+                json!({"engine": engine, "restart": restart}),
+                format!("{} is installed{then}", engine.label()),
             ))
         }
         Command::Register => {
@@ -322,6 +380,39 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
     }
 }
 
+/// Whether each of these apps is a game, where that is known.
+fn games(
+    store: &Store,
+    id: EngineId,
+    engine: &dyn engine::Engine,
+    apps: &[Installed],
+) -> Vec<Option<bool>> {
+    if id != EngineId::Droidloom {
+        return apps
+            .iter()
+            .map(|app| engine.is_game(&app.package))
+            .collect();
+    }
+    let before = store.games();
+    let games: Vec<Option<bool>> = apps
+        .iter()
+        .map(|app| {
+            let known = before.get(&app.package).copied();
+            known.or_else(|| engine.is_game(&app.package))
+        })
+        .collect();
+    // Only what is there now: the next app of that name can be another one.
+    let now = apps
+        .iter()
+        .zip(&games)
+        .filter_map(|(app, game)| Some((app.package.clone(), (*game)?)))
+        .collect();
+    if now != before {
+        store.save_games(&now);
+    }
+    games
+}
+
 /// An installed engine, for people.
 fn about(id: EngineId, state: &State) -> String {
     let mut text = "installed".to_owned();
@@ -331,6 +422,11 @@ fn about(id: EngineId, state: &State) -> String {
     match state.fixes {
         Some(true) => text.push_str(&format!(" with {}'s fixes", brand::NAME)),
         Some(false) => text.push_str(&format!(" without {}'s fixes", brand::NAME)),
+        None => {}
+    }
+    match state.services {
+        Some(Services::GooglePlay) => text.push_str(", with Google Play"),
+        Some(Services::Microg) => text.push_str(", with microG"),
         None => {}
     }
     if state.matches == Some(false) {
@@ -375,21 +471,22 @@ fn open(
     {
         let id = EngineId::ApkStarter;
         let question = format!(
-            "{} needs an engine to run Android apps.\n\nInstall {} for your user account now?",
+            "To open Android apps, {} first needs to download one more part: {}. It is free, \
+             and needs no password.\n\nInstall it now?",
             brand::NAME,
             id.label()
         );
         if !desktop::ask(&question) {
             return Err(Error::new(
                 Code::NoEngine,
-                "No engine was installed, so the app cannot run.",
+                "Nothing was installed, so the app cannot open. Open it again to be asked again.",
             ));
         }
         let setup = Progress::show(
             &format!("Installing {}", id.label()),
             "This can take a few minutes.",
         );
-        id.setup(false)?;
+        id.setup(false, None, false, false)?;
         setup.done(&format!("{} is installed", id.label()));
         opened = go();
     }

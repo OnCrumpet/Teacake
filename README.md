@@ -68,6 +68,7 @@ downloaded: `sha256sum --check --ignore-missing SHA256SUMS`
     teacake info app.apk                      what is in a file
     teacake uninstall org.videolan.vlc        remove an app and its data
     teacake engines                           which engines are here
+    teacake google-play com.example.app       open an app's page in Google Play
     teacake use droidloom                     one engine for all apps
     teacake use apk-starter --app org.videolan.vlc
 
@@ -110,12 +111,21 @@ Known not to work:
 ## Limits
 
 - Neither engine has Google's services at first, and apps that insist on them
-  may not work. Droidloom has them as an extra package, `droidloom-gapps`, which
-  is not tested with Teacake yet.
+  may not work. `teacake setup apk-starter --with microg` adds
+  [microG](https://microg.org), an open-source stand-in. Droidloom can have microG
+  or Google Play itself (`teacake setup droidloom --with microg` or `google-play`),
+  but only before Android's first start. After that, `--start-over` gives you a
+  fresh Android without your Android apps and their data, and keeps a copy of the
+  old data. Google Play comes from Droidloom's repository and under Google's terms.
+  Signing in, and installing an app and a game, worked on one computer.
 - Droidloom needs a Wayland session, and its ARM packages are for Arch Linux
   ARM only.
 - After its first start, Droidloom starts Android at every login. To have it
   start only when an app needs it: `systemctl --user disable droidloom.service`
+- Docker takes Droidloom's Android offline, and Droidloom can do the same to
+  Docker's containers. Teacake's packages and `teacake setup droidloom` add a
+  small file against both, `droidloomd.service.d/10-teacake-docker.conf` in
+  systemd's folder. It works from Droidloom's next start.
 - GNOME takes a few seconds to notice a new app, so the first window of an app
   in Droidloom can show another app's icon until you open it again.
 - In APK Starter, apps that lock themselves ask for one PIN, which you choose the

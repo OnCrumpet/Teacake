@@ -3,6 +3,8 @@
 
 mod apk_starter;
 mod droidloom;
+mod droidloom_setup;
+pub mod google_play;
 
 use std::{
     env,
@@ -31,6 +33,18 @@ pub enum EngineId {
 pub struct Installed {
     pub package: String,
     pub label: String,
+    /// A PNG on this computer, where there is one.
+    pub icon: Option<PathBuf>,
+}
+
+/// What an engine has for apps that use Google's services.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Services {
+    /// Google's own, with the Play Store.
+    GooglePlay,
+    /// An open-source stand-in for them, without a store.
+    Microg,
 }
 
 /// Which engine it is, for programs that have to know what they get.
@@ -44,6 +58,8 @@ pub struct State {
     /// Whether it is the build that belongs to this version of Teacake; if not,
     /// `setup` installs that. None when no build belongs to it.
     pub matches: Option<bool>,
+    /// What it has for apps that use Google's services, where that is known.
+    pub services: Option<Services>,
 }
 
 /// What the desktop's menu needs to know about an installed app.
@@ -60,6 +76,13 @@ pub trait Engine {
     fn launch(&self, package: &str, link: Option<&str>) -> Result<()>;
     fn uninstall(&self, package: &str, keep_data: bool) -> Result<()>;
     fn installed(&self) -> Result<Vec<Installed>>;
+    /// The same without starting anything, as far as that can be known.
+    fn known(&self) -> Result<Vec<Installed>> {
+        self.installed()
+    }
+    /// Whether the installed app calls itself a game, where that can be told
+    /// now without starting anything.
+    fn is_game(&self, package: &str) -> Option<bool>;
     /// The installed app's own file, for an engine that leaves it to this
     /// program to compare the signers of an update.
     fn installed_file(&self, _package: &str) -> Option<PathBuf> {
@@ -96,11 +119,29 @@ impl EngineId {
         }
     }
 
-    /// `official` takes the engine as its makers publish it.
-    pub fn setup(self, official: bool) -> Result<()> {
+    /// Whether the computer has to restart before the engine just installed is
+    /// there: image-based systems add packages to the next start.
+    pub fn needs_restart(self) -> bool {
+        self == EngineId::Droidloom && Path::new("/run/ostree-booted").exists()
+    }
+
+    /// `official` takes the engine as its makers publish it; `agreed` says that
+    /// the person has agreed to install Droidloom already; `start_over` lets
+    /// Droidloom's Android start empty where it must.
+    pub fn setup(
+        self,
+        official: bool,
+        with: Option<Services>,
+        agreed: bool,
+        start_over: bool,
+    ) -> Result<()> {
         match self {
-            EngineId::Droidloom => droidloom::setup(),
-            EngineId::ApkStarter => apk_starter::setup(official),
+            EngineId::Droidloom => droidloom_setup::setup(with, agreed, start_over),
+            EngineId::ApkStarter if with == Some(Services::GooglePlay) => Err(Error::new(
+                Code::General,
+                "Google Play works only in Droidloom, not in APK Starter",
+            )),
+            EngineId::ApkStarter => apk_starter::setup(official, with.is_some()),
         }
     }
 }
