@@ -12,6 +12,13 @@ steps = ["see Used folders", "tap 97.7 8.7", "wait 3", "tap 27 73", "wait 3", "t
 
 
 [[app]]
+name = "Cryptomator Lite"
+package = "org.cryptomator.lite"
+kind = "tool"
+steps = ["see Thanks for choosing", "tap 74.2 93.8", "wait 2", "tap 74.2 93.8", "wait 2", "tap 74.2 93.8", "see create a new vault", "tap 96 94.5", "see Create new vault", "wait 1", "tap Create new vault", "see Local storage|Trial"]
+
+
+[[app]]
 name = "VLC"
 package = "org.videolan.vlc"
 kind = "media"
