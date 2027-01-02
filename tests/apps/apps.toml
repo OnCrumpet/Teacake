@@ -2378,7 +2378,7 @@ name = "GPS Cockpit"
 package = "org.woheller69.gpscockpit"
 kind = "maps"
 asks = true
-steps = ["see use your location", "wait 3", "gone use your location", "see Google has announced"]
+steps = ["see use your location", "tap 86 75", "wait 4", "see Google has announced"]
 
 [[app]]
 name = "Stateful Speedometer"
@@ -2391,3 +2391,106 @@ name = "Custom Uploader"
 package = "com.nyx.custom_uploader"
 kind = "tool"
 steps = ["see Choose File", "tap 94 10", "wait 3", "gone Share All"]
+
+[[app]]
+name = "PeakOrama"
+package = "org.woheller69.PeakOrama"
+kind = "maps"
+steps = ["see Google has announced", "tap 69.2 59.4", "wait 2", "gone Google has announced"]
+
+[[app]]
+name = "FilmLab"
+package = "com.nsheremet.filmlab"
+kind = "drawing"
+steps = ["see Make it feel", "see Browse files"]
+
+[[app]]
+name = "Blue Square Speedometer"
+package = "net.nhiroki.bluesquarespeedometer"
+kind = "maps"
+steps = ["see Select location provider", "tap 30 64", "wait 3", "gone Select location provider"]
+
+[[app]]
+name = "CleverKeys"
+package = "tribixbite.cleverkeys"
+kind = "tool"
+steps = ["see Enable Keyboard", "tap 97 10.9", "wait 3", "gone Calibrate Per-Key"]
+
+[[app]]
+name = "LocalTube"
+package = "org.schabi.newpipe.localserver"
+kind = "media"
+steps = ["see Import YouTube Subscriptions", "tap Later", "wait 2", "gone Import YouTube Subscriptions"]
+
+[[app]]
+name = "Recurring Expenses"
+package = "de.dbauer.expensetracker"
+kind = "tool"
+steps = ["see Expense Details", "tap 50 88.3", "wait 2", "gone Expense Details"]
+
+[[app]]
+name = "File Navigator"
+package = "com.w2sv.filenavigator"
+kind = "tool"
+steps = ["see Inactive", "tap 26.3 58.6", "wait 4", "see Stop"]
+
+[[app]]
+name = "AirLyrics"
+package = "com.andsi.airlyrics"
+kind = "media"
+steps = ["see No player detected", "tap Floating", "wait 2", "gone No player detected"]
+
+[[app]]
+name = "jiyi"
+package = "com.github.xiaoshihou.jiyi"
+kind = "tool"
+steps = ["see Create Master Key", "tap 50 59", "type hunter22", "tap 91.5 91.8", "wait 3", "gone Create Master Key"]
+
+[[app]]
+name = "Maid"
+package = "com.danemadsen.maid"
+kind = "tool"
+steps = ["see Type a message", "tap 3.1 9.8", "wait 2", "see Chat|Settings|New"]
+
+[[app]]
+name = "ProtectedWorkProfile"
+package = "protectedwp.safespace"
+kind = "tool"
+steps = ["see creates work profile"]
+
+[[app]]
+name = "Buses"
+package = "org.billthefarmer.buses"
+kind = "maps"
+asks = true
+steps = ["see use your location", "tap 86 75", "wait 3", "see OpenStreetMap"]
+
+[[app]]
+name = "geteduroam"
+package = "app.eduroam.geteduroam"
+kind = "network"
+steps = ["see Search for your organization"]
+
+[[app]]
+name = "MotivationalApp"
+package = "com.takasu.motivational_app.direct"
+kind = "tool"
+steps = ["see Tell me your name", "tap 50.4 57", "type Ada", "tap 50.4 63.3", "wait 3", "gone Tell me your name"]
+
+[[app]]
+name = "Aiyo"
+package = "com.beradeep.aiyo"
+kind = "communication"
+steps = ["see OpenRouter API key"]
+
+[[app]]
+name = "XPENC"
+package = "com.yash.xpenc"
+kind = "tool"
+steps = ["see already use", "tap 33 62", "wait 3", "gone already use"]
+
+[[app]]
+name = "GitNote"
+package = "io.github.wiiznokes.gitnote"
+kind = "tool"
+steps = ["see Choose method", "tap 50 41.3", "see Requires permission", "tap 50 76.8", "wait 5", "gone Choose method"]
