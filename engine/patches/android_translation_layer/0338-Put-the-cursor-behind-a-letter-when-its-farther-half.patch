@@ -1,0 +1,37 @@
+From 423b6b7044a2bfbf0f576ec0d1b31d05b6b475a8 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sat, 2 Jan 2027 03:30:45 +0000
+Subject: [PATCH] Put the cursor behind a letter when its farther half is
+ clicked
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl-jni/text/android_text_Layout.c | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 2737680..93e22e6 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -693,10 +693,17 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizo
+ {
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+-	int index;
+-	pango_layout_line_x_to_index(pango_line, x * PANGO_SCALE, &index, NULL);
++	const char *text = pango_layout_get_text(pango_layout);
++	int index, trailing;
++	pango_layout_line_x_to_index(pango_line, x * PANGO_SCALE, &index, &trailing);
++	/* as on AOSP the place between two letters that is closest to x: behind the letter when x is on its farther half or
++	 * behind the line, but not behind the last one of a line that goes on below, as that place is on the next line */
++	int behind = g_utf8_offset_to_pointer(text + index, trailing) - text;
++	PangoLayoutLine *next = pango_layout_get_line_readonly(pango_layout, line + 1);
++	if (!next || behind < pango_layout_line_get_start_index(next))
++		index = behind;
+ 	/* a byte index of Pango is not an offset in UTF-16 units */
+-	return byte_to_utf16_offset(pango_layout_get_text(pango_layout), index);
++	return byte_to_utf16_offset(text, index);
+ }
+ 
+ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JNIEnv *env, jclass class, jlong layout)

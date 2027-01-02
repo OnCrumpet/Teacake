@@ -17,8 +17,12 @@ Steps:
     type TEXT       types with the keyboard
     key KEY         presses a key, by its X name
     see TEXT        waits until the text is on the screen; a|b takes either
+    download TEXT   like see, with patience for a download of some minutes
+    back X Y X Y TEXT  waits for the text; while it is missing, clicks the first
+                    place and then the second: to another page and back
     gone TEXT       waits until it is not
-    moves           the picture changes by itself, as in a game or a video
+    moves           the picture changes by itself, as in a game or a video;
+                    moves 0.02: if only by so many percent, as with a clock
     changes X Y     clicks there, and the picture changes; also
                     "changes hold X Y" and "changes drag X Y X Y"
     wait SECONDS
@@ -51,6 +55,8 @@ ENGINE = "io.github.Jimbambuli.ApkStarter"
 ABI = {"x86_64": "x86_64", "aarch64": "arm64-v8a"}[platform.machine()]
 FIRST_WINDOW = 120
 PATIENCE = 45
+MICROG = "com.google.android.gms"
+INSTALLED = Path("installed")                   # instead of an app's file: microG, which the engine installs itself
 
 
 class Failed(Exception):
@@ -114,6 +120,10 @@ def app_file(app, folder):
     """The app's file; the newest one on F-Droid with code for this computer, or
     with code for `abi` only. When none fits, the newest one for 64-bit ARM, which
     needs a translator here, or the newest one, which cannot run."""
+    if app["package"] == MICROG:
+        return INSTALLED
+    if "with" in app:
+        app["with_file"] = app_file({"package": app["with"]}, folder)
     if url := app.get("url", {}):
         url = url if isinstance(url, str) else url.get(ABI)
         if url is None:
@@ -151,11 +161,18 @@ def app_file(app, folder):
     return arm or first
 
 
+def microg(*command):
+    """Has the engine set up or remove microG, its stand-in for Google's services."""
+    answer = run("flatpak", "run", "--branch=teacake", "--env=APK_STARTER_MENU_ENTRIES=0", ENGINE, *command)
+    if answer.returncode:
+        raise Failed(f"microG, {command[0]}: {answer.stderr.strip()[-300:]}")
+
+
 def allow_files(package):
-    """Answers the engine's question about the user's files beforehand, for the apps whose steps do not."""
+    """Answers the engine's questions about files, location and camera beforehand, for the apps whose steps do not."""
     settings = Path.home() / ".var/app" / ENGINE / "data/settings.json"
     known = json.loads(settings.read_text()) if settings.exists() else {}
-    known.setdefault("apps", {}).setdefault(package, {})["allowed"] = ["storage"]
+    known.setdefault("apps", {}).setdefault(package, {})["allowed"] = ["storage", "location", "camera"]
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps(known))
 
@@ -163,12 +180,17 @@ def allow_files(package):
 # The screen
 
 
+def shown(window):
+    """Whether a window is on the screen: GTK keeps those of closed menus for the next time."""
+    return "IsViewable" in run("xwininfo", "-id", window).stdout
+
+
 def windows():
     """The windows the size of an app: id, x, y, width, height; topmost first."""
     found = []
     for line in run("xwininfo", "-root", "-tree").stdout.splitlines():
         match = re.match(r" +(0x[0-9a-f]+) (?:\"|\(has no name).*?(\d+)x(\d+)\+-?\d+\+-?\d+ +\+(-?\d+)\+(-?\d+)$", line)
-        if match and int(match[2]) >= 200 and int(match[3]) >= 100:
+        if match and int(match[2]) >= 200 and int(match[3]) >= 100 and shown(match[1]):
             found.append((match[1], int(match[4]), int(match[5]), int(match[2]), int(match[3])))
     return found
 
@@ -309,20 +331,36 @@ class Screen:
             run("xdotool", "mouseup", "1")
             self.mouse = (to_x, to_y)
         elif verb == "type":
-            run("xdotool", "type", "--delay", "100", rest)
+            # A file dialog completes each folder's name, and takes a moment for it.
+            for part in re.findall(r"[^/]*/|[^/]+", rest) if rest.startswith("~/") else [rest]:
+                run("xdotool", "type", "--delay", "100", part)
+                time.sleep(0.7 if part.endswith("/") else 0)
         elif verb == "key":
             run("xdotool", "key", rest)
-        elif verb == "see":
-            if not self.wait_for(rest, PATIENCE):
+        elif verb in ("see", "download"):
+            if not self.wait_for(rest, 300 if verb == "download" else PATIENCE):
                 raise Failed(f"“{rest}” did not appear")
+        elif verb == "back":
+            *places, text = rest.split(" ", 4)
+            for _ in range(5):
+                if self.wait_for(text, 8):
+                    return
+                self.click(*self.place(*places[:2]))
+                time.sleep(2)
+                self.click(*self.place(*places[2:]))
+            raise Failed(f"“{text}” did not appear")
         elif verb == "gone":
             if self.wait_for(rest, PATIENCE, there=False) is False:
                 raise Failed(f"“{rest}” stayed")
         elif verb == "moves":
+            enough = float(rest or 0.2)
             for i in range(5):
                 before = self.photo("before")
                 time.sleep(2 + i * 0.17)  # not a whole number of a metronome's beats
-                if self.difference(before) > 0.2:
+                if self.difference(before) > enough:
+                    break
+                time.sleep(0.3)           # a picture that flips between two states may have been back in the first
+                if self.difference(before) > enough:
                     break
             else:
                 raise Failed("the picture stands still")
@@ -345,6 +383,40 @@ class Screen:
         time.sleep(1)
 
 
+def close():
+    run("flatpak", "kill", ENGINE)
+    for _ in range(20):
+        if not windows():
+            break
+        time.sleep(0.25)
+
+
+def programs():
+    """The windows that the window manager looks after."""
+    return set(re.findall(r"0x[0-9a-f]+", run("xprop", "-root", "_NET_CLIENT_LIST").stdout))
+
+
+def close_others(known):
+    """Ends other programs that an app opened, such as a browser with a link: their windows would cover
+    the next app, and a browser may take its time to come. Only on GitHub's machines, where no window
+    is a person's."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        for window in programs() - known:
+            run("xdotool", "windowkill", window)
+
+
+def install(path):
+    """Installs the app that another one is tested with."""
+    answer = teacake("open", str(path))
+    if not answer["ok"]:
+        raise Failed(answer["error"]["message"])
+    for _ in range(4 * FIRST_WINDOW):
+        if windows():
+            break
+        time.sleep(0.25)
+    close()
+
+
 def use(app, shots, file, look):
     name = app.get("name", app["package"])
     result = {"name": name, "package": app["package"], "kind": app.get("kind", ""), "machine": platform.machine()}
@@ -365,8 +437,12 @@ def use(app, shots, file, look):
             teacake("uninstall", app["package"])
         if not app.get("asks"):
             allow_files(app["package"])
+        if app.get("microg"):
+            microg("--setup-microg")
+        if "with" in app:
+            install(app["with_file"])
         start = time.monotonic()
-        answer = teacake("open", str(path))
+        answer = teacake("launch", app["package"]) if path == INSTALLED else teacake("open", str(path))
         if not answer["ok"]:
             raise Failed(answer["error"]["message"])
         result |= {key: answer["data"].get(key) for key in ("version_name", "abis", "engine")}
@@ -396,11 +472,11 @@ def use(app, shots, file, look):
     except (OSError, http.client.HTTPException, subprocess.CalledProcessError) as problem:
         return result | {"result": "not tested", "reason": str(problem)}
     finally:
-        run("flatpak", "kill", ENGINE)
-        for _ in range(20):
-            if not windows():
-                break
-            time.sleep(0.25)
+        close()
+        if "with" in app:
+            teacake("uninstall", app["with"])
+        if app.get("microg"):                           # the other apps are tested without it
+            run("flatpak", "run", "--branch=teacake", "--env=APK_STARTER_MENU_ENTRIES=0", ENGINE, "--remove", MICROG, "--purge")
 
 
 def engine_log(path):
@@ -411,11 +487,11 @@ def engine_log(path):
     lines = [line for line in text.splitlines() if "packed reloc" not in line]
     problem = r"bionic_linker|Exception|Error|FATAL|[Ff]atal|SIG[A-Z]|Caused|^\s+at |#\d\d pc "
     stacks = re.split(r'^.*?(?="[^"]+" (?:daemon )?prio=)', threads, flags=re.MULTILINE)
-    wanted = [stack for name in ("main", "SDL", "GL", "Thread-") for stack in stacks if stack.startswith(f'"{name}')]
+    wanted = [stack for name in ("main", "SDL", "GL", "Thread-", "pool-") for stack in stacks if stack.startswith(f'"{name}')]
     problems = [line for line in lines if re.search(problem, line)]
     if len(problems) > 100:                             # the first one is often the cause of all the others
         problems = problems[:50] + ["…"] + problems[-50:]
-    chosen = problems + ["…"] + lines[-15:] + [line for stack in wanted[:6] for line in stack.splitlines()[:40]]
+    chosen = problems + ["…"] + lines[-25:] + [line for stack in wanted[:6] for line in stack.splitlines()[:40]]
     return [f"LOG {line[:600]}" for line in chosen]
 
 
@@ -442,8 +518,10 @@ def main():
     # the next apps come while one is used: F-Droid sends some of them slower than they are tested
     pool = ThreadPoolExecutor(4)
     waiting = collections.deque((app, pool.submit(app_file, app, options.downloads), LATER) for app in apps)
+    known = programs()
     while waiting:
         app, file, pauses = waiting.popleft()
+        close_others(known)
         if options.fresh:
             teacake("uninstall", app["package"])
         result = use(app, options.shots, file, options.look)

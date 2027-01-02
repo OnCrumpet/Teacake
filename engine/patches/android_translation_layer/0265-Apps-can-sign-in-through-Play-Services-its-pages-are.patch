@@ -1,0 +1,325 @@
+From 13457a700712c3ef38ab00e2ce8d5f1cc09fd217 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 06:38:34 +0000
+Subject: [PATCH] Apps can sign in through Play Services: its pages are found
+ by action and get extras they can read
+
+The client libraries ask for some pages of Play Services (microG) by action, as com.google.android.gms.auth.GOOGLE_SIGN_IN,
+which nothing looked up, so a sign-in was cancelled at once. startActivityForResult() also finds the app's own pages
+by action now. Extras that cross between packages in one process are written to a Parcel and read with the
+receiver's class loader, as every intent between packages is on Android; microG could not cast the app's objects.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/app/Activity.java        | 17 +++-
+ src/api-impl/android/app/ContextImpl.java     |  5 +-
+ src/api-impl/android/atl/ATLExtras.java       | 90 +++++++++++++++++++
+ src/api-impl/android/atl/ATLLoadedApp.java    |  5 +-
+ .../android/atl/ATLLoadedAppManager.java      | 22 +++++
+ .../android/content/pm/PackageManager.java    | 22 +++++
+ src/api-impl/android/os/Bundle.java           |  5 ++
+ src/api-impl/meson.build                      |  1 +
+ 8 files changed, 161 insertions(+), 6 deletions(-)
+ create mode 100644 src/api-impl/android/atl/ATLExtras.java
+
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index e394a0c..087d9ba 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -157,7 +157,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 				app = target;
+ 		}
+ 		followOrientation(isPortraitOnly(app, className));
+-		Activity activity = app.createActivity(className, intent);
++		Activity activity = app.createActivity(className, android.atl.ATLExtras.carry(intent, app));
+ 		activity.window.set_native_window(native_window);
+ 		return activity;
+ 	}
+@@ -691,6 +691,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 		}
+ 	}
+ 
++	/* the package this activity belongs to: the app, or one that runs in its process (Play Services) */
++	private ATLLoadedApp atlPackage() {
++		ATLLoadedApp app = android.atl.ATLLoadedAppManager.peekAppFromPackageName(getComponentName() != null ? getComponentName().getPackageName() : getPackageName());
++		return app != null ? app : ATLLoadedApp.getPrimaryApplication();
++	}
++
+ 	/* what finish() of the started activity does in ActivityRecord.finishIfPossible(): queue the result for
+ 	 * the activity that started it */
+ 	private void addPendingResult(int requestCode, int resultCode, Intent data) {
+@@ -698,7 +704,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 		synchronized (receiver) {
+ 			if (receiver.mPendingResults == null)
+ 				receiver.mPendingResults = new ArrayList<ResultInfo>();
+-			receiver.mPendingResults.add(new ResultInfo(this, requestCode, resultCode, data));
++			receiver.mPendingResults.add(new ResultInfo(this, requestCode, resultCode, android.atl.ATLExtras.carry(data, atlPackage())));
+ 		}
+ 	}
+ 
+@@ -771,7 +777,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 			new Handler(Looper.getMainLooper()).post(() -> startActivityForResult(asked, requestCode, options));
+ 			return;
+ 		}
+-		final Intent intent = PhotoPicker.withoutSystemComponent(asked);
++		final Intent intent = getPackageManager().atlServicesActivity(PhotoPicker.withoutSystemComponent(asked));
+ 		Slog.i(TAG, "startActivityForResult(" + intent + ", " + requestCode + "," + options + ") called");
+ 		/* AOSP: ACTION_CHOOSER starts the ChooserActivity, which starts the chosen target with
+ 		 * FLAG_ACTIVITY_FORWARD_RESULT, so its result reaches this activity. ATL has no chooser list: the target is
+@@ -915,6 +921,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 			/* like Android's calendar, which gives no result */
+ 			getApplicationContext().startActivity(intent);
+ 			deliverActivityResult(requestCode, 0 /*RESULT_CANCELED*/, new Intent());
++		} else if (intent.getComponent() == null && getPackageManager().atlOwnActivity(intent) != null) {
++			startActivityForResult(new Intent(intent).setComponent(new ComponentName(
++			    android.atl.ATLLoadedApp.getPrimaryApplication().pkg.packageName, getPackageManager().atlOwnActivity(intent))), requestCode, options);
+ 		} else {
+ 			Slog.i(TAG, "startActivityForResult: intent was not handled. Calling onActivityResult(RESULT_CANCELED).");
+ 			deliverActivityResult(requestCode, 0 /*RESULT_CANCELED*/, new Intent());
+@@ -3806,6 +3815,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 	}
+ 
+ 	public ComponentName getCallingActivity() {
++		if (remoteCaller != null && remoteCaller.wantsResult)
++			return new ComponentName(getPackageName(), getClass().getName()); // the other process doesn't tell the class
+ 		return resultActivity == null ? null : resultActivity.getComponentName();
+ 	}
+ 
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index 46c1248..c45bd01 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -505,7 +505,7 @@ public final class ContextImpl extends Context {
+ 	@Override
+ 	public void startActivity(Intent intent) {
+ 		Slog.i(TAG, "startActivity(" + intent + ") called");
+-		intent = PhotoPicker.withoutSystemComponent(intent);
++		intent = getPackageManager().atlServicesActivity(PhotoPicker.withoutSystemComponent(intent));
+ 		/* AOSP: the system's PackageInstallerActivity confirms a PackageInstaller session */
+ 		if (android.content.pm.PackageInstaller.handleConfirmIntent(intent))
+ 			return;
+@@ -605,6 +605,9 @@ public final class ContextImpl extends Context {
+ 			Activity.startInOtherProcess(null, new Intent(intent).setComponent(new ComponentName(this.atl_loaded_app.pkg.packageName, className)), -1, process);
+ 			return;
+ 		}
++		/* a page of a package that runs in the app's process (Play Services) is created from that package */
++		if (intent.getComponent() == null && this.atl_loaded_app != ATLLoadedApp.getPrimaryApplication())
++			intent = new Intent(intent).setComponent(new ComponentName(this.atl_loaded_app.pkg.packageName, className));
+ 		final String className_ = className;
+ 		final Intent intent_ = intent;
+ 		/* like AOSP (ActivityStarter), the launch modes singleTask, singleInstance and singleInstancePerTask reuse the activity's instance
+diff --git a/src/api-impl/android/atl/ATLExtras.java b/src/api-impl/android/atl/ATLExtras.java
+new file mode 100644
+index 0000000..8bf1033
+--- /dev/null
++++ b/src/api-impl/android/atl/ATLExtras.java
+@@ -0,0 +1,90 @@
++package android.atl;
++
++import android.content.Intent;
++import android.os.Bundle;
++import android.os.Parcel;
++import android.util.Slog;
++import android.util.SparseArray;
++import java.util.ArrayList;
++import java.util.Map;
++
++/**
++ * Extras that cross from one package to another. On Android every intent between packages goes through a Parcel, so
++ * each side gets objects of its own copy of a class: the app's SignInConfiguration (Google's client library) arrives
++ * as the one of Play Services. Packages that ATL loads into the app's process (microG) would get the other side's
++ * objects, which they cannot cast; those values are written to a Parcel and read with the receiver's class loader.
++ */
++public final class ATLExtras {
++	private static final String TAG = "ATLExtras";
++
++	private ATLExtras() {}
++
++	/** the intent for `receiver`; the same one when nothing in it is of another loaded package */
++	public static Intent carry(Intent intent, ATLLoadedApp receiver) {
++		if (intent == null || receiver == null || !ATLLoadedAppManager.hasLoadedApps())
++			return intent;
++		Bundle extras = intent.getExtras();
++		if (extras == null || !isForeign(extras, receiver))
++			return intent;
++		Bundle carried = new Bundle(receiver.class_loader);
++		for (String key : new ArrayList<>(extras.keySet())) {
++			Object value = extras.get(key);
++			if (isForeign(value, receiver)) {
++				Parcel parcel = Parcel.obtain();
++				try {
++					parcel.writeValue(value);
++					parcel.setDataPosition(0);
++					value = parcel.readValue(receiver.class_loader);
++				} catch (ReflectiveOperationException | RuntimeException e) {
++					/* like the lazy values of Android's Bundle: an object the receiver does not know matters only
++					 * when the receiver asks for it */
++					Slog.w(TAG, "the extra " + key + " does not reach " + receiver.pkg.packageName + ": " + e);
++				} finally {
++					parcel.recycle();
++				}
++			}
++			carried.atlPut(key, value);
++		}
++		Intent result = new Intent(intent);
++		result.replaceExtras(carried);
++		return result;
++	}
++
++	private static boolean isForeign(Object value, ATLLoadedApp receiver) {
++		if (value == null)
++			return false;
++		if (value instanceof Bundle) {
++			for (String key : ((Bundle)value).keySet()) {
++				if (isForeign(((Bundle)value).get(key), receiver))
++					return true;
++			}
++			return false;
++		}
++		if (value instanceof Intent)
++			return isForeign(((Intent)value).getExtras(), receiver);
++		if (value instanceof Iterable) {
++			for (Object item : (Iterable<?>)value) {
++				if (isForeign(item, receiver))
++					return true;
++			}
++		} else if (value instanceof Object[]) {
++			for (Object item : (Object[])value) {
++				if (isForeign(item, receiver))
++					return true;
++			}
++		} else if (value instanceof Map) {
++			if (isForeign(((Map<?, ?>)value).keySet(), receiver) || isForeign(((Map<?, ?>)value).values(), receiver))
++				return true;
++		} else if (value instanceof SparseArray) {
++			SparseArray<?> array = (SparseArray<?>)value;
++			for (int i = 0; i < array.size(); i++) {
++				if (isForeign(array.valueAt(i), receiver))
++					return true;
++			}
++		}
++		Class<?> cls = value.getClass();
++		while (cls.isArray())
++			cls = cls.getComponentType();
++		return ATLLoadedAppManager.isOfOtherApp(cls.getClassLoader(), receiver);
++	}
++}
+diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
+index 252b13a..8c609bb 100644
+--- a/src/api-impl/android/atl/ATLLoadedApp.java
++++ b/src/api-impl/android/atl/ATLLoadedApp.java
+@@ -670,8 +670,9 @@ public final class ATLLoadedApp {
+ 
+ 	/* client: the app that binds. A service of another app runs in that app's process on Android; its binder reaches
+ 	 * the client as ATLOtherAppBinder, so that oneway calls do not run on the client's thread */
+-	public ComponentName startOrBindService(final Intent intent, final ServiceConnection serviceConnection, final int flags,
++	public ComponentName startOrBindService(final Intent asked, final ServiceConnection serviceConnection, final int flags,
+ 	                                        final ATLLoadedApp client) {
++		final Intent intent = ATLExtras.carry(asked, this);
+ 		ComponentName component = intent.getComponent();
+ 		if (component == null) {
+ 			int priority = Integer.MIN_VALUE;
+@@ -959,7 +960,7 @@ public final class ATLLoadedApp {
+ 			BroadcastReceiver receiverInstance = app_component_factory.instantiateReceiver(cl, receiver.className, intent);
+ 			receiverInstance.setResultCode(resultCode);
+ 			// a receiver of another package runs with that package's context, as in its own process
+-			receiverInstance.onReceive(pkg.packageName.equals(context.getPackageName()) ? context : getApplication(), intent);
++			receiverInstance.onReceive(pkg.packageName.equals(context.getPackageName()) ? context : getApplication(), ATLExtras.carry(intent, this));
+ 		} catch (ReflectiveOperationException | PackageManager.NameNotFoundException e) {
+ 			Slog.e(TAG, "startService: failed to receive broadcast " + receiver.className, e);
+ 		}
+diff --git a/src/api-impl/android/atl/ATLLoadedAppManager.java b/src/api-impl/android/atl/ATLLoadedAppManager.java
+index c0357ae..f541755 100644
+--- a/src/api-impl/android/atl/ATLLoadedAppManager.java
++++ b/src/api-impl/android/atl/ATLLoadedAppManager.java
+@@ -71,6 +71,28 @@ public final class ATLLoadedAppManager {
+ 		return loadApplication(packageName);
+ 	}
+ 
++	/* whether another package than the app runs in this process */
++	static boolean hasLoadedApps() {
++		synchronized (load_lock) {
++			return !loaded_apps.isEmpty();
++		}
++	}
++
++	/* whether a class loader is the one of another package in this process than `app` */
++	static boolean isOfOtherApp(ClassLoader loader, ATLLoadedApp app) {
++		if (loader == null || loader == app.class_loader)
++			return false;
++		if (loader == ATLLoadedApp.getPrimaryApplication().class_loader)
++			return true;
++		synchronized (load_lock) {
++			for (ATLLoadedApp other : loaded_apps.values()) {
++				if (loader == other.class_loader)
++					return true;
++			}
++		}
++		return false;
++	}
++
+ 	private static PackageParser.Package loadPackage(String packageName) {
+ 		if (!isPackageVisible(ATLLoadedApp.getPrimaryApplication().pkg.packageName, packageName)) {
+ 			// No right to view this package.
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index 17d8d3c..d369af7 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -3312,6 +3312,28 @@ public class PackageManager {
+ 		return own.isEmpty() ? null : own.get(0).activityInfo.name;
+ 	}
+ 
++	/** @hide ATL: the intent with the activity of Play Services (microG) that takes it, which runs in the app's process;
++	 * the client libraries ask for some by action (com.google.android.gms.auth.GOOGLE_SIGN_IN). The same intent when there is none. */
++	public Intent atlServicesActivity(Intent intent) {
++		String wanted = intent.getPackage();
++		if (intent.getComponent() != null
++		    || (wanted != null ? !ATLLoadedApp.play_services.contains(wanted)
++		                       : intent.getAction() == null || !intent.getAction().startsWith("com.google.android.gms.")))
++			return intent;
++		if (wanted == null && isOwnActivity(intent))
++			return intent;
++		String caller = ATLLoadedApp.getPrimaryApplication().pkg.packageName;
++		for (String services : ATLLoadedApp.play_services) {
++			if ((wanted != null && !wanted.equals(services)) || !ATLLoadedAppManager.isInstalled(services))
++				continue;
++			for (ResolveInfo info : ownActivities(new Intent(intent).setPackage(services), MATCH_DEFAULT_ONLY)) {
++				if (info.activityInfo.exported || services.equals(caller))
++					return new Intent(intent).setComponent(new ComponentName(services, info.activityInfo.name));
++			}
++		}
++		return intent;
++	}
++
+ 	/** @hide ATL: whether an activity of the app itself takes the intent */
+ 	public boolean isOwnActivity(Intent intent) {
+ 		return !ownActivities(intent, 0).isEmpty();
+diff --git a/src/api-impl/android/os/Bundle.java b/src/api-impl/android/os/Bundle.java
+index 50e3f10..a296367 100644
+--- a/src/api-impl/android/os/Bundle.java
++++ b/src/api-impl/android/os/Bundle.java
+@@ -226,6 +226,11 @@ public final class Bundle extends BaseBundle implements Cloneable, Parcelable {
+ 	 *
+ 	 * @param map a Bundle
+ 	 */
++	/** @hide ATL: any value, as it is (ATLExtras) */
++	public void atlPut(String key, Object value) {
++		mMap.put(key, value);
++	}
++
+ 	public void putAll(Bundle map) {
+ 		mMap.putAll(map.mMap);
+ 
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 29af3e0..6466fb9 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -467,6 +467,7 @@ srcs = [
+ 	'android/appwidget/AppWidgetProvider.java',
+ 	'android/appwidget/AppWidgetProviderInfo.java',
+ 	'android/atl/ATLAppFolder.java',
++	'android/atl/ATLExtras.java',
+ 	'android/atl/ATLBinderConnection.java',
+ 	'android/atl/ATLKeyboardDialog.java',
+ 	'android/atl/ATLKeyboardViewer.java',

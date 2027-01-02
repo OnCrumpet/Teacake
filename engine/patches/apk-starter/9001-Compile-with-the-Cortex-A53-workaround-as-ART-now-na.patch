@@ -1,0 +1,39 @@
+From d5fe01435df99b7eab4dfc05bb605d1319cecddb Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 06:10:50 +0000
+Subject: [PATCH 9001/9002] Compile with the Cortex-A53 workaround, as ART now
+ names its features
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9tM52Dr4QLy5QenGx8
+---
+ src/apk_starter/dexopt.py | 2 +-
+ tests/test_dexopt.py      | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/apk_starter/dexopt.py b/src/apk_starter/dexopt.py
+index 61d87e7..f487581 100644
+--- a/src/apk_starter/dexopt.py
++++ b/src/apk_starter/dexopt.py
+@@ -42,7 +42,7 @@ FLATPAK_INFO = Path("/.flatpak-info")
+ # ART's instruction set for this computer's processor (platform.machine()) and the features ART passes for it to
+ # dex2oat (Runtime::AddCurrentRuntimeFeaturesAsDex2OatArguments: InstructionSetFeatures::FromCppDefines() of its build)
+ ISAS = {"x86_64": ("x86_64", "-ssse3,-sse4.1,-sse4.2,-avx,-avx2,-popcnt"),
+-        "aarch64": ("arm64", "-a53,-crc,-lse,-fp16,-dotprod")}
++        "aarch64": ("arm64", "a53,-crc,-lse,-fp16,-dotprod")}
+ FULL = "speed"          # what ART uses without a filter, i.e. the code quality apps had so far
+ PROFILED = "speed-profile"  # in place of FULL for an app that brings a baseline profile, as on Android
+ QUICK = "verify"        # Android's install filter without a profile: no AOT code, 6x faster to make
+diff --git a/tests/test_dexopt.py b/tests/test_dexopt.py
+index dd71f82..43e249e 100644
+--- a/tests/test_dexopt.py
++++ b/tests/test_dexopt.py
+@@ -67,7 +67,7 @@ def test_aarch64_compiles_for_arm64(art, tmp_path, monkeypatch):
+     dexopt.compile_app(art.paths, art.env, str(apk), "verify")
+     call = art.calls()[-1]
+     assert arg(call, "--instruction-set=") == "arm64"
+-    assert arg(call, "--instruction-set-features=") == "-a53,-crc,-lse,-fp16,-dotprod"
++    assert arg(call, "--instruction-set-features=") == "a53,-crc,-lse,-fp16,-dotprod"
+ 
+ 
+ def test_runtime_key_follows_the_flatpak_commit(art):

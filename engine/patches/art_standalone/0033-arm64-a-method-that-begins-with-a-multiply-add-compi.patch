@@ -1,0 +1,38 @@
+From 75c84402d39f5a839b375db30a2a0c529616d08c Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 23:50:24 +0000
+Subject: [PATCH] arm64: a method that begins with a multiply-add compiles
+
+The fix for the Cortex-A53's erratum 835769 looks at the instruction before a
+64-bit multiply-add. In a method without a frame there may be none, and with
+VIXL's mapped buffers that read ended the app (SIGSEGV in "Jit thread pool").
+Moonlight showed it, about one start in four.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9sPNuAdW22NEixVEg3
+---
+ art/compiler/optimizing/code_generator_arm64.cc | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/art/compiler/optimizing/code_generator_arm64.cc b/art/compiler/optimizing/code_generator_arm64.cc
+index 444252cc..95ebb7db 100644
+--- a/art/compiler/optimizing/code_generator_arm64.cc
++++ b/art/compiler/optimizing/code_generator_arm64.cc
+@@ -2275,9 +2275,11 @@ void InstructionCodeGeneratorARM64::VisitMultiplyAccumulate(HMultiplyAccumulate*
+   if (instr->GetType() == DataType::Type::kInt64 &&
+       codegen_->GetInstructionSetFeatures().NeedFixCortexA53_835769()) {
+     MacroAssembler* masm = down_cast<CodeGeneratorARM64*>(codegen_)->GetVIXLAssembler();
+-    vixl::aarch64::Instruction* prev =
+-        masm->GetCursorAddress<vixl::aarch64::Instruction*>() - kInstructionSize;
+-    if (prev->IsLoadOrStore()) {
++    // A method without a frame can begin with this instruction. Nothing stands before it then, and
++    // VIXL's buffer is a mapping of its own, so the memory in front of it may not be there.
++    if (masm->GetCursorOffset() >= static_cast<ptrdiff_t>(kInstructionSize) &&
++        (masm->GetCursorAddress<vixl::aarch64::Instruction*>() - kInstructionSize)
++            ->IsLoadOrStore()) {
+       // Make sure we emit only exactly one nop.
+       ExactAssemblyScope scope(masm, kInstructionSize, CodeBufferCheckScope::kExactSize);
+       __ nop();
+-- 
+2.43.0
+

@@ -1,0 +1,26 @@
+From aafb21fa5dbcc2ce60ab6568ba625ee3b7e7d022 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 06:10:50 +0000
+Subject: [PATCH] arm64: code for a Cortex-A53 avoids its errata 835769 and
+ 843419
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9tM52Dr4QLy5QenGx8
+---
+ art/runtime/arch/arm64/instruction_set_features_arm64.cc | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/art/runtime/arch/arm64/instruction_set_features_arm64.cc b/art/runtime/arch/arm64/instruction_set_features_arm64.cc
+index 196f3587..463caa83 100644
+--- a/art/runtime/arch/arm64/instruction_set_features_arm64.cc
++++ b/art/runtime/arch/arm64/instruction_set_features_arm64.cc
+@@ -163,7 +163,8 @@ Arm64FeaturesUniquePtr Arm64InstructionSetFeatures::FromCppDefines() {
+   // For more details about ARM feature macros, refer to
+   // Arm C Language Extensions Documentation (ACLE).
+   // https://developer.arm.com/docs/101028/latest
+-  bool needs_a53_835769_fix = false;
++  // The build is for every arm64 processor: assume a Cortex-A53, as FromVariant("generic") does.
++  bool needs_a53_835769_fix = true;
+   bool needs_a53_843419_fix = needs_a53_835769_fix;
+   bool has_crc = false;
+   bool has_lse = false;

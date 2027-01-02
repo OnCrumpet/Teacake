@@ -146,6 +146,11 @@ pub fn remove_entry(package: &str) {
     }
 }
 
+/// Phones' menus leave out entries that do not say that they fit: Phosh reads the
+/// first key, and KDE's apps use the second.
+const FORM_FACTORS: &str = "X-Purism-FormFactor=Workstation;Mobile;\n\
+                            X-KDE-FormFactor=desktop;tablet;handset;\n";
+
 fn entry_text(package: &str, label: &str, entry: &MenuEntry, program: &Path) -> Option<String> {
     let name: String = label
         .replace('\\', "\\\\")
@@ -171,7 +176,7 @@ fn entry_text(package: &str, label: &str, entry: &MenuEntry, program: &Path) -> 
     Some(format!(
         "[Desktop Entry]\nType=Application\nVersion=1.0\nName={name}\n\
          TryExec={program}\nExec=\"{quoted}\" --gui launch {}\nIcon={icon}\n\
-         StartupWMClass={}\nCategories=Utility;\n{PACKAGE_KEY}={package}\n",
+         StartupWMClass={}\nCategories=Utility;\n{FORM_FACTORS}{PACKAGE_KEY}={package}\n",
         package, entry.window_class
     ))
 }
@@ -250,13 +255,26 @@ pub fn error(message: &str) {
     }
 }
 
-/// Whether the user agreed; no dialog program counts as no.
+/// Whether the user agreed; no way to ask counts as no.
 pub fn ask(question: &str) -> bool {
     let text = escape(question);
     dialog(
         &["--yesno", &text],
         &["--question", &format!("--text={text}")],
-    ) == Some(true)
+    )
+    .unwrap_or_else(|| ask_in_notification(&text))
+}
+
+/// Linux phones come without a dialog program, but their notifications have buttons.
+fn ask_in_notification(text: &str) -> bool {
+    let answer = Command::new("notify-send")
+        .args(["--app-name", brand::NAME, "--icon", brand::COMMAND])
+        // it stays until it is answered
+        .args(["--urgency=critical", "--action=yes=Yes", "--action=no=No"])
+        .args(["--", brand::NAME, text])
+        .stderr(Stdio::null())
+        .output();
+    answer.is_ok_and(|a| a.status.success() && a.stdout.trim_ascii() == b"yes")
 }
 
 /// Shows a dialog with KDE's tool on KDE and GNOME's elsewhere, or whichever
@@ -297,6 +315,10 @@ mod tests {
         assert!(text.contains("\nName=Hello \\\\ there\n"), "{text}");
         assert!(
             text.contains(r#"Exec="/a b/100%%/tea\\$cake" --gui launch org.example.hello"#),
+            "{text}"
+        );
+        assert!(
+            text.contains("\nX-Purism-FormFactor=Workstation;Mobile;\nX-KDE-FormFactor="),
             "{text}"
         );
     }

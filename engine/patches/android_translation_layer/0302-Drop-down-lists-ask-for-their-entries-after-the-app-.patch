@@ -1,0 +1,90 @@
+From 8de04c10908b54d25230fa0adae2d51ffaf9c96d Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 14:55:45 +0000
+Subject: [PATCH] Drop-down lists ask for their entries after the app is ready
+ and give entries a size; a content address of the app's own data opens the
+ app's own page (OpenTasks)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/app/ContextImpl.java |  9 ++++++---
+ src/api-impl/android/widget/Spinner.java  | 20 ++++++++++++++++----
+ 2 files changed, 22 insertions(+), 7 deletions(-)
+
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index 4cd795f..53dcead 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -365,11 +365,14 @@ public final class ContextImpl extends Context {
+ 	 * activity takes it if one of its filters in CATEGORY_DEFAULT matches. A web link only if the filter is
+ 	 * verified (android:autoVerify, Android 12) or the intent names the package (a link the desktop hands to
+ 	 * this app); otherwise the desktop opens it. Files (content:, file:) stay with the desktop, where Android would
+-	 * offer a chooser. */
++	 * offer a chooser; but a content: address may also name a row of the app's own data, which only it can show. */
+ 	private String ownActivityForData(Intent intent) {
+ 		Uri data = intent.getData();
+ 		String scheme = data.getScheme();
+-		if (scheme == null || "content".equals(scheme) || "file".equals(scheme))
++		if (scheme == null || "file".equals(scheme))
++			return null;
++		String type = intent.resolveType(getContentResolver());
++		if ("content".equals(scheme) && (type == null || !type.startsWith("vnd.android.cursor.")))
+ 			return null;
+ 		boolean web = "http".equals(scheme) || "https".equals(scheme);
+ 		boolean forUs = this.atl_loaded_app.pkg.packageName.equals(intent.getPackage());
+@@ -384,7 +387,7 @@ public final class ContextImpl extends Context {
+ 			for (PackageParser.IntentInfo filter : activity.intents) {
+ 				if (!filter.hasCategory(Intent.CATEGORY_DEFAULT) || (web && !forUs && !filter.getAutoVerify()))
+ 					continue;
+-				int score = filter.match(intent.getAction(), intent.getType(), scheme, data, intent.getCategories(), TAG);
++				int score = filter.match(intent.getAction(), type, scheme, data, intent.getCategories(), TAG);
+ 				if (score > best) {
+ 					className = activity.info.targetActivity != null ? activity.info.targetActivity : activity.className;
+ 					best = score;
+diff --git a/src/api-impl/android/widget/Spinner.java b/src/api-impl/android/widget/Spinner.java
+index f1d9403..7f27c4d 100644
+--- a/src/api-impl/android/widget/Spinner.java
++++ b/src/api-impl/android/widget/Spinner.java
+@@ -278,7 +278,9 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 		/* in AOSP the item gets at most the spinner's width; GTK asks it for its size first, for which "as wide as
+ 		 * the parent" has no answer */
+ 		ViewGroup.LayoutParams params = selectedView.getLayoutParams();
+-		if (params != null && params.width == ViewGroup.LayoutParams.MATCH_PARENT) {
++		if (params == null) // AOSP setUpChild(), for an item inflated without a parent (OpenTasks)
++			params = generateDefaultLayoutParams();
++		if (params.width == ViewGroup.LayoutParams.MATCH_PARENT) {
+ 			params.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+ 			selectedView.setLayoutParams(params);
+ 			widenedView = selectedView;
+@@ -298,17 +300,27 @@ public class Spinner extends AbsSpinner implements android.content.DialogInterfa
+ 		return selectedView;
+ 	}
+ 
++	private Runnable itemsUpdater;
++
+ 	private class Observer extends DataSetObserver {
+ 
+ 		@Override
+ 		public void onChanged() {
+ 			/* AOSP handleDataChanged(): the position stays, as far as there still is an item */
+ 			int position = getSelectedItemPosition();
+-			if (position >= getCount() || position < 0)
+-				position = position < 0 && getCount() > 0 ? 0 : getCount() - 1;
++			/* not getCount(): AbsSpinner's observer, which keeps it, is told after this one */
++			int count = getAdapter().getCount();
++			if (position >= count || position < 0)
++				position = position < 0 && count > 0 ? 0 : count - 1;
+ 			setNextSelectedPositionInt(position);
+ 			setSelectedPositionInt(position);
+-			updateItems();
++			/* AOSP asks for views in the next layout only: an adapter may not be ready yet when it tells of new data
++			 * (CursorAdapter.swapCursor() overridden to look up the columns afterwards, OpenTasks) */
++			if (itemsUpdater == null)
++				itemsUpdater = Spinner.this::updateItems;
++			removeCallbacks(itemsUpdater);
++			post(itemsUpdater);
++			reportSelection();
+ 		}
+ 		@Override
+ 		public void onInvalidated() {

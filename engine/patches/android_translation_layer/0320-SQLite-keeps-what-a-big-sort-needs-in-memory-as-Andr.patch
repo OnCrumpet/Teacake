@@ -1,0 +1,27 @@
+From b048a1addd4ce3d2b639bd0ea64110c67b70bdba Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 23:06:49 +0000
+Subject: [PATCH] SQLite keeps what a big sort needs in memory, as Android's:
+ its files would go to folders that apps may not write to (Droid-ify's app
+ list)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl-jni/database/android_database_SQLiteConnection.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/api-impl-jni/database/android_database_SQLiteConnection.c b/src/api-impl-jni/database/android_database_SQLiteConnection.c
+index 311a780..fb3cbd3 100644
+--- a/src/api-impl-jni/database/android_database_SQLiteConnection.c
++++ b/src/api-impl-jni/database/android_database_SQLiteConnection.c
+@@ -236,6 +236,9 @@ JNIEXPORT jlong JNICALL Java_android_database_sqlite_SQLiteConnection_nativeOpen
+ 		throw_sqlite3_exception_errcode(env, err, "Could not open database");
+ 		return 0;
+ 	}
++	// Android builds SQLite with SQLITE_TEMP_STORE=3: what a big sort needs never goes to a file, which would be in a
++	// folder that apps may not write to
++	sqlite3_exec(db, "PRAGMA temp_store=MEMORY", NULL, NULL, NULL);
+ 	// Set the lookaside configuration (android_database_SQLiteConnection.cpp: nativeOpen, SQLiteDatabase.OpenParams)
+ 	if (lookasideSlotSize >= 0 && lookasideSlotCount >= 0) {
+ 		err = sqlite3_db_config(db, SQLITE_DBCONFIG_LOOKASIDE, NULL, lookasideSlotSize, lookasideSlotCount);
