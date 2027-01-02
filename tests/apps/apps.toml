@@ -2,7 +2,8 @@
 # that use what the app is for. use.py explains them. An app that fails stays
 # here. With `asks` the steps answer the question about the user's files; for all
 # others it is answered before. With `microg` the engine gets microG for this test,
-# and `with` names a second app that is installed for it. Apps come from F-Droid, or from their makers' own releases with `url`.
+# and `with` names a second app that is installed for it. The few apps marked `quick`, one or two of each kind of
+# technology, are tried after every push; all others on main and before a merge. Apps come from F-Droid, or from their makers' own releases with `url`.
 
 [[app]]
 name = "Soul Searching"
@@ -22,12 +23,14 @@ steps = ["see Thanks for choosing", "tap 74.2 93.8", "wait 2", "tap 74.2 93.8", 
 name = "VLC"
 package = "org.videolan.vlc"
 kind = "media"
+quick = true
 steps = ["try SKIP", "try No thanks", "tap testclip", "see Video player tips", "wait 1", "tap 50 72.5", "wait 1", "tap 50 72.5", "wait 1", "tap 50 72.5", "wait 1", "tap 50 72.5", "wait 1", "tap 50 72.5", "wait 1", "tap 50 72.5", "wait 1", "tap 50 72.5", "wait 6", "moves"]
 
 [[app]]
 name = "Wikipedia"
 package = "org.wikipedia"
 kind = "reading"
+quick = true
 steps = ["tap 97.5 96.5", "wait 2", "tap 97.5 96.5", "wait 2", "tap 97.5 96.5", "wait 2", "tap Skip", "wait 3", "tap Search", "wait 3", "tap 50 96.5", "wait 1", "tap Search Wikipedia", "type Alan Turing", "tap Alan Turing", "see Biography by Andrew|English computer scientist"]
 
 [[app]]
@@ -46,6 +49,7 @@ steps = ["tap Subscriptions", "tap 96 87", "see Add podcast|Search"]
 name = "K-9 Mail"
 package = "com.fsck.k9"
 kind = "communication"
+quick = true
 steps = ["tap Get started", "see Add Account", "wait 1", "tap 50 33.5", "tap Email address", "type someone@example.org", "tap 78 93", "see Password|Incoming|Configuration"]
 
 [[app]]
@@ -96,12 +100,14 @@ steps = ["see Folders", "tap Android", "wait 2", "see Amaze"]
 name = "AnkiDroid"
 package = "com.ichi2.anki"
 kind = "learning"
+quick = true
 steps = ["tap 48 63", "see Collection is empty", "tap 94 93", "wait 1", "tap 92 93", "wait 4", "see Front", "tap 40 35", "type Bonjour", "see Bonjour"]
 
 [[app]]
 name = "KeePassDX"
 package = "com.kunzisoft.keepass.libre"
 kind = "tool"
+quick = true
 steps = ["tap 28 96", "wait 3", "key Return", "see master key", "tap 40 28", "type secret", "tap 40 35", "type secret", "tap 70 95", "wait 6", "see keepass|General|Internet"]
 
 [[app]]
@@ -114,6 +120,7 @@ steps = ["tap 95 93", "see Security", "tap None", "tap 95 93"]
 name = "Organic Maps"
 package = "app.organicmaps"
 kind = "maps"
+quick = true
 steps = ["tap 50 94", "wait 40", "changes 96 76"]
 
 [[app]]
@@ -126,12 +133,14 @@ steps = ["tap SKIP DOWNLOAD", "wait 5", "changes 97 88"]
 name = "Element"
 package = "im.vector.app"
 kind = "communication"
+quick = true
 steps = ["tap 50 85", "see Who will you chat", "tap Friends and family", "see Create your account|username|Select your server"]
 
 [[app]]
 name = "Fennec"
 package = "org.mozilla.fennec_fdroid"
 kind = "browser"
+quick = true
 steps = ["tap 47 80", "wait 3", "tap 50 77", "wait 5", "try Not now", "tap Search", "type example.org", "key Return", "see Example Domain"]
 
 [[app]]
@@ -162,6 +171,7 @@ steps = ["see Host|server", "tap Host", "type demo.jellyfin.org/stable", "tap 50
 name = "Nextcloud"
 package = "com.nextcloud.client"
 kind = "tool"
+quick = true
 steps = ["tap 36 87", "wait 3", "type demo.nextcloud.com", "key Return", "wait 10"]
 
 [[app]]
@@ -245,6 +255,7 @@ steps = ["tap Enter the Dungeon", "wait 4", "tap 10 38", "wait 2", "tap Start", 
 name = "SuperTuxKart"
 package = "org.supertuxkart.stk"
 kind = "game"
+quick = true
 steps = ["wait 30", "try Apply", "wait 10", "see Story|Singleplayer|SuperTuxKart may connect"]
 
 [[app]]
@@ -335,6 +346,7 @@ steps = ["wait 60", "changes 5 20"]
 name = "Godot Dice Roller"
 package = "net.canvoki.godot_dice_roller"
 kind = "game"
+quick = true
 steps = ["wait 10", "changes 50 50"]
 
 [[app]]
@@ -371,6 +383,7 @@ steps = ["tap Settings", "see Theme|Language"]
 name = "Obtainium"
 package = "dev.imranr.obtainium.fdroid"
 kind = "tool"
+quick = true
 steps = ["tap Okay", "wait 2", "tap Okay", "wait 2", "tap Add", "see App Source URL|Source"]
 
 [[app]]
@@ -413,6 +426,7 @@ steps = ["tap Settings", "see Device name|Theme"]
 name = "Tasks"
 package = "org.tasks"
 kind = "tool"
+quick = true
 steps = ["tap Continue without sync", "wait 4", "tap 26.8 94.8", "wait 3", "type Buy milk", "see Buy milk"]
 
 [[app]]
@@ -485,6 +499,7 @@ steps = ["tap Skip", "wait 2", "see Zoom|imagery|Vespucci"]
 name = "Fossify Calendar"
 package = "org.fossify.calendar"
 kind = "tool"
+quick = true
 steps = ["see December|January|Sun", "tap 50 16.9", "see Cancel", "tap 53.5 57", "wait 1", "tap OK", "see 2025|2026|2027|2028|2029|2030", "tap 95.5 92", "see Event|Task|Title"]
 
 [[app]]
@@ -518,6 +533,7 @@ steps = ["see Welcome|Companion app", "tap 50 88", "see Searching|home network",
 name = "Cromite"
 package = "org.cromite.cromite"
 kind = "browser"
+quick = true
 url = { x86_64 = "https://github.com/uazo/cromite/releases/latest/download/x64_ChromePublic.apk", arm64-v8a = "https://github.com/uazo/cromite/releases/latest/download/arm64_ChromePublic.apk" }
 steps = ["wait 5", "tap 50 92", "wait 5", "tap Ecosia|DuckDuckGo|Google|Brave|Bing", "wait 1", "tap Set as default", "wait 5", "tap 50 14", "wait 1", "type chrome://version", "key Return", "see JavaScript|Command Line|Revision"]
 # These machines have none, and Chromium shows no page without one.
@@ -1713,6 +1729,7 @@ steps = ["see Welcome to OpenStreetMap", "tap 70.2 94.7", "wait 2", "tap 70.2 94
 [[app]]
 name = "mpv"
 kind = "media"
+quick = true
 package = "is.xyz.mpv"
 steps = ["see FILE PICKER|Remember choice", "tap SETTINGS", "see General|Video|Advanced"]
 
