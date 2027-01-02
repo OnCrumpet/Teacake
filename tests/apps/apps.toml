@@ -782,12 +782,12 @@ kind = "learning"
 steps = ["see Welcome to Smouldering", "see valid API token"]
 
 # its engine is a Go program for ARM; the headings stick out of their cards. On a busy computer React Native 0.86 may
-# lose the start of the page's animation until the next input: the tap beside the menu is that
+# lose the start of a page's animation, and the page stays empty until another one opens
 [[app]]
 name = "ArrowLoop"
 package = "arrowloop.halleluja.design"
 kind = "tool"
-steps = ["see Overview", "tap Jobs", "wait 2", "tap 11 40.3", "wait 2", "tap 11 40.3", "see No jobs yet", "tap Settings", "see THIS PHONE"]
+steps = ["see Overview", "tap Jobs", "back 11 46.5 11 40.3 No jobs yet", "tap Settings", "see THIS PHONE"]
 
 # reads the contacts of a work profile at its start
 [[app]]
@@ -1062,6 +1062,25 @@ name = "Flicky Bee"
 package = "org.lettucepie.flickybee"
 kind = "game"
 steps = ["see Options", "tap 50 60", "wait 8", "gone Options"]
+
+[[app]]
+name = "Asteroid's Revenge"
+package = "com.game.asteroids_revenge"
+kind = "game"
+steps = ["wait 10", "moves"]
+
+[[app]]
+name = "Egg Returns Home"
+package = "com.yepgoryo.EggReturnsHome"
+kind = "game"
+steps = ["wait 15", "moves", "tap Settings", "wait 3", "gone About"]
+
+[[app]]
+name = "Daggerfall Unity"
+package = "net.dfworkshop.dfu"
+kind = "game"
+url = "https://github.com/Vwing/daggerfall-unity-android/releases/download/v1.1.1.9/dfu_il2cpp-64bit-v1.1.1.9_mods-not-supported.apk"
+steps = ["see Import Daggerfall|Welcome to Daggerfall"]
 
 [[app]]
 name = "Collective Club Maze"
@@ -1390,7 +1409,7 @@ steps = ["see Biometrics", "tap Build", "see Fingerprint"]
 name = "Circadian Display"
 package = "com.circadiandisplay.app"
 kind = "tool"
-steps = ["see Dimming", "tap 50 57.5", "see Simulated", "tap 86 49.7", "see 21:"]
+steps = ["see Display", "tap 94.7 20", "see Dimming", "tap 50 57.5", "see Simulated", "tap 86 49.7", "see 21:"]
 
 [[app]]
 name = "DroidOS Trackpad"
@@ -1424,7 +1443,7 @@ steps = ["see COMPOSER", "tap 63.3 20.3", "see beautiful poetry", "tap 50 37.9",
 name = "F-Droid"
 package = "org.fdroid.fdroid"
 kind = "tool"
-steps = ["wait 8", "tap 49 94.7", "wait 3", "tap 49 94.7", "wait 20", "see Most downloaded", "wait 5", "tap 3.3 18.2", "wait 3", "tap 18.3 9.3", "type kiss launcher", "see TinyBit|Blazingly", "tap 17.8 20.2", "see Matthieu Bacconnier|Install"]
+steps = ["wait 8", "tap 49 94.7", "wait 3", "tap 49 94.7", "download Most downloaded", "wait 5", "tap 3.3 18.2", "wait 3", "tap 18.3 9.3", "type kiss launcher", "see TinyBit|Blazingly", "tap 17.8 20.2", "see Matthieu Bacconnier|Install"]
 
 [[app]]
 name = "Thunderbird"
@@ -1566,7 +1585,7 @@ steps = ["see Welcome to|Tilde Friends", "tap Next", "wait 2", "gone Welcome to"
 name = "8-Bit Wonders"
 package = "de.rainerhock.eightbitwonders"
 kind = "game"
-steps = ["wait 3", "try OK", "wait 1", "tap 9 22", "wait 15", "type print 234567+1", "key Return", "wait 1", "see 234568"]
+steps = ["wait 3", "try OK", "wait 1", "tap 9 22", "wait 15", "type print 234567-1", "key Return", "wait 1", "see 234566"]
 
 [[app]]
 name = "LiveTempo"
@@ -2057,7 +2076,7 @@ steps = ["see The goal of the game", "tap 50 73", "see 9x9", "tap 50 72.7", "see
 name = "Smart EggTimer"
 package = "org.woheller69.eggtimer"
 kind = "tool"
-steps = ["see all apps on", "tap 62.3 59.5", "tap 50 66.3", "wait 2", "moves"]
+steps = ["see all apps on", "tap 62.3 59.5", "tap 50 66.3", "wait 2", "moves 0.02"]
 
 [[app]]
 name = "QuickDic"
@@ -2132,11 +2151,12 @@ package = "com.github.gotify"
 kind = "communication"
 steps = ["see Gotify URL", "tap 50 34.5", "type https://gotify.example.org", "see gotify.example.org", "tap 59.4 41.5", "see Advanced Settings"]
 
+# without internet its first page brings a message, which a click beside it closes
 [[app]]
 name = "Privacy Browser"
 package = "com.stoutner.privacybrowser.standard"
 kind = "browser"
-steps = ["wait 8", "key Escape", "wait 2", "tap 2.7 9.6", "see Clear and Exit", "tap 9 70", "see Settings", "see JavaScript"]
+steps = ["wait 8", "tap 60 16.3", "wait 2", "tap 2.7 9.6", "see Clear and Exit", "tap 9 70", "see Settings", "see JavaScript"]
 
 [[app]]
 name = "Blockstream App (Green)"

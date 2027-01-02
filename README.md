@@ -88,6 +88,7 @@ an X11 display, as of December 2026:
 | The same with only 1 core: Fossify Calendar and Tasks | 7 to 8 seconds the first time (30 to 36), later 1.3 to 1.5 (2 to 5) |
 | Memory of these apps | 256 to 294 MB (351 to 390) |
 | NVIDIA graphics (an RTX 2080 Ti on Ubuntu 26.04, GNOME and Wayland), with NVIDIA's own driver 595 | A race in SuperTuxKart, osu!, RetroArch, VLC and the browser Cromite work. Teacake fetches the driver's Flatpak part by itself |
+| Demanding 3D games in APK Starter with Teacake's fixes, on the same NVIDIA card with driver 620 | Vulkan games show their pictures without a copy and keep to the screen's rate (60 and 85 Hz tried). The Unity game Daggerfall opens, and GravityMark, a benchmark with 100,000 asteroids, reaches about 300 pictures a second in 1600x900; both are for ARM only. SuperTuxKart also takes a (simulated) Xbox controller, and Luanti turns the view with the mouse. F11 switches to fullscreen |
 | Webcam and location in APK Starter with Teacake's fixes, on GNOME 50 | The desktop asks for permission the first time. Two QR code scanners and a camera app work with a (simulated) webcam, which is both the back and the front camera; two location apps show the desktop's position |
 | Droidloom on the same NVIDIA computer | A script opened the 81 apps of a list much like the one in APPS.md: 80 show their first screen, each in its own window. The last one, the emulator Dolphin, needs USB support that Droidloom lacks; Teacake opens it in APK Starter instead. A new app opens after 2 to 19 seconds, or 10 seconds for a small one when Android is not running yet |
 | Well-known apps from their makers' sites, in Droidloom there | Telegram, Signal, WhatsApp, Brave, Proton Pass, Proton VPN, Kodi (ARM only), Steam Link, Delta Chat, the Unity game Daggerfall (ARM only) and the Godot editor open. None was signed in to an account |
@@ -99,7 +100,8 @@ Not tested with the real thing yet:
   instead.
 - **Droidloom on ARM**, and long use of apps in it.
 - **AMD graphics**, with either engine.
-- **Demanding 3D games.**
+- **The big online games from Google Play.** Those with anti-cheat or Play
+  Integrity checks may refuse to run.
 
 Known not to work:
 
