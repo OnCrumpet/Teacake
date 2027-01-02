@@ -5,6 +5,13 @@
 # and `with` names a second app that is installed for it. Apps come from F-Droid, or from their makers' own releases with `url`.
 
 [[app]]
+name = "Soul Searching"
+package = "com.github.enteraname74.soulsearching"
+kind = "media"
+steps = ["see Used folders", "tap 97.7 8.7", "wait 3", "tap 27 73", "wait 3", "tap 4.7 33.5", "wait 2", "tap 4.7 33.5", "wait 2", "see testsong"]
+
+
+[[app]]
 name = "VLC"
 package = "org.videolan.vlc"
 kind = "media"
@@ -1772,7 +1779,7 @@ steps = ["wait 2", "changes drag 20 40 60 60"]
 name = "Jami"
 kind = "communication"
 package = "cx.ring"
-steps = ["see Create Jami account", "tap 50 42", "see Skip choosing", "tap Skip choosing", "see Encrypt"]
+steps = ["try Don.t tell me again", "see Create Jami account", "tap 50 42", "see Skip choosing", "tap Skip choosing", "see Encrypt"]
 
 [[app]]
 name = "PassAndroid"
@@ -1880,7 +1887,7 @@ steps = ["see use your files", "tap 86 75", "wait 6", "gone 0 Songs", "tap Artis
 name = "Arcticons"
 package = "com.donnnno.arcticons"
 kind = "tool"
-steps = ["tap CLOSE", "wait 1", "tap 3.3 9.8", "tap Icons", "wait 3", "see Search|New|Google"]
+steps = ["tap CLOSE", "wait 6", "tap 3.3 9.8", "wait 2", "tap Icons", "wait 3", "see Search|New|Google"]
 
 [[app]]
 name = "SkyTube"
@@ -2178,7 +2185,7 @@ steps = ["see access to all your files", "tap 67.3 57.4", "see use your files", 
 name = "Fossify Phone"
 package = "org.fossify.phone"
 kind = "communication"
-steps = ["see No contacts", "tap 95.5 86.7", "see Dialpad", "tap 17.3 61.8", "tap 50 61.8", "tap 82.5 61.8", "see 123"]
+steps = ["try Don.t allow", "see No contacts", "tap 95.5 86.7", "see Dialpad", "tap 17.3 61.8", "tap 50 61.8", "tap 82.5 61.8", "see 123"]
 
 [[app]]
 name = "Fossify Home"
@@ -2202,7 +2209,7 @@ steps = ["see Account number", "tap 97 9.8", "see Appearance"]
 name = "Magisk"
 package = "com.topjohnwu.magisk"
 kind = "tool"
-steps = ["see Not Installed", "tap 47 28.5", "see Patch firmware"]
+steps = ["see Not Installed", "tap 47 28.5", "see Patch firmware|Changelog"]
 
 [[app]]
 name = "Findroid"
