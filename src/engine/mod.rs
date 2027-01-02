@@ -8,6 +8,7 @@ pub mod google_play;
 
 use std::{
     env,
+    io::{self, BufRead, Write},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
 };
@@ -16,6 +17,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppFile;
+use crate::brand;
 use crate::error::{Code, Error, Result};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ValueEnum)]
@@ -111,6 +113,12 @@ impl EngineId {
         }
     }
 
+    /// As people type it.
+    pub fn name(self) -> String {
+        self.to_possible_value()
+            .map_or_else(String::new, |name| name.get_name().to_owned())
+    }
+
     /// The engine, when this computer has it.
     pub fn find(self) -> Option<Box<dyn Engine>> {
         match self {
@@ -126,7 +134,7 @@ impl EngineId {
     }
 
     /// `official` takes the engine as its makers publish it; `agreed` says that
-    /// the person has agreed to install Droidloom already; `start_over` lets
+    /// the person has agreed to install Droidloom or Google Play already; `start_over` lets
     /// Droidloom's Android start empty where it must.
     pub fn setup(
         self,
@@ -137,11 +145,22 @@ impl EngineId {
     ) -> Result<()> {
         match self {
             EngineId::Droidloom => droidloom_setup::setup(with, agreed, start_over),
-            EngineId::ApkStarter if with == Some(Services::GooglePlay) => Err(Error::new(
-                Code::General,
-                "Google Play works only in Droidloom, not in APK Starter",
-            )),
-            EngineId::ApkStarter => apk_starter::setup(official, with.is_some()),
+            EngineId::ApkStarter => {
+                let play = with == Some(Services::GooglePlay);
+                if play && official {
+                    return Err(Error::new(
+                        Code::General,
+                        format!(
+                            "Google Play needs the engine with {}'s fixes, not the official one",
+                            brand::NAME
+                        ),
+                    ));
+                }
+                if play && !agreed {
+                    google_play::agrees()?;
+                }
+                apk_starter::setup(official, with)
+            }
         }
     }
 }
@@ -175,6 +194,17 @@ pub fn check_abis(file: &AppFile) -> Result<()> {
         Code::Incompatible,
         format!("{} cannot run on this computer: {reason}", app.label),
     ))
+}
+
+/// Asks in the terminal.
+fn yes(question: &str) -> Result<bool> {
+    print!("{question} [y/N] ");
+    let mut answer = String::new();
+    io::stdout()
+        .flush()
+        .and_then(|()| io::stdin().lock().read_line(&mut answer))
+        .map_err(Error::with(Code::General, "cannot read your answer"))?;
+    Ok(matches!(answer.trim(), "y" | "Y" | "yes"))
 }
 
 /// A program on `PATH`.

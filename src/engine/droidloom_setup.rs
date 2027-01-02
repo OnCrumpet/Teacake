@@ -5,7 +5,7 @@
 
 use std::{
     env,
-    io::{self, BufRead, IsTerminal, Write},
+    io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -13,7 +13,7 @@ use std::{
 use super::{
     Services,
     droidloom::{added, in_use},
-    output, program, said,
+    output, program, said, yes,
 };
 use crate::brand;
 use crate::error::{Code, Error, Result};
@@ -231,13 +231,7 @@ fn agrees(with: Option<Services>, start_over: bool) -> Result<bool> {
         println!("\nYour system's own updates are installed with it, as Arch Linux needs that.");
     }
     println!("\nYou will be asked for your password. Droidloom's own installer: {INSTALLER}");
-    print!("Install it now? [y/N] ");
-    let mut answer = String::new();
-    io::stdout()
-        .flush()
-        .and_then(|()| io::stdin().lock().read_line(&mut answer))
-        .map_err(Error::with(Code::General, "cannot read your answer"))?;
-    Ok(matches!(answer.trim(), "y" | "Y" | "yes"))
+    yes("Install it now?")
 }
 
 #[cfg(test)]

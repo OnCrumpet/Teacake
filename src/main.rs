@@ -94,8 +94,8 @@ enum Command {
         /// only before Android's first start; APK Starter can have microG.
         #[arg(long)]
         with: Option<Services>,
-        /// The person has agreed to install Droidloom: ask nothing but the
-        /// password, in the desktop's own window.
+        /// The person has agreed to install Droidloom or Google Play: ask nothing
+        /// but Droidloom's password, in the desktop's own window.
         #[arg(long)]
         agreed: bool,
         /// Let Droidloom's Android start over empty if it cannot take --with in
@@ -107,6 +107,9 @@ enum Command {
     GooglePlay {
         /// The app's package name.
         package: Option<String>,
+        /// The Google Play in this engine. Without it: where it is set up.
+        #[arg(long)]
+        engine: Option<EngineId>,
     },
     /// Make a double-click on an app file open it with this program.
     Register,
@@ -319,9 +322,9 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             });
             Ok((json!(data), text.join("\n")))
         }
-        Command::GooglePlay { package } => {
+        Command::GooglePlay { package, engine } => {
             let Some(package) = package else {
-                let status = google_play::status();
+                let status = google_play::status(*engine);
                 let text = match (status.problem, status.state) {
                     (Some(problem), _) => problem.reason().to_owned(),
                     (None, google_play::State::Ready) => status.state.advice().to_owned(),
@@ -330,8 +333,8 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
                 return Ok((json!(status), text));
             };
             check_package(package)?;
-            google_play::open(package)?;
-            Ok((json!({"package": package}), String::new()))
+            let id = google_play::open(package, *engine)?;
+            Ok((json!({"package": package, "engine": id}), String::new()))
         }
         Command::Setup {
             engine,
@@ -347,9 +350,13 @@ fn run(cli: &Cli) -> Result<(Value, String)> {
             } else {
                 ""
             };
+            let what = match with {
+                Some(Services::GooglePlay) => "Google Play",
+                _ => engine.label(),
+            };
             Ok((
                 json!({"engine": engine, "restart": restart}),
-                format!("{} is installed{then}", engine.label()),
+                format!("{what} is installed{then}"),
             ))
         }
         Command::Register => {
@@ -430,11 +437,10 @@ fn about(id: EngineId, state: &State) -> String {
         None => {}
     }
     if state.matches == Some(false) {
-        let name = <EngineId as clap::ValueEnum>::to_possible_value(&id);
         text.push_str(&format!(
             ", not the build for this version. To get it, run: {} setup {}",
             brand::COMMAND,
-            name.as_ref().map_or("", |name| name.get_name())
+            id.name()
         ));
     }
     text

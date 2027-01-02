@@ -22,7 +22,7 @@ standard output, never asks anything, and shows nothing on the desktop.
 | 9 | `not_installed` | No engine has the app |
 | 10 | `bad_signature` | The file is not signed, or was changed after that |
 | 11 | `other_signer` | The app is installed from another signer. Only removing it, with its data, makes room for this file |
-| 12 | `no_google_play` | Droidloom has no Google Play that can open |
+| 12 | `no_google_play` | There is no Google Play that can open |
 | 13 | `no_wayland` | The engine needs a Wayland session, and this is none |
 | 14 | `needs_new_storage` | Android has already started without what setup should add |
 | 15 | `cancelled` | The person closed the password window, or said no |
@@ -84,27 +84,34 @@ too. Apps without a menu entry are missing, and after Android started over its o
 apps are listed until its next start. If `launch` fails with `not_installed`, the
 app is gone: offer to install it again.
 
-**`google-play`** tells whether Google Play can be used, without starting Android:
+**`google-play [--engine ENGINE]`** tells whether Google Play can be used, without
+starting Android:
 
-    {"state": "ready", "problem": null, "running": false, "start_over": false}
+    {"engine": "apk-starter", "state": "ready", "problem": null, "running": false, "start_over": false}
 
-- `state`: `no_droidloom`; `not_added` (Droidloom's package `droidloom-gapps` is
-  missing); `microg` (Droidloom has microG instead, which has no store);
-  `needs_new_storage` (it is installed, but Android was set up without it); `ready`
-- `problem`: why Droidloom cannot run here whatever is installed: `processor`,
-  `no_graphics`, `no_wayland`, or null
-- `running`: whether Android runs now
+- `engine`: the engine that the rest is about. Without `--engine` that is the one
+  where Google Play can open, and where none can, `apk-starter`: adding it there needs
+  no administrator, no graphics card and no certain desktop. To add it, run `setup`
+  with this engine
+- `state`: `not_added` (for Droidloom: its package `droidloom-gapps` is missing);
+  `ready`; and only for Droidloom `no_droidloom`, `microg` (Droidloom has microG
+  instead, which has no store) and `needs_new_storage` (it is installed, but Android
+  was set up without it)
+- `problem`: why the engine cannot run it here whatever is installed: `processor`,
+  and only for Droidloom `no_graphics` and `no_wayland`; or null
+- `running`: whether Droidloom's Android runs now
 - `start_over`: whether `setup droidloom --with google-play` needs `--start-over`,
   since Android already has apps or data without it. Ask the person first, in words
   such as: "Google Play needs a fresh Android. Your Android apps in Droidloom and
-  their data will no longer be there. A copy of the old data is kept."
+  their data will no longer be there. A copy of the old data is kept." Always false
+  for APK Starter, whose apps and data stay
 
 It does not tell whether somebody is signed in, or whether Google accepts this
-Android. Google Play says so itself when it opens.
+computer. Google Play says so itself when it opens.
 
-**`google-play PACKAGE`** opens the app's page in Google Play, where the person
-signs in, installs, pays and updates. It returns `package` when Android has taken
-the request, not when something was installed.
+**`google-play PACKAGE [--engine ENGINE]`** opens the app's page in Google Play, where
+the person signs in, installs, pays and updates. It returns `package` and `engine` when
+the engine has taken the request, not when something was installed.
 
 **`engines`** returns `[{"id", "label", "installed", "chosen", "version",
 "build", "fixes", "matches", "services"}]`. The last five are null when they are not known:
@@ -136,11 +143,23 @@ of the other. Android takes that in only before its first start. Later, `setup` 
 with `needs_new_storage` and changes nothing, unless `--start-over` lets Android
 start empty. The old storage is renamed and stays in `/var/lib/droidloom`, where it
 takes up space. Where `restart` is true, run the same `setup` again after the restart.
-APK Starter can have microG, at any time and without an administrator. What is
-switched on in its menu entry "microG settings" counts for every app, but each app
-has its own Google sign-in. Push messages need "Google device registration" and
-"Cloud Messaging" there, which are off at first. Uninstalling
-`com.google.android.gms` with its data removes all of microG and those sign-ins.
+APK Starter can have either at any time, without an administrator and with all apps
+and data staying. Google Play takes the place of microG's stand-in for it there, and
+the rest of microG works behind it. What is
+switched on in its menu entry "microG settings" counts for every app, and so does
+a Google sign-in, which apps use without seeing its password. Push messages need
+"Google device registration" and "Cloud Messaging" there, which are off at first and
+which Google Play switches on. Uninstalling `com.google.android.gms` with its data
+removes all of microG, Google Play and the sign-in.
+
+`setup apk-starter --with google-play` installs Google's own software. In a terminal it
+asks first; another program adds `--agreed` after the person has said yes to this:
+
+- Google Play is Google's own software under Google's terms, which is not open source,
+  and Google has not approved it here. It connects to Google when it opens.
+- Teacake downloads Google's file from MindTheGapps on GitHub, which publishes it for
+  Android systems without Google, and checks Google's signature. Teacake itself
+  contains none of it.
 
 `setup droidloom --agreed` needs no terminal: it runs Droidloom's own installer, and
 the desktop's window asks for the password once. Add it only after your program has

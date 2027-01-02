@@ -1,13 +1,17 @@
-//! Google Play inside Droidloom: the real Play Store, which Droidloom's package
-//! `droidloom-gapps` adds. The person signs in and installs there; Teacake
-//! only opens an app's page in it, and sees neither the account nor the files.
+//! Google Play: the real Play Store, in Teacake's own engine or in Droidloom,
+//! whose package `droidloom-gapps` adds it. The person signs in and installs
+//! there; Teacake only opens an app's page in it, and sees neither the account
+//! nor the files.
 
-use std::{env, fs};
+use std::{
+    env, fs,
+    io::{self, IsTerminal},
+};
 
 use serde::Serialize;
 
 use super::{
-    Engine, Services,
+    Engine, EngineId, Services, apk_starter,
     droidloom::{self, InUse},
 };
 use crate::brand;
@@ -17,10 +21,12 @@ const STORE: &str = "com.android.vending";
 
 #[derive(Debug, Serialize)]
 pub struct Status {
+    /// The engine that the rest is about.
+    pub engine: EngineId,
     pub state: State,
-    /// Why Droidloom cannot run here, whatever is installed.
+    /// Why it cannot run here, whatever is installed.
     pub problem: Option<Problem>,
-    /// Whether Android runs now.
+    /// Whether Droidloom's Android runs now.
     pub running: bool,
     /// Whether adding it means that Android starts over empty, so that the
     /// person can be asked before `setup`.
@@ -32,7 +38,7 @@ pub struct Status {
 pub enum State {
     /// Droidloom is not installed.
     NoDroidloom,
-    /// Droidloom is there without Google Play.
+    /// The engine is not there, or has no Google Play.
     NotAdded,
     /// Droidloom has microG instead, which has no store.
     Microg,
@@ -71,8 +77,9 @@ impl Status {
     /// How to get it in a terminal.
     pub fn how(&self) -> String {
         format!(
-            "To set it up: {} setup droidloom --with google-play{}",
+            "To set it up: {} setup {} --with google-play{}",
             brand::COMMAND,
+            self.engine.name(),
             if self.start_over { " --start-over" } else { "" }
         )
     }
@@ -93,10 +100,42 @@ impl Problem {
     }
 }
 
-/// Quick, and does not start Android.
-pub fn status() -> Status {
+/// Quick, and does not start Android. Without a choice it is about the engine
+/// that has Google Play, and else about the light one, where adding it needs no
+/// administrator, no certain desktop, and no fresh start of Android.
+pub fn status(asked: Option<EngineId>) -> Status {
+    let about = |id| match id {
+        EngineId::Droidloom => in_droidloom(),
+        EngineId::ApkStarter => in_apk_starter(),
+    };
+    if let Some(id) = asked {
+        return about(id);
+    }
+    EngineId::ALL
+        .into_iter()
+        .map(about)
+        .find(|status| status.state == State::Ready && status.problem.is_none())
+        .unwrap_or_else(in_apk_starter)
+}
+
+fn in_apk_starter() -> Status {
+    Status {
+        engine: EngineId::ApkStarter,
+        state: if apk_starter::has_google_play() {
+            State::Ready
+        } else {
+            State::NotAdded
+        },
+        problem: super::abis().is_empty().then_some(Problem::Processor),
+        running: false,
+        start_over: false,
+    }
+}
+
+fn in_droidloom() -> Status {
     let droidloom = droidloom::find();
     Status {
+        engine: EngineId::Droidloom,
         running: droidloom.as_ref().is_some_and(|d| d.running()),
         state: if droidloom.is_some() {
             state(droidloom::added(), droidloom::in_use())
@@ -140,16 +179,14 @@ fn problem() -> Option<Problem> {
 }
 
 /// Opens an app's page in the Play Store.
-pub fn open(package: &str) -> Result<()> {
-    let status = status();
-    let engine = droidloom::find()
-        .filter(|_| status.state == State::Ready)
-        .ok_or_else(|| {
-            Error::new(
-                Code::NoGooglePlay,
-                format!("{}. {}", status.state.advice(), status.how()),
-            )
-        })?;
+pub fn open(package: &str, asked: Option<EngineId>) -> Result<EngineId> {
+    let status = status(asked);
+    if status.state != State::Ready {
+        return Err(Error::new(
+            Code::NoGooglePlay,
+            format!("{}. {}", status.state.advice(), status.how()),
+        ));
+    }
     if let Some(problem) = status.problem {
         let code = match problem {
             Problem::NoWayland => Code::NoWayland,
@@ -159,6 +196,13 @@ pub fn open(package: &str) -> Result<()> {
     }
     // Droidloom opens no https links in apps, so not the page's web address.
     let page = format!("market://details?id={package}");
+    let gone = || Error::new(Code::NoGooglePlay, State::NotAdded.advice());
+    if status.engine == EngineId::ApkStarter {
+        let engine = apk_starter::find().ok_or_else(gone)?;
+        engine.launch(STORE, Some(&page))?;
+        return Ok(status.engine);
+    }
+    let engine = droidloom::find().ok_or_else(gone)?;
     engine.launch(STORE, Some(&page))?;
     // Opened together with a new Android, its window now and then stays blank
     // for good, until it is closed and opened again.
@@ -166,7 +210,35 @@ pub fn open(package: &str) -> Result<()> {
         engine.close(STORE);
         engine.launch(STORE, Some(&page))?;
     }
-    Ok(())
+    Ok(status.engine)
+}
+
+/// Asks in a terminal before Google's software comes into the light engine.
+/// Another program asks the person itself and says so with `--agreed`.
+pub fn agrees() -> Result<()> {
+    if !io::stdin().is_terminal() {
+        return Err(Error::new(
+            Code::NoEngine,
+            format!(
+                "this asks a question first. Run it in a terminal: {} setup apk-starter --with \
+                 google-play",
+                brand::COMMAND
+            ),
+        ));
+    }
+    println!(
+        "This adds Google Play to {}'s own engine, about 200 MB with the engine itself. You sign in \
+         with your Google account, and get apps as on a phone. It is Google's own software under \
+         Google's terms, not open source, and Google has not approved its use here. It connects to \
+         Google when you open it. microG, which is open source, comes with it in the place of \
+         Google's other services.",
+        brand::NAME
+    );
+    if super::yes("Install it now?")? {
+        Ok(())
+    } else {
+        Err(Error::new(Code::Cancelled, "Google Play was not installed"))
+    }
 }
 
 #[cfg(test)]

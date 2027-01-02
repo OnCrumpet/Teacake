@@ -112,9 +112,12 @@ Known not to work:
 
 - Neither engine has Google's services at first, and apps that insist on them
   may not work. `teacake setup apk-starter --with microg` adds
-  [microG](https://microg.org), an open-source stand-in. Droidloom can have microG
-  or Google Play itself (`teacake setup droidloom --with microg` or `google-play`),
-  but only before Android's first start. After that, `--start-over` gives you a
+  [microG](https://microg.org), an open-source stand-in, and `teacake setup apk-starter
+  --with google-play` Google's own Play Store on top of it. That one is Google's software
+  under Google's terms: Teacake contains none of it, downloads it only when you ask for
+  it, and checks Google's signature.
+- Droidloom can have microG or Google Play too (`teacake setup droidloom --with microg`
+  or `google-play`), but only before Android's first start. After that, `--start-over` gives you a
   fresh Android without your Android apps and their data, and keeps a copy of the
   old data. Google Play comes from Droidloom's repository and under Google's terms.
   Signing in, and installing an app and a game, worked on one computer.
