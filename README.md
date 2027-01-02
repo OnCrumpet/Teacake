@@ -68,6 +68,7 @@ downloaded: `sha256sum --check --ignore-missing SHA256SUMS`
     teacake info app.apk                      what is in a file
     teacake uninstall org.videolan.vlc        remove an app and its data
     teacake engines                           which engines are here
+    teacake google-play com.example.app       open an app's page in Google Play
     teacake use droidloom                     one engine for all apps
     teacake use apk-starter --app org.videolan.vlc
 
@@ -110,8 +111,13 @@ Known not to work:
 ## Limits
 
 - Neither engine has Google's services at first, and apps that insist on them
-  may not work. Droidloom has them as an extra package, `droidloom-gapps`, which
-  is not tested with Teacake yet.
+  may not work. `teacake setup apk-starter --with microg` adds
+  [microG](https://microg.org), an open-source stand-in. Droidloom can have microG
+  or Google Play itself (`teacake setup droidloom --with microg` or `google-play`),
+  but only before Android's first start. After that, `--start-over` gives you a
+  fresh Android without your Android apps and their data, and keeps a copy of the
+  old data. Google Play comes from Droidloom's repository and under Google's terms.
+  Signing in, and installing an app and a game, worked on one computer.
 - Droidloom needs a Wayland session, and its ARM packages are for Arch Linux
   ARM only.
 - After its first start, Droidloom starts Android at every login. To have it

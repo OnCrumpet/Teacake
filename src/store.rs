@@ -66,6 +66,7 @@ pub struct Store {
     config: PathBuf,
     state: PathBuf,
     kept: PathBuf,
+    games: PathBuf,
     /// Where bundles are unpacked.
     pub scratch: PathBuf,
 }
@@ -87,6 +88,7 @@ impl Store {
             config: folder("XDG_CONFIG_HOME", ".config")?.join("config.json"),
             state: folder("XDG_STATE_HOME", ".local/state")?.join("apps.json"),
             kept: folder("XDG_STATE_HOME", ".local/state")?.join("kept-data.json"),
+            games: folder("XDG_CACHE_HOME", ".cache")?.join("games.json"),
             scratch: folder("XDG_CACHE_HOME", ".cache")?,
         })
     }
@@ -119,6 +121,16 @@ impl Store {
         let mut records = self.records()?;
         change(&mut records);
         save(&self.state, &records)
+    }
+
+    /// Which of Droidloom's apps are games. Android has to run to tell, so it is
+    /// remembered; without the file it is only asked again.
+    pub fn games(&self) -> BTreeMap<String, bool> {
+        load(&self.games).unwrap_or_default()
+    }
+
+    pub fn save_games(&self, games: &BTreeMap<String, bool>) {
+        let _ = save(&self.games, games);
     }
 
     pub fn kept(&self) -> Result<Kept> {

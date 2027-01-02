@@ -24,6 +24,14 @@ pub enum Code {
     BadSignature,
     /// The installed app is signed by someone else.
     OtherSigner,
+    /// Google Play is not set up in Droidloom.
+    NoGooglePlay,
+    /// The engine needs a Wayland session, and this is none.
+    NoWayland,
+    /// Android has already started without what setup should add.
+    NeedsNewStorage,
+    /// The person closed the password window.
+    Cancelled,
 }
 
 impl Code {
@@ -40,6 +48,10 @@ impl Code {
             Code::NotInstalled => 9,
             Code::BadSignature => 10,
             Code::OtherSigner => 11,
+            Code::NoGooglePlay => 12,
+            Code::NoWayland => 13,
+            Code::NeedsNewStorage => 14,
+            Code::Cancelled => 15,
         }
     }
 
@@ -55,6 +67,10 @@ impl Code {
             Code::NotInstalled => "not_installed",
             Code::BadSignature => "bad_signature",
             Code::OtherSigner => "other_signer",
+            Code::NoGooglePlay => "no_google_play",
+            Code::NoWayland => "no_wayland",
+            Code::NeedsNewStorage => "needs_new_storage",
+            Code::Cancelled => "cancelled",
         }
     }
 }

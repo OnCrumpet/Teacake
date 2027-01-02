@@ -13,10 +13,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Engine, Installed, MenuEntry, State, abis, output, program, said};
-use crate::app::AppFile;
+use super::{Engine, Installed, MenuEntry, Services, State, abis, output, program, said};
+use crate::app::{self, AppFile};
 use crate::brand;
-use crate::desktop::{Progress, has_new_entry_for_window};
+use crate::desktop::{self, Progress, has_new_entry_for_window};
 use crate::error::{Code, Error, Result};
 
 const FLATPAK: &str = "io.github.Jimbambuli.ApkStarter";
@@ -143,17 +143,9 @@ impl Engine for ApkStarter {
                 ),
             ));
         }
-        // `menu_entry` stands in for the portal's entry, which the user would
-        // have to confirm in a dialog first. The official build can only be
-        // kept from that by having no session bus, and draws no icons then.
-        let quiet = if self.own {
-            "--env=APK_STARTER_MENU_ENTRIES=0"
-        } else {
-            "--no-session-bus"
-        };
         // An app that is started next needs not wait until it is compiled for
         // this computer: that is done while it runs.
-        let mut options = vec![quiet];
+        let mut options = vec![self.without_menu_entries()];
         options.extend(launch.then_some("--env=APK_STARTER_START_FOLLOWS=1"));
         let installed = self.run(&options, Code::Install, |c| {
             c.arg("--install");
@@ -260,9 +252,8 @@ impl Engine for ApkStarter {
         if !self.flatpak {
             return None;
         }
-        let icon = data()?.join(format!("apps/{package}.png"));
         Some(MenuEntry {
-            icon: icon.is_file().then_some(icon),
+            icon: self.icon(package),
             window_class: format!("{FLATPAK}.{package}"),
         })
     }
@@ -271,7 +262,15 @@ impl Engine for ApkStarter {
         let list = self.run(&[], Code::General, |c| {
             c.arg("--list");
         })?;
-        Ok(parse_list(&list))
+        let mut apps = parse_list(&list);
+        for app in &mut apps {
+            app.icon = self.icon(&app.package);
+        }
+        Ok(apps)
+    }
+
+    fn is_game(&self, package: &str) -> Option<bool> {
+        app::is_game(&self.installed_file(package)?)
     }
 
     /// The engine compares the signers itself, but does not notice when a file
@@ -290,11 +289,61 @@ impl Engine for ApkStarter {
             fixes: self.fixes(),
             matches: COMMIT.map(|commit| self.own && build.as_deref() == Some(commit)),
             build,
+            services: self.has_microg().then_some(Services::Microg),
         }
     }
 }
 
+/// microG's parts, each an app in the engine.
+const MICROG: [&str; 3] = [
+    "com.google.android.gms",
+    "com.google.android.gsf",
+    "com.android.vending",
+];
+
 impl ApkStarter {
+    fn has_microg(&self) -> bool {
+        MICROG
+            .iter()
+            .all(|package| self.installed_file(package).is_some())
+    }
+
+    /// The engine downloads microG from its makers and checks who signed it.
+    fn add_microg(&self) -> Result<()> {
+        self.run(&[self.without_menu_entries()], Code::Install, |c| {
+            c.arg("--setup-microg");
+        })?;
+        // Without its entry it still works, but nobody finds its settings.
+        let services = MICROG[0];
+        let apps = self.installed().unwrap_or_default();
+        if let (Some(entry), Some(app)) = (
+            self.menu_entry(services),
+            apps.iter().find(|app| app.package == services),
+        ) {
+            desktop::add_entry(services, &app.label, &entry);
+        }
+        Ok(())
+    }
+
+    /// `menu_entry` stands in for the portal's entry, which the user would
+    /// have to confirm in a dialog first. The official build can only be
+    /// kept from that by having no session bus, and draws no icons then.
+    fn without_menu_entries(&self) -> &'static str {
+        if self.own {
+            "--env=APK_STARTER_MENU_ENTRIES=0"
+        } else {
+            "--no-session-bus"
+        }
+    }
+
+    /// The one that the engine drew when it installed the app.
+    fn icon(&self, package: &str) -> Option<PathBuf> {
+        if !self.flatpak {
+            return None;
+        }
+        Some(data()?.join(format!("apps/{package}.png"))).filter(|icon| icon.is_file())
+    }
+
     fn ask_version(&self) -> Option<String> {
         if self.flatpak {
             return None;
@@ -372,6 +421,7 @@ fn parse_list(list: &str) -> Vec<Installed> {
             Some(Installed {
                 package: fields.next().filter(|p| !p.is_empty())?.to_owned(),
                 label: fields.next()?.to_owned(),
+                icon: None,
             })
         })
         .collect()
@@ -380,7 +430,17 @@ fn parse_list(list: &str) -> Vec<Installed> {
 /// Installs the build with Teacake's fixes that belongs to this version, also
 /// over an older or newer one. Never the official one unless asked: that lacks
 /// the fixes and does not keep the apps apart.
-pub fn setup(official: bool) -> Result<()> {
+pub fn setup(official: bool, microg: bool) -> Result<()> {
+    install_engine(official)?;
+    if microg {
+        find()
+            .ok_or_else(|| Error::new(Code::NoEngine, "APK Starter is not installed"))?
+            .add_microg()?;
+    }
+    Ok(())
+}
+
+fn install_engine(official: bool) -> Result<()> {
     if program("flatpak").is_none() {
         return Err(Error::new(
             Code::NoEngine,
@@ -556,7 +616,8 @@ mod tests {
             parse_list(list),
             [Installed {
                 package: "org.videolan.vlc".into(),
-                label: "VLC".into()
+                label: "VLC".into(),
+                icon: None,
             }]
         );
     }

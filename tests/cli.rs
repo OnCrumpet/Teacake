@@ -3,6 +3,7 @@
 
 use std::{
     fs,
+    io::Read,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Output},
@@ -34,6 +35,8 @@ const ADB: &str = r#"#!/bin/sh
 echo "adb $*" >>"$HOME/calls"
 case "$*" in
 *absent*) echo "Failure [DELETE_FAILED_INTERNAL_ERROR]"; exit 1 ;;
+*"pm path"*) echo package:/data/app/hello/base.apk; exit ;;
+*unzip*) [ ! -f "$HOME/manifest" ] || cat "$HOME/manifest"; exit ;;
 esac
 echo Success
 "#;
@@ -53,6 +56,9 @@ case "$*" in
 list*) [ ! -f "$HOME/branches" ] || while read -r branch; do
     printf 'io.github.Jimbambuli.ApkStarter\t%s\t0.9.6\n' "$branch"; done <"$HOME/branches" ;;
 info*) echo 0123abcd ;;
+*" --list")
+    [ ! -f "$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps/com.google.android.gms.apk" ] ||
+        printf 'com.google.android.gms\tmicroG settings\t0.3\n' ;;
 *" --remove "*)
     app=$HOME/.var/app/io.github.Jimbambuli.ApkStarter/data/apps/org.example.hello.apk
     [ -f "$app" ] || { echo "not installed" >&2; exit 2; }
@@ -541,4 +547,195 @@ fn kept_data_is_only_for_the_same_signer() {
         (status, &answer["error"]["code"]),
         (9, &"not_installed".into())
     );
+}
+
+#[test]
+fn google_play_says_what_is_missing() {
+    let (status, answer) = Computer::new(&[]).json(&["google-play"]);
+    assert_eq!(
+        (status, &answer["data"]["state"]),
+        (0, &"no_droidloom".into())
+    );
+
+    // The stand-in Droidloom has no Google Play.
+    let computer = droidloom();
+    let (_, answer) = computer.json(&["google-play"]);
+    assert_eq!(answer["data"]["state"], "not_added");
+    assert_eq!(answer["data"]["running"], true);
+    assert_eq!(answer["data"]["start_over"], false);
+    let (status, answer) = computer.json(&["google-play", "org.example.hello"]);
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (12, &"no_google_play".into())
+    );
+    let calls = computer.calls();
+    assert!(
+        calls
+            .iter()
+            .all(|call| call == "droidloomctl --json status"),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn lists_droidlooms_apps_without_starting_it() {
+    let computer = droidloom();
+    let menu = computer.path(".local/share/applications");
+    fs::create_dir_all(&menu).unwrap();
+    let entry =
+        "[Desktop Entry]\nName=Hello\nIcon=droidloom-1\nX-Droidloom-Package=org.example.hello\n";
+    fs::write(menu.join("hello.desktop"), entry).unwrap();
+    fs::write(menu.join("other.desktop"), "[Desktop Entry]\nName=Other\n").unwrap();
+    let (_, answer) = computer.json(&["list", "--no-start"]);
+    let hello = |icon: Value, game: Value| {
+        serde_json::json!([{"package": "org.example.hello", "label": "Hello",
+            "engine": "droidloom", "icon": icon, "game": game}])
+    };
+    assert_eq!(answer["data"], hello(Value::Null, Value::Null));
+    let starts = ["start", "applications", "launch"];
+    let calls = computer.calls();
+    assert!(
+        !calls.iter().any(|c| starts.iter().any(|s| c.contains(s))),
+        "Android was started: {calls:?}"
+    );
+
+    let icons = computer.path(".local/share/icons/hicolor/128x128/apps");
+    fs::create_dir_all(&icons).unwrap();
+    let icon = icons.join("droidloom-1.png");
+    fs::write(&icon, "").unwrap();
+    fs::write(computer.path("manifest"), game_manifest()).unwrap();
+    let game = hello(icon.to_str().into(), true.into());
+    assert_eq!(computer.json(&["list", "--no-start"]).1["data"], game);
+    computer.calls();
+    // Android is asked once only.
+    assert_eq!(computer.json(&["list", "--no-start"]).1["data"], game);
+    assert!(computer.calls().is_empty());
+    assert_eq!(computer.json(&["list"]).1["data"], game);
+}
+
+/// The test app's manifest, with its one yes-or-no attribute made into isGame.
+fn game_manifest() -> Vec<u8> {
+    let file = fs::File::open(fixture("hello.apk")).unwrap();
+    let mut zip = zip::ZipArchive::new(file).unwrap();
+    let mut manifest = Vec::new();
+    zip.by_name("AndroidManifest.xml")
+        .unwrap()
+        .read_to_end(&mut manifest)
+        .unwrap();
+    let (extract_native_libs, is_game) = (0x0101_04ea_u32, 0x0101_03f4_u32);
+    let at = manifest
+        .windows(4)
+        .position(|bytes| bytes == extract_native_libs.to_le_bytes())
+        .unwrap();
+    manifest[at..at + 4].copy_from_slice(&is_game.to_le_bytes());
+    manifest
+}
+
+/// Market offers Install for it then, not Open.
+#[test]
+fn an_app_that_was_removed_in_android_is_not_installed() {
+    let computer = droidloom();
+    fs::write(computer.path("no-app"), "").unwrap();
+    let launch = ["launch", "org.example.gone", "--engine", "droidloom"];
+    let (status, answer) = computer.json(&launch);
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (9, &"not_installed".into())
+    );
+    // One that is there tells why it did not start.
+    fs::write(computer.path("no-app"), "").unwrap();
+    let launch = ["launch", "org.example.hello", "--engine", "droidloom"];
+    assert_eq!(computer.json(&launch).0, 8);
+}
+
+#[test]
+fn microg_comes_with_apk_starter() {
+    let computer = Computer::new(&[("flatpak", FLATPAK)]);
+    fs::write(computer.path("branches"), "teacake\n").unwrap();
+    let services = || computer.json(&["engines"]).1["data"][1]["services"].clone();
+    assert_eq!(services(), Value::Null);
+
+    // --official is the way to an engine without a download here.
+    let setup = ["setup", "apk-starter", "--official", "--with"];
+    assert_eq!(computer.json(&[&setup[..], &["google-play"]].concat()).0, 1);
+    computer.calls();
+    assert_eq!(computer.json(&[&setup[..], &["microg"]].concat()).0, 0);
+    let calls = computer.calls();
+    assert!(
+        calls.iter().any(|call| call.ends_with("--setup-microg")),
+        "{calls:?}"
+    );
+
+    let apps = computer.path(".var/app/io.github.Jimbambuli.ApkStarter/data/apps");
+    fs::create_dir_all(&apps).unwrap();
+    for part in [
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.android.vending",
+    ] {
+        fs::write(apps.join(format!("{part}.apk")), "").unwrap();
+    }
+    assert_eq!(services(), "microg");
+
+    // microG's own settings get into the menu.
+    computer.json(&[&setup[..], &["microg"]].concat());
+    let calls = computer.calls();
+    let asks_nobody = ["MENU_ENTRIES=0", "--setup-microg"];
+    assert!(
+        calls
+            .iter()
+            .any(|call| asks_nobody.iter().all(|part| call.contains(part))),
+        "{calls:?}"
+    );
+    let menu = computer.path(".local/share/applications");
+    let entry = "io.github.Jimbambuli.ApkStarter.com.google.android.gms.desktop";
+    assert!(
+        fs::read_to_string(menu.join(entry))
+            .unwrap()
+            .contains("Name=microG")
+    );
+}
+
+/// Gives out an installer that writes down its option and what answers it.
+const CURL_INSTALLER: &str = r#"#!/bin/sh
+cat <<'END'
+it="isn't"; read -r answer; echo "installer $* [$answer] $it" >>"$HOME/calls"
+END
+"#;
+
+/// The password window: `$HOME/no-password` closes it.
+const PKEXEC: &str = r#"#!/bin/sh
+[ ! -f "$HOME/no-password" ] || exit 126
+PKEXEC_UID=1000 exec "$@"
+"#;
+
+#[test]
+fn droidlooms_installer_runs_after_the_password_window() {
+    let computer = Computer::new(&[("curl", CURL_INSTALLER), ("pkexec", PKEXEC)]);
+    for tool in ["yes", "mkdir", "systemctl"] {
+        let script = if tool == "yes" {
+            "#!/bin/sh\necho \"$1\"\n"
+        } else {
+            "#!/bin/sh\nexit 1\n" // nothing outside of this test's folder
+        };
+        let file = computer.path("bin").join(tool);
+        fs::write(&file, script).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let setup = ["setup", "droidloom", "--with", "google-play"];
+    assert_eq!(computer.json(&setup).0, 4, "nobody agreed");
+    assert!(computer.calls().is_empty());
+
+    let agreed = [&setup[..], &["--agreed"]].concat();
+    let (status, answer) = computer.json(&agreed);
+    assert_eq!(status, 0, "{answer}");
+    assert_eq!(computer.calls(), ["installer --gapps [y] isn't"]);
+
+    fs::write(computer.path("no-password"), "").unwrap();
+    let (status, answer) = computer.json(&agreed);
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (15, &"cancelled".into())
+    );
+    assert!(computer.calls().is_empty());
 }
