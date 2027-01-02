@@ -1,0 +1,154 @@
+From 674641d5c0d3a099001ea0f6d08b840457441829 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 23:47:44 +0000
+Subject: [PATCH] Push messages through an installed distributor (ntfy)
+
+queryBroadcastReceivers() gave every app a distributor that is the desktop's own service (KDE's), also where there is none, so an app
+waited forever for its address. It is offered only when the desktop has it; installed apps that distribute push messages are found as
+on Android, and a link with a scheme of an app's own (unifiedpush://link) finds that app's page.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../content/android_content_Context.c         | 24 ++++++++++++++
+ src/api-impl/android/content/Context.java     | 15 +++++++--
+ .../android/content/pm/PackageManager.java    | 32 ++++++++++++++-----
+ 3 files changed, 61 insertions(+), 10 deletions(-)
+
+diff --git a/src/api-impl-jni/content/android_content_Context.c b/src/api-impl-jni/content/android_content_Context.c
+index cac8fe0..67528a7 100644
+--- a/src/api-impl-jni/content/android_content_Context.c
++++ b/src/api-impl-jni/content/android_content_Context.c
+@@ -752,6 +752,30 @@ JNIEXPORT void JNICALL Java_android_content_Context_nativeExportUnifiedPush(JNIE
+ 	(*env)->ReleaseStringUTFChars(env, application_jstr, application);
+ }
+ 
++JNIEXPORT jboolean JNICALL Java_android_content_Context_nativeHasUnifiedPush(JNIEnv *env, jclass this)
++{
++	GDBusConnection *connection = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++	if (!connection)
++		return false;
++	bool found = false;
++	const char *lists[] = {"ListNames", "ListActivatableNames"};
++	for (int i = 0; i < 2 && !found; i++) {
++		GVariant *names = g_dbus_connection_call_sync(connection, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
++		                                              lists[i], NULL, G_VARIANT_TYPE("(as)"), G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
++		if (!names)
++			continue;
++		GVariantIter *iter;
++		const char *name;
++		g_variant_get(names, "(as)", &iter);
++		while (g_variant_iter_next(iter, "&s", &name))
++			found |= !strcmp(name, "org.unifiedpush.Distributor.kde");
++		g_variant_iter_free(iter);
++		g_variant_unref(names);
++	}
++	g_object_unref(connection);
++	return found;
++}
++
+ JNIEXPORT void JNICALL Java_android_content_Context_nativeRegisterUnifiedPush(JNIEnv *env, jclass this, jstring token_jstr, jstring application_jstr)
+ {
+ 	const char *token = (*env)->GetStringUTFChars(env, token_jstr, NULL);
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index b91b2fb..7941f8e 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -359,6 +359,15 @@ public abstract class Context {
+ 	protected static native boolean nativeOpenWith(int fd, String uri);
+ 	private static native void nativeExportUnifiedPush(String packageName);
+ 	private static native void nativeRegisterUnifiedPush(String token, String application);
++	private static native boolean nativeHasUnifiedPush();
++	private static Boolean desktop_push;
++
++	/** @hide whether the desktop has a service for push messages that this app reaches */
++	public static synchronized boolean atlHasDesktopPush() {
++		if (desktop_push == null)
++			desktop_push = nativeHasUnifiedPush();
++		return desktop_push;
++	}
+ 	protected static native void nativeStartExternalService(Intent service);
+ 
+ 	@Export
+@@ -1051,8 +1060,10 @@ public abstract class Context {
+ 	/** @hide the broadcast with the result code its receivers see in getResultCode() (AOSP: the initial code of an
+ 	 * ordered broadcast, e.g. the code of PendingIntent.send() for a broadcast PendingIntent) */
+ 	public void sendBroadcastWithResultCode(Intent intent, final int resultCode) {
+-		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction())) {
+-			nativeRegisterUnifiedPush(intent.getStringExtra("token"), intent.getStringExtra("application"));
++		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction()) && intent.getStringExtra("token") != null
++		    && android.atl.ATLPartner.of(intent) == null && atlHasDesktopPush()) {
++			String application = intent.getStringExtra("application"); // newer connectors leave it out
++			nativeRegisterUnifiedPush(intent.getStringExtra("token"), application != null ? application : ATLLoadedApp.getPrimaryPackage().packageName);
+ 		}
+ 		String targetPackage = intent.getComponent() != null ? intent.getComponent().getPackageName() : intent.getPackage();
+ 		if (targetPackage == null || targetPackage.equals(ATLLoadedApp.getPrimaryPackage().packageName))
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index 0d974e6..a08c1d1 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -3244,10 +3244,21 @@ public class PackageManager {
+ 		return activitiesOf(pkg, intent, flags);
+ 	}
+ 
++	/* schemes that programs of the desktop take; the user's choice among them counts */
++	private static final Set<String> desktop_schemes = new HashSet<String>(Arrays.asList(
++	    "http", "https", "ftp", "sftp", "ssh", "smb", "file", "content", "data", "about", "android.resource", "package", "market", "mailto", "tel", "geo",
++	    "sms", "smsto", "mms", "mmsto", "magnet", "xmpp", "sip", "sips", "irc", "ircs", "matrix", "webcal", "rtsp", "rtmp", "rtp", "mms", "udp", "intent"));
++
++	/* a link with a scheme of an app's own, such as unifiedpush://link */
++	private static boolean isLinkToApp(Intent intent) {
++		return Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getScheme() != null && !desktop_schemes.contains(intent.getScheme());
++	}
++
+ 	/* those of the other installed apps, for what only apps know: what Android has an app for is the desktop's here */
+ 	private static List<ResolveInfo> otherActivities(Intent intent, int flags, boolean visible_only) {
+ 		List<ResolveInfo> list = new ArrayList<ResolveInfo>();
+-		if (intent.getComponent() != null || intent.getPackage() != null || intent.getAction() == null || intent.getAction().startsWith("android."))
++		if (intent.getComponent() != null || intent.getPackage() != null || intent.getAction() == null
++		    || (intent.getAction().startsWith("android.") && !isLinkToApp(intent)))
+ 			return list;
+ 		for (String name : ATLLoadedAppManager.getInstalledPackageNames(visible_only)) {
+ 			if (!android.atl.ATLPartner.is(name) || !ATLLoadedAppManager.mayTake(name, intent))
+@@ -3590,22 +3601,21 @@ public class PackageManager {
+ 	 */
+ 	public List<ResolveInfo> queryBroadcastReceivers(Intent intent,
+ 	                                                 int flags) {
+-		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction())) {
+-			ResolveInfo ri = new ResolveInfo();
+-			ri.activityInfo.exported = true;
+-			/* a modifiable ArrayList as AOSP's ParceledListSlice.getList(), like queryIntentActivities() */
+-			return new ArrayList<ResolveInfo>(Arrays.asList(ri));
+-		}
+-		/* like queryIntentServices(): the receivers of the component's, the intent's or every visible package */
++		/* like queryIntentServices(): the receivers of the component's, the intent's or every visible package, in a
++		 * modifiable ArrayList as AOSP's ParceledListSlice.getList() */
+ 		List<ResolveInfo> list = new ArrayList<ResolveInfo>();
+ 		String packageName = intent.getComponent() != null ? intent.getComponent().getPackageName() : intent.getPackage();
+ 		List<String> packageNames = packageName != null ? Collections.singletonList(packageName)
+ 		                                                : ATLLoadedAppManager.getInstalledPackageNames();
+ 		for (String name : packageNames) {
++			if (intent.getComponent() == null && !ATLLoadedAppManager.mayTake(name, intent))
++				continue;
+ 			PackageParser.Package pkg = ATLLoadedAppManager.getPackageFromPackageName(name);
+ 			if (pkg == null)
+ 				continue;
+ 			for (PackageParser.Activity r : pkg.receivers) {
++				if (!r.info.exported && android.atl.ATLPartner.is(name))
++					continue;
+ 				/* AntennaPod has an old and a new receiver for media buttons, one of them switched off; Media3 wants one */
+ 				if (!atlIsComponentEnabled(r.info, flags))
+ 					continue;
+@@ -3622,6 +3632,12 @@ public class PackageManager {
+ 				}
+ 			}
+ 		}
++		/* push messages through the desktop's own service (KDE's) */
++		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction()) && Context.atlHasDesktopPush()) {
++			ResolveInfo ri = new ResolveInfo();
++			ri.activityInfo.exported = true;
++			list.add(ri);
++		}
+ 		return list;
+ 	}
+ 
