@@ -1,9 +1,5 @@
 # Uses the apps of tests/apps/apps.toml with APK Starter as engine/ builds it, on
 # x86-64 and 64-bit ARM. Downloads a few gigabytes, so only when these change.
-#
-# A push to a branch tries only the few apps marked `quick` and those whose test
-# it changes, on one machine of each kind. All apps are used on main, and when
-# the workflow is started by hand without names: once, before a branch is merged.
 name: Apps
 on:
   workflow_dispatch:
@@ -23,6 +19,9 @@ concurrency:
   group: apps-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# A push to a branch tries only the few apps marked `quick` and those whose test
+# it changes, on one machine of each kind. All apps are used on main, and when
+# the workflow is started by hand without names: once, before a branch is merged.
 jobs:
   engine:
     uses: ./.github/workflows/engine.yml
