@@ -1,0 +1,64 @@
+From e3da9184ff194e0be4d57f6c2c6459fdeafbba96 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 09:26:06 +0000
+Subject: [PATCH] Programs that apps start: libraries named by their full path,
+ and the handle of dlopen(NULL) finds the program's own functions (Python in
+ Seal)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ linker/dlfcn.c                | 10 +++++++---
+ main_executable/bionic_exec.c |  5 +++--
+ 2 files changed, 10 insertions(+), 5 deletions(-)
+
+diff --git a/linker/dlfcn.c b/linker/dlfcn.c
+index eba0bed..aa11bc4 100644
+--- a/linker/dlfcn.c
++++ b/linker/dlfcn.c
+@@ -70,14 +70,18 @@ static void set_dlerror(int err)
+ 	dl_err_str = (const char *)&dl_err_buf[0];
+ }
+ 
++/* the handle that dlopen(NULL) gave, once asked for */
++static void *program_handle = NULL;
++
+ static void *do_dlopen(const char *filename, int flag)
+ {
+ //	verbose("%s (%d)", filename, flag);
+ 	soinfo *ret;
+ 	/* The program itself, whose handle finds what every library sees; .NET does not start without one. Here that is
+-	 * the host's program, and dlsym() treats its handle like that of any host library. */
++	 * the host's program; dlsym() also looks through the app's libraries for it: Python's ctypes finds Python itself
++	 * that way (Seal, a program of its own there). */
+ 	if (!filename)
+-		return dlopen(NULL, flag & RTLD_NOW ? RTLD_NOW : RTLD_LAZY);
++		return program_handle = dlopen(NULL, flag & RTLD_NOW ? RTLD_NOW : RTLD_LAZY);
+ 
+ 	pthread_mutex_lock(&apkenv_dl_lock);
+ 	void *glibc_handle = NULL;
+@@ -305,7 +309,7 @@ static void *dlsym_for_caller(void *handle, const char *symbol, const void *call
+ 		verbose("RTLD_DEFAULT: haven't found bionic_ nor system version; dlerror: >%s<", dlerror());
+ 	}
+ 
+-	if (handle == RTLD_DEFAULT) {
++	if (handle == RTLD_DEFAULT || (handle && handle == program_handle)) {
+ 		sym = apkenv_lookup(symbol, &found, NULL);
+ 	} else if (handle == RTLD_NEXT) {
+ 		soinfo *si = apkenv_find_containing_library(caller);
+diff --git a/main_executable/bionic_exec.c b/main_executable/bionic_exec.c
+index 1a83ad9..6c0fde3 100644
+--- a/main_executable/bionic_exec.c
++++ b/main_executable/bionic_exec.c
+@@ -143,8 +143,9 @@ int main(int argc, char **argv)
+ 	/* AOSP finds the libraries next to it with an rpath of $ORIGIN or LD_LIBRARY_PATH; here also without */
+ 	char *path = realpath(file, NULL);
+ 	char *folder = dirname(strdup(path));
+-	char *paths = malloc((library_path ? strlen(library_path) : 0) + strlen(folder) + 2);
+-	sprintf(paths, "%s%s%s", library_path ? library_path : "", library_path ? ":" : "", folder);
++	char *paths = malloc((library_path ? strlen(library_path) : 0) + strlen(folder) + 5);
++	/* a library that the program names with its folder is one for Android wherever it lies, such as Python's modules */
++	sprintf(paths, "%s%s%s:/*", library_path ? library_path : "", library_path ? ":" : "", folder);
+ 	dl_parse_library_path(paths, ":");
+ 
+ 	if (!bionic_dlopen(path, 0)) {

@@ -1,0 +1,804 @@
+From dc12ee38cd4edaf4de0ba566b6476659a3a5d798 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 07:19:38 +0000
+Subject: [PATCH] Every app has its own microG data and key store; location and
+ camera are asked for per app
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ po/apk-starter.pot                 | 18 ++++++++++
+ po/cs.po                           | 18 ++++++++++
+ po/de.po                           | 18 ++++++++++
+ po/es.po                           | 18 ++++++++++
+ po/fr.po                           | 18 ++++++++++
+ po/it.po                           | 18 ++++++++++
+ po/ja.po                           | 18 ++++++++++
+ po/nl.po                           | 18 ++++++++++
+ po/pl.po                           | 18 ++++++++++
+ po/pt_BR.po                        | 18 ++++++++++
+ po/ru.po                           | 18 ++++++++++
+ po/uk.po                           | 18 ++++++++++
+ po/zh_CN.po                        | 18 ++++++++++
+ src/apk_starter/cli.py             | 19 ++++++-----
+ src/apk_starter/confine.py         |  2 +-
+ src/apk_starter/gui.py             |  4 +--
+ src/apk_starter/install_request.py | 10 ++++--
+ src/apk_starter/isolation.py       | 29 +++++++++++-----
+ src/apk_starter/launch.py          |  4 +--
+ src/apk_starter/microg.py          | 54 ++++++++++++++++++++++++++----
+ src/apk_starter/permissions.py     | 13 +++++--
+ tests/test_microg.py               | 25 ++++++++++----
+ tests/test_permissions.py          | 11 ++++++
+ 23 files changed, 365 insertions(+), 40 deletions(-)
+
+diff --git a/po/apk-starter.pot b/po/apk-starter.pot
+index 4e01178..3a082e8 100644
+--- a/po/apk-starter.pot
++++ b/po/apk-starter.pot
+@@ -963,6 +963,24 @@ msgstr ""
+ msgid "Uninstalling {app} cancelled"
+ msgstr ""
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr ""
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr ""
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr ""
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr ""
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/cs.po b/po/cs.po
+index 155ced8..a31841d 100644
+--- a/po/cs.po
++++ b/po/cs.po
+@@ -1025,6 +1025,24 @@ msgstr "žádná obrazovka pro dotaz na odinstalaci {app}"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Odinstalace {app} zrušena"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Povolit aplikaci {app} používat vaši polohu?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "Pokud je spuštěná, může pak zjistit, kde se tento počítač nachází."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Povolit aplikaci {app} používat kameru?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "Pokud je spuštěná, může pak pořizovat snímky a videa."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/de.po b/po/de.po
+index 952c57f..b75c036 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -1036,6 +1036,24 @@ msgstr "keine Anzeige, um zu fragen, ob {app} deinstalliert werden soll"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Deinstallation von {app} abgebrochen"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Darf {app} deinen Standort verwenden?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "Die App kann dann sehen, wo dieser Computer ist, solange sie geöffnet ist."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Darf {app} die Kamera verwenden?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "Die App kann dann Bilder und Videos aufnehmen, solange sie geöffnet ist."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/es.po b/po/es.po
+index 3640c53..a560b01 100644
+--- a/po/es.po
++++ b/po/es.po
+@@ -1033,6 +1033,24 @@ msgstr "no hay pantalla para preguntar si desinstalar {app}"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Desinstalación de {app} cancelada"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "¿Permitir que {app} use tu ubicación?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "Podrá ver dónde está este equipo siempre que esté abierta."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "¿Permitir que {app} use la cámara?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "Podrá hacer fotos y vídeos siempre que esté abierta."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/fr.po b/po/fr.po
+index 3e9fbec..2922bb7 100644
+--- a/po/fr.po
++++ b/po/fr.po
+@@ -1046,6 +1046,24 @@ msgstr "aucun écran pour demander s’il faut désinstaller {app}"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Désinstallation de {app} annulée"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Autoriser {app} à utiliser votre position ?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "L’application pourra alors voir où se trouve cet ordinateur tant qu’elle est ouverte."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Autoriser {app} à utiliser la caméra ?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "L’application pourra alors prendre des photos et des vidéos tant qu’elle est ouverte."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/it.po b/po/it.po
+index 878194f..f064ff3 100644
+--- a/po/it.po
++++ b/po/it.po
+@@ -1032,6 +1032,24 @@ msgstr "nessuno schermo per chiedere se disinstallare {app}"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Disinstallazione di {app} annullata"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Consentire a {app} di usare la tua posizione?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "Potrà vedere dove si trova questo computer quando è aperta."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Consentire a {app} di usare la fotocamera?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "Potrà scattare foto e registrare video quando è aperta."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/ja.po b/po/ja.po
+index 844093a..018e1f3 100644
+--- a/po/ja.po
++++ b/po/ja.po
+@@ -1027,6 +1027,24 @@ msgstr "{app} をアンインストールするか確認する画面がありま
+ msgid "Uninstalling {app} cancelled"
+ msgstr "{app} のアンインストールをキャンセルしました"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "{app} に位置情報の使用を許可しますか？"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "アプリを開いている間、このコンピューターの場所を知ることができます。"
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "{app} にカメラの使用を許可しますか？"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "アプリを開いている間、写真や動画を撮影できます。"
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/nl.po b/po/nl.po
+index 56d616a..7551fc7 100644
+--- a/po/nl.po
++++ b/po/nl.po
+@@ -1031,6 +1031,24 @@ msgstr "geen scherm om te vragen of {app} verwijderd moet worden"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Verwijderen van {app} geannuleerd"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Mag {app} je locatie gebruiken?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "De app kan dan zien waar deze computer is wanneer de app open is."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Mag {app} de camera gebruiken?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "De app kan dan foto's en video's maken wanneer de app open is."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/pl.po b/po/pl.po
+index 6d2ed82..84a5c71 100644
+--- a/po/pl.po
++++ b/po/pl.po
+@@ -1032,6 +1032,24 @@ msgstr "brak ekranu, aby zapytać o odinstalowanie {app}"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Odinstalowanie {app} anulowane"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Zezwolić aplikacji {app} na używanie lokalizacji?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "Gdy jest otwarta, może wtedy sprawdzić, gdzie znajduje się ten komputer."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Zezwolić aplikacji {app} na używanie aparatu?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "Gdy jest otwarta, może wtedy robić zdjęcia i nagrywać filmy."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/pt_BR.po b/po/pt_BR.po
+index 9569bcd..2b3ccf1 100644
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -1031,6 +1031,24 @@ msgstr "nenhuma tela para perguntar se {app} deve ser desinstalado"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Desinstalação de {app} cancelada"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Permitir que {app} use sua localização?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "Ele poderá ver onde este computador está sempre que estiver aberto."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Permitir que {app} use a câmera?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "Ele poderá tirar fotos e gravar vídeos sempre que estiver aberto."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/ru.po b/po/ru.po
+index 6020ae4..6ee933b 100644
+--- a/po/ru.po
++++ b/po/ru.po
+@@ -1027,6 +1027,24 @@ msgstr "нет экрана, чтобы спросить об удалении {
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Удаление {app} отменено"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Разрешить приложению {app} использовать ваше местоположение?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "Пока оно открыто, оно сможет видеть, где находится этот компьютер."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Разрешить приложению {app} использовать камеру?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "Пока оно открыто, оно сможет снимать фото и видео."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/uk.po b/po/uk.po
+index 062c1ba..d66c94b 100644
+--- a/po/uk.po
++++ b/po/uk.po
+@@ -1029,6 +1029,24 @@ msgstr "немає екрана, щоб запитати про видаленн
+ msgid "Uninstalling {app} cancelled"
+ msgstr "Видалення {app} скасовано"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "Дозволити застосунку {app} використовувати ваше місцезнаходження?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "Поки він відкритий, він зможе бачити, де знаходиться цей комп’ютер."
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "Дозволити застосунку {app} використовувати камеру?"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "Поки він відкритий, він зможе знімати фото й відео."
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/po/zh_CN.po b/po/zh_CN.po
+index bb7e55b..94dc561 100644
+--- a/po/zh_CN.po
++++ b/po/zh_CN.po
+@@ -994,6 +994,24 @@ msgstr "没有可用于询问是否卸载 {app} 的显示器"
+ msgid "Uninstalling {app} cancelled"
+ msgstr "已取消卸载 {app}"
+ 
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use your location?"
++msgstr "允许 {app} 使用您的位置信息？"
++
++#: src/apk_starter/install_request.py
++msgid "It can then see where this computer is whenever it is open."
++msgstr "应用打开时可以获知此电脑的位置。"
++
++#: src/apk_starter/install_request.py
++#, python-brace-format
++msgid "Allow {app} to use the camera?"
++msgstr "允许 {app} 使用摄像头？"
++
++#: src/apk_starter/install_request.py
++msgid "It can then take pictures and videos whenever it is open."
++msgstr "应用打开时可以拍摄照片和视频。"
++
+ #: src/apk_starter/install_request.py
+ #, python-brace-format
+ msgid "Allow {app} to use the microphone?"
+diff --git a/src/apk_starter/cli.py b/src/apk_starter/cli.py
+index e49da6b..72c1112 100644
+--- a/src/apk_starter/cli.py
++++ b/src/apk_starter/cli.py
+@@ -21,7 +21,7 @@ from .apkinfo import PACKAGE_RE, ApkInfo, read_apk_info, read_icon
+ from .errors import ApkError, NoMenuEntry, SignatureConflict, StarterError, UsageError, describe_error
+ from .i18n import _
+ from . import alarms, androidroot, confine, dexopt, diag, i18n, isolation, shaders, splits
+-from .permissions import FILES, MICROPHONE, denied_permissions, is_open
++from .permissions import MICROPHONE, OPTIONS, asked_groups, denied_permissions, is_open
+ from .launch import (DEFAULT_SIZE, build_command, build_env, cached_apk_info, choose_graphics, parse_size, prepare_apk,
+                      remember_size, remembered_size, sdk_for)
+ from .paths import PROFILE_RE, Paths, apply_profile
+@@ -49,7 +49,7 @@ RUN_REF = f"{APP_ID}//{_PROFILE}" if PROFILE_RE.fullmatch(_PROFILE) else APP_ID
+ # Another launcher that makes the entries itself says so with APK_STARTER_MENU_ENTRIES=0.
+ MENU_ENTRIES = RUN_REF == APP_ID and os.environ.get("APK_STARTER_MENU_ENTRIES") != "0"
+ VALUE_OPTIONS = ("--sdk", "--size", "--uri", "--install", "--install-request", "--remove", "--uninstall-request", "--details",
+-                 "--allow-files", "--allow-microphone", "--alarm")
++                 *OPTIONS, "--alarm")
+ DISPLAY_VARS = ("WAYLAND_DISPLAY", "DISPLAY")
+ 
+ 
+@@ -509,8 +509,8 @@ def _parser() -> argparse.ArgumentParser:
+     g.add_argument("--install-request", metavar="APK", help=argparse.SUPPRESS)  # from an app store, via ATL
+     g.add_argument("--uninstall-request", metavar="PACKAGE", help=argparse.SUPPRESS)  # likewise
+     g.add_argument("--details", metavar="PACKAGE", help=argparse.SUPPRESS)  # an app's settings: the window
+-    g.add_argument("--allow-files", metavar="PACKAGE", help=argparse.SUPPRESS)  # an app wants the user's files
+-    g.add_argument("--allow-microphone", metavar="PACKAGE", help=argparse.SUPPRESS)
++    for option in OPTIONS:
++        g.add_argument(option, metavar="PACKAGE", help=argparse.SUPPRESS)
+     g.add_argument("--alarm", metavar="PACKAGE", help=argparse.SUPPRESS)  # an alarm of the app is due (alarms.py)
+     g.add_argument("--wait-alarms", action="store_true", help=argparse.SUPPRESS)  # started at login (alarms.py)
+     g.add_argument("--setup-microg-window", action="store_true", help=argparse.SUPPRESS)  # microG offered: the window
+@@ -612,9 +612,10 @@ def _main(argv: list[str], env: Mapping[str, str]) -> int:
+     if args.uninstall_request:
+         from . import install_request
+         return install_request.run_uninstall(paths, env, args.uninstall_request)
+-    if request := args.allow_files or args.allow_microphone:
+-        from . import install_request
+-        return install_request.allow(paths, env, FILES if args.allow_files else MICROPHONE, request)
++    for option, key in OPTIONS.items():
++        if request := getattr(args, option[2:].replace("-", "_")):
++            from . import install_request
++            return install_request.allow(paths, env, key, request)
+     if args.details:
+         from . import gui
+         return gui.run(paths, env, show=args.details)
+@@ -825,7 +826,7 @@ def _ask_later(paths: Paths, info: ApkInfo, child_env: dict[str, str], confined:
+     through ATL_ALLOW_COMMAND when the app wants it. After a yes to the files it starts the app again, since a running
+     process cannot get more than it began with."""
+     app = load_settings(paths.settings()).app(info.package)
+-    asked = [key for key in (MICROPHONE, *([FILES] if confined else []))
++    asked = [key for key in asked_groups(confined)
+              if is_open(key, info.permissions, app.allowed, app.denied)]
+     for name, keys in (("ATL_ASK_PERMISSIONS", asked), ("ATL_REFUSED_ONCE", [k for k in asked if k in app.refused])):
+         child_env.pop(name, None)
+@@ -837,7 +838,7 @@ def _ask_later(paths: Paths, info: ApkInfo, child_env: dict[str, str], confined:
+ def _allow_first(paths: Paths, info: ApkInfo, env: Mapping[str, str], confined: bool) -> None:
+     """An app from before Android 6 does not ask; Android then does it when the app is opened for the first time."""
+     from . import install_request
+-    for key in (MICROPHONE, *([FILES] if confined else [])):
++    for key in asked_groups(confined):
+         app = load_settings(paths.settings()).app(info.package)
+         if is_open(key, info.permissions, app.allowed, app.denied):
+             install_request.allow(paths, env, key, info.package)
+diff --git a/src/apk_starter/confine.py b/src/apk_starter/confine.py
+index 50d784c..e8ec130 100644
+--- a/src/apk_starter/confine.py
++++ b/src/apk_starter/confine.py
+@@ -7,7 +7,7 @@ what the Flatpak has: game controllers, Bluetooth, the system bus, WebKit's proc
+ 
+ An app can use:
+ - its data folder and XDG folders of its own; ART's code and the installed APKs read only, as on Android;
+-- microG's data (Play Services run in the app's own process) and the keyring of ATL's accounts;
++- microG data (Play Services run in the app's own process) and a keyring for accounts and keys, both its own too;
+ - the user's Pictures, Videos, Music and Documents (read only) and Downloads, if its manifest names the permission for
+   them and the user allows it when the app asks. Without it, it gets a folder of its own in Downloads, where also goes
+   what an app saves in Music, Pictures, ... (ATL's saved_files.c);
+diff --git a/src/apk_starter/gui.py b/src/apk_starter/gui.py
+index 71f6c80..15d23b6 100644
+--- a/src/apk_starter/gui.py
++++ b/src/apk_starter/gui.py
+@@ -827,7 +827,7 @@ class Window(Gtk.ApplicationWindow):
+             denied, allowed = set(mine.denied) - {key}, set(mine.allowed) - {key}
+             if not sw.get_active():
+                 denied.add(key)
+-            elif key in (permissions.FILES, permissions.MICROPHONE):
++            elif key in permissions.ASKED:
+                 allowed.add(key)
+             self.save_app_setting(pkg, denied=tuple(k for k, _l, _p in permissions.GROUPS if k in denied),
+                                   allowed=tuple(allowed), refused=tuple(k for k in mine.refused if k != key))
+@@ -835,7 +835,7 @@ class Window(Gtk.ApplicationWindow):
+             row = Gtk.Box(spacing=12)
+             row.append(label(_(permissions.LABELS[key]), hexpand=True))
+             on = key not in app.denied
+-            if key == permissions.MICROPHONE or key == permissions.FILES and confine.enabled(self.env):      # until the user allows it
++            if key in permissions.asked_groups(confine.enabled(self.env)):      # until the user allows it
+                 on = key in app.allowed
+             sw = Gtk.Switch(active=on, valign=Gtk.Align.CENTER)
+             sw.connect("notify::active", switched, r.package, key)
+diff --git a/src/apk_starter/install_request.py b/src/apk_starter/install_request.py
+index 67e003e..d6cf069 100644
+--- a/src/apk_starter/install_request.py
++++ b/src/apk_starter/install_request.py
+@@ -230,10 +230,10 @@ def run_uninstall(paths: Paths, env: Mapping[str, str], pkg: str) -> int:
+ 
+ 
+ def allow(paths: Paths, env: Mapping[str, str], key: str, request: str) -> int:
+-    """The app wants the user's files or the microphone (`key`, permissions.py). Exit status 0: allowed, 3: not. As on Android, a second
++    """The app wants something that the user has to allow (`key`, permissions.py). Exit status 0: allowed, 3: not. As on Android, a second
+     «no» is final; the window of APK Starter has the switch."""
+     from .cli import cached_apk_info, lang_from_env, read_apk_info
+-    from .permissions import MICROPHONE, is_open
++    from .permissions import CAMERA, LOCATION, MICROPHONE, is_open
+     from .settings import load_settings, save_settings
+     pkg, _at, window = request.partition("@")       # the package, and the app's window to stay above
+     if not PACKAGE_RE.fullmatch(pkg) or not paths.meta(pkg).is_file():
+@@ -244,7 +244,11 @@ def allow(paths: Paths, env: Mapping[str, str], key: str, request: str) -> int:
+         return STATUS_SUCCESS
+     if not is_open(key, info.permissions, app.allowed, app.denied):
+         return STATUS_ABORTED
+-    if key == MICROPHONE:
++    if key == LOCATION:
++        question = _("Allow {app} to use your location?"), _("It can then see where this computer is whenever it is open.")
++    elif key == CAMERA:
++        question = _("Allow {app} to use the camera?"), _("It can then take pictures and videos whenever it is open.")
++    elif key == MICROPHONE:
+         question = _("Allow {app} to use the microphone?"), _("It can then record sound whenever it is open.")
+     else:
+         question = (_("Allow {app} to use your files?"),
+diff --git a/src/apk_starter/isolation.py b/src/apk_starter/isolation.py
+index 4d3fdec..08041ca 100644
+--- a/src/apk_starter/isolation.py
++++ b/src/apk_starter/isolation.py
+@@ -6,8 +6,8 @@ It sees only:
+ 
+ - its data folder (rw), the installed APKs (apps/, read only, as Android's /data/app) and ART's caches (read only:
+   the starter compiles, as Android's installd does);
+-- microG's shared data folder (rw): ATL loads Play Services into the app's own process (see microg.py);
+-- the keyrings of the Secret portal (rw): ATL's AccountManager keeps the accounts there for all apps;
++- keyrings of its own, where ATL's AccountManager and AndroidKeyStore keep secrets, and microG data of its own: ATL
++  loads Play Services into the app's own process (see microg.py);
+ - the user's folders as the Flatpak has them (Downloads rw; Pictures, Documents, Music, Videos read only) and the
+   desktop's GTK/KDE settings (read only);
+ - display, sound, GPU (sandbox flags), network (inherited from the Starter's sandbox);
+@@ -34,6 +34,7 @@ from pathlib import Path
+ from .apkinfo import PACKAGE_RE
+ from .microg import SERVICES
+ from .paths import Paths
++from .permissions import OPTIONS
+ 
+ RELAY_ENV = "APK_STARTER_RELAY"
+ # "1": each app in a sandbox of its own. Off by default: flatpak-spawn --sandbox gives the sub-sandbox no devices
+@@ -108,12 +109,12 @@ class Sandbox:
+         return out
+ 
+     def _prepare_home(self, config: dict[str, Path]) -> None:
+-        """XDG folders of the app: its own, with ART's cache, the keyrings and the desktop settings linked in."""
++        """XDG folders of the app: its own, with ART's cache and the desktop settings linked in."""
+         cfg, data, cache = self.home / "config", self.home / "data", self.home / "cache"
+-        for d in (cfg, data, cache, self.paths.data_home / "keyrings", self.paths.cache_home / "art"):
++        for d in (cfg, data, cache, self.paths.cache_home / "art"):
+             d.mkdir(parents=True, exist_ok=True)
+         _link(cache / "art", self.paths.cache_home / "art")      # art_standalone: $XDG_CACHE_HOME/art
+-        _link(data / "keyrings", self.paths.data_home / "keyrings")    # libsecret's file backend
++        self._own_keyrings(data / "keyrings")
+         for name, src in config.items():
+             dest = cfg / name
+             dest.parent.mkdir(parents=True, exist_ok=True)
+@@ -128,12 +129,24 @@ class Sandbox:
+             tmp.write_bytes(dirs)
+             os.replace(tmp, cfg / "user-dirs.dirs")
+ 
++    def _own_keyrings(self, own: Path) -> None:
++        """The app's own keyrings (libsecret's file backend). Older builds had one folder for all apps; an app from then
++        takes a copy of it along, or its AndroidKeyStore keys and accounts would be gone."""
++        if own.is_symlink():
++            own.unlink()
++            if (self.paths.data_home / "keyrings").is_dir():
++                tmp = own.with_name(f"keyrings.{os.getpid()}.tmp")
++                shutil.rmtree(tmp, ignore_errors=True)
++                shutil.copytree(self.paths.data_home / "keyrings", tmp)
++                os.replace(tmp, own)
++        own.mkdir(mode=0o700, exist_ok=True)
++
+     def exposed(self) -> tuple[list[Path], list[Path], list[Path], list[Path]]:
+         """(rw, ro, rw if present, ro if present)."""
+         p, pkg = self.paths, self.pkg
+-        rw = [p.data(pkg), self.home, p.data_home / "keyrings"]
+-        rw += [p.data(m) / f"{m}.apk_" for m in SERVICES if m != pkg and (p.data(pkg) / f"{m}.apk_").is_symlink()]
++        rw = [p.data(pkg), self.home]
+         ro = [p.apps_dir(), p.cache_home / "art"]
++        ro += [p.data(m) / f"{m}.apk_/lib" for m in SERVICES if m != pkg and (p.data(pkg) / f"{m}.apk_/lib").is_symlink()]
+         home = Path(self.env.get("HOME", "/"))
+         dirs = user_dirs(Path(self.env.get("XDG_CONFIG_HOME") or home / ".config"), home)
+         rw_try = [dirs[n] for n, read_only in USER_DIRS if not read_only and n in dirs]
+@@ -290,7 +303,7 @@ class Sandbox:
+         if len(argv) == 2 and argv[0] in ("--uninstall-request", "--details") and PACKAGE_RE.fullmatch(argv[1]):
+             return subprocess.run([program, *argv], env=env, stdin=subprocess.DEVNULL, stdout=out,
+                                   stderr=err).returncode
+-        if len(argv) == 2 and argv[0] in ("--allow-files", "--allow-microphone") and argv[1].partition("@")[0] == self.pkg:
++        if len(argv) == 2 and argv[0] in OPTIONS and argv[1].partition("@")[0] == self.pkg:
+             with self._asking:                                  # out here, where the app cannot answer for the user
+                 return subprocess.run([program, *argv], env=dict(self.env), stdin=subprocess.DEVNULL, stdout=out,
+                                       stderr=err).returncode
+diff --git a/src/apk_starter/launch.py b/src/apk_starter/launch.py
+index 81b29aa..7821f95 100644
+--- a/src/apk_starter/launch.py
++++ b/src/apk_starter/launch.py
+@@ -125,7 +125,7 @@ def build_env(paths: Paths, pkg: str, base: Mapping[str, str]) -> dict[str, str]
+     env["ANDROID_APP_DATA_DIR"] = str(data)
+     # Phones' drivers start the variables of a shader at 0, and some shaders count on it (SkinBread). An option of Mesa
+     env.setdefault("glsl_zero_init", "true")
+-    microg.link_into(paths, pkg)                    # microG: Play Services for every app
++    microg.link_into(paths, pkg)                    # microG: Play Services for every app, each its own
+     env["ATL_UGLY_ENABLE_WEBVIEW"] = "1"
+     env.pop("ATL_SYSTEM_TITLEBAR", None)
+     app = load_settings(paths.settings()).app(pkg)
+@@ -147,7 +147,7 @@ def build_env(paths: Paths, pkg: str, base: Mapping[str, str]) -> dict[str, str]
+         env["APK_STARTER_LOCALE"] = locale
+     env["ATL_LAUNCH_COMMAND"] = str(paths.program())   # "Open" in the store: the starter starts the package
+     env["ATL_UNINSTALL_COMMAND"] = f"{paths.program()} --uninstall-request"     # ACTION_DELETE (package:)
+-    env["ATL_ALLOW_COMMAND"] = str(paths.program())     # --allow-files, --allow-microphone: for ATL_ASK_PERMISSIONS
++    env["ATL_ALLOW_COMMAND"] = str(paths.program())     # --allow-location, ...: for ATL_ASK_PERMISSIONS
+     env["ATL_APP_DETAILS_COMMAND"] = f"{paths.program()} --details"   # ACTION_APPLICATION_DETAILS_SETTINGS
+     env.pop("ATL_APP_ICON", None)
+     if paths.icon(pkg).is_file():
+diff --git a/src/apk_starter/microg.py b/src/apk_starter/microg.py
+index 19754f7..d355605 100644
+--- a/src/apk_starter/microg.py
++++ b/src/apk_starter/microg.py
+@@ -14,6 +14,7 @@ import time
+ import urllib.error
+ from collections.abc import Callable, Mapping
+ from pathlib import Path
++from xml.etree import ElementTree
+ 
+ from . import apksig
+ from .apkinfo import ApkInfo, read_apk_info
+@@ -146,12 +147,53 @@ def _symlink(link: Path, target: Path) -> None:
+     link.symlink_to(target)
+ 
+ 
++# microG's settings that are no choice of the user but belong to one device (here: one app)
++OWN_SETTINGS = re.compile(r"device_profile_serial|gcm_last_persistent_id|gcm_learnt_\w+|vending_play_integrity_apps")
++SETTINGS = f"shared_prefs/{GMS}_preferences.xml"
++LOCATION_SETTINGS = "shared_prefs/unified_nlp.xml"
++
++
++def _settings(file: Path) -> list[ElementTree.Element]:
++    try:
++        root = ElementTree.parse(file).getroot()
++    except (OSError, ElementTree.ParseError):
++        return []
++    return [e for e in root if e.get("name")]
++
++
++def _take_settings(chosen: Path, own: Path) -> None:
++    """What was chosen in «microG settings» counts for the app's microG as well; the rest of the app's file stays."""
++    new = {e.get("name"): e for e in _settings(chosen) if not OWN_SETTINGS.fullmatch(e.get("name", ""))}
++    old = {e.get("name"): e for e in _settings(own)}
++    both = {**old, **new}
++    if {n: ElementTree.tostring(e) for n, e in old.items()} == {n: ElementTree.tostring(e) for n, e in both.items()}:
++        return
++    root = ElementTree.Element("map")
++    for e in both.values():
++        e.tail = None
++        root.append(e)
++    own.parent.mkdir(parents=True, exist_ok=True)
++    tmp = own.with_name(f"{own.name}.{os.getpid()}.tmp")
++    tmp.write_bytes(b"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n" + ElementTree.tostring(root, "utf-8"))
++    os.replace(tmp, own)
++
++
+ def link_into(paths: Paths, pkg: str) -> None:
+-    """Make microG visible to `pkg` (before ATL starts it): the data folders of the installed microG packages."""
++    """Give `pkg` a microG of its own (before ATL starts it). Play Services run in the app's own process, which can read
++    all of their data: a Google account that was signed in to in one app would be open to every other. So each app has
++    its own microG data, as if it were alone on a device, with what was chosen in «microG settings» and with the
++    unpacked libraries (read only) in common."""
+     base = paths.data(pkg)
+     for mpkg in SERVICES:
+-        if mpkg != pkg and paths.apk(mpkg).is_file():
+-            name = f"{mpkg}.apk_"
+-            shared = paths.data(mpkg) / name
+-            shared.mkdir(parents=True, exist_ok=True)
+-            _symlink(base / name, shared)
++        if mpkg == pkg or not paths.apk(mpkg).is_file():
++            continue
++        name = f"{mpkg}.apk_"
++        shared, own = paths.data(mpkg) / name, base / name
++        if own.is_symlink():            # older builds: one microG for all apps
++            own.unlink()
++        own.mkdir(parents=True, exist_ok=True)
++        (shared / "lib").mkdir(parents=True, exist_ok=True)
++        _symlink(own / "lib", shared / "lib")
++        if mpkg == GMS:
++            for file in (SETTINGS, LOCATION_SETTINGS):
++                _take_settings(shared / file, own / file)
+diff --git a/src/apk_starter/permissions.py b/src/apk_starter/permissions.py
+index 69bc6e9..e0be000 100644
+--- a/src/apk_starter/permissions.py
++++ b/src/apk_starter/permissions.py
+@@ -1,7 +1,8 @@
+ """Permissions per app (Spec 18, Phase 3): Android's dangerous permissions by group, as the system's settings show
+ them. A group switched off in the window is remembered per app (settings.json) and reaches ATL as the permissions it
+ answers «denied» (ATL_DENIED_PERMISSIONS); the default is as before: all allowed, except for what the user is asked
+-first (settings.AppSettings.allowed): the microphone, and the files where each app has an area of its own (confine.py)."""
++first (settings.AppSettings.allowed): location, camera, microphone, and the files where each app has an area of its own
++(confine.py). The desktop has questions about location and camera too, but a yes there counts for all Android apps."""
+ from collections.abc import Iterable
+ 
+ from .i18n import N_
+@@ -26,7 +27,15 @@ GROUPS = (
+     ("activity", N_("Physical activity"), ("ACTIVITY_RECOGNITION",)),
+     ("notifications", N_("Notifications"), ("POST_NOTIFICATIONS",)),
+ )
+-FILES, MICROPHONE = "storage", "microphone"     # the groups that the Starter asks for
++LOCATION, CAMERA, MICROPHONE, FILES = "location", "camera", "microphone", "storage"
++ASKED = (LOCATION, CAMERA, MICROPHONE, FILES)       # the groups that the Starter asks for, the files only with confine.py
++OPTIONS = {"--allow-location": LOCATION, "--allow-camera": CAMERA, "--allow-microphone": MICROPHONE, "--allow-files": FILES}
++
++
++def asked_groups(confined: bool) -> tuple[str, ...]:
++    return ASKED if confined else ASKED[:-1]
++
++
+ LABELS = {key: label for key, label, _p in GROUPS}
+ 
+ 
+diff --git a/tests/test_microg.py b/tests/test_microg.py
+index 6241e82..7e52af8 100644
+--- a/tests/test_microg.py
++++ b/tests/test_microg.py
+@@ -106,18 +106,29 @@ def test_pinned_signer_is_the_nogapps_certificate():
+     assert microg.SIGNER == "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165"
+ 
+ 
+-def test_every_app_shares_microg(box, tmp_path, monkeypatch):  # noqa: F811
++def test_every_app_has_its_own_microg(box, tmp_path, monkeypatch):  # noqa: F811
+     repo(tmp_path, monkeypatch)
+     assert main(["--setup-microg"], env=box.env) == 0
+     assert main(["--install", str(box.apk)], env=box.env) == 0
+-    assert main([PKG], env=box.env) == 0 and main([GMS], env=box.env) == 0
+     data = box.data / "data"
+-    assert (box.data / "apps" / f"{GMS}.apk").is_file()                                   # «microG settings»
+-    assert os.readlink(data / PKG / f"{GMS}.apk_") == str(data / GMS / f"{GMS}.apk_")
+-    assert os.readlink(data / GMS / f"{GSF}.apk_") == str(data / GSF / f"{GSF}.apk_")
+-    assert not (data / GMS / f"{GMS}.apk_").is_symlink()      # microG's own folder is the shared one
++    shared, own = data / GMS / f"{GMS}.apk_", data / PKG / f"{GMS}.apk_"
++    chosen, settings = shared / microg.SETTINGS, own / microg.SETTINGS
++    chosen.parent.mkdir(parents=True)
++    chosen.write_text('<map><boolean name="checkin_enable_service" value="true" />'
++                      '<string name="device_profile_serial">A</string></map>')
++    (shared / "databases").mkdir()
++    (shared / "databases/accounts.db").write_text("x")
++    own.parent.mkdir(parents=True, exist_ok=True)
++    own.symlink_to(shared)                                     # as an older build left it
++    assert main([PKG], env=box.env) == 0 and main([GMS], env=box.env) == 0
++    assert not own.is_symlink() and not (own / "databases").exists()
++    assert os.readlink(own / "lib") == str(shared / "lib")
++    assert 'name="checkin_enable_service" value="true"' in settings.read_text() and "serial" not in settings.read_text()
++    settings.write_text('<map><boolean name="checkin_enable_service" value="false" /><long name="x" value="1" /></map>')
++    assert main([PKG], env=box.env) == 0                       # what the user chose wins, the rest stays
++    assert 'name="checkin_enable_service" value="true"' in settings.read_text() and 'name="x"' in settings.read_text()
+     assert main(["--remove", PKG, "--purge"], env=box.env) == 0
+-    assert (data / GMS / f"{GMS}.apk_").is_dir()               # the app's links go, microG's data stays
++    assert (shared / "lib").is_dir() and not own.exists()      # the app's microG data go, microG stays
+ 
+ 
+ def test_no_microg_installed_no_links(box):  # noqa: F811
+diff --git a/tests/test_permissions.py b/tests/test_permissions.py
+index f485448..350c500 100644
+--- a/tests/test_permissions.py
++++ b/tests/test_permissions.py
+@@ -93,6 +93,17 @@ def test_the_microphone_is_asked_for_apart_from_the_files(tmp_path, monkeypatch)
+     assert record not in denied and STORAGE in denied
+ 
+ 
++def test_location_and_camera_have_a_question_each(tmp_path, monkeypatch):
++    from apk_starter.cli import _ask_later
++    p, info, allow = installed(tmp_path, monkeypatch, ["yes", "no", "no"])
++    fine, camera, env = "android.permission.ACCESS_FINE_LOCATION", "android.permission.CAMERA", {}
++    info.permissions[:] = [fine, camera]
++    assert {fine, camera} <= set(_ask_later(p, info, env, True))
++    assert allow(p, {}, "org.a", "location") == 0 and allow(p, {}, "org.a", "camera") == 3
++    assert _ask_later(p, info, env, True) == [camera] and env == {"ATL_ASK_PERMISSIONS": camera, "ATL_REFUSED_ONCE": camera}
++    assert allow(p, {}, "org.a", "camera") == 3 and _ask_later(p, info, env, True) == [camera] and env == {}
++
++
+ def test_an_app_asks_for_itself_only(tmp_path, monkeypatch):
+     import subprocess
+     from types import SimpleNamespace

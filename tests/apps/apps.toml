@@ -1,7 +1,22 @@
 # The apps that Teacake is tested with, and what "works" means for each: steps
 # that use what the app is for. use.py explains them. An app that fails stays
 # here. With `asks` the steps answer the question about the user's files; for all
-# others it is answered before. Apps come from F-Droid, or from their makers' own releases with `url`.
+# others it is answered before. With `microg` the engine gets microG for this test,
+# and `with` names a second app that is installed for it. Apps come from F-Droid, or from their makers' own releases with `url`.
+
+[[app]]
+name = "Soul Searching"
+package = "com.github.enteraname74.soulsearching"
+kind = "media"
+steps = ["see Used folders", "tap 97.7 8.7", "wait 3", "tap 27 73", "wait 3", "tap 4.7 33.5", "wait 2", "tap 4.7 33.5", "wait 2", "see testsong"]
+
+
+[[app]]
+name = "Cryptomator Lite"
+package = "org.cryptomator.lite"
+kind = "tool"
+steps = ["see Thanks for choosing", "tap 74.2 93.8", "wait 2", "tap 74.2 93.8", "wait 2", "tap 74.2 93.8", "see create a new vault", "tap 96 94.5", "see Create new vault", "wait 1", "tap Create new vault", "see Local storage|Trial"]
+
 
 [[app]]
 name = "VLC"
@@ -19,7 +34,7 @@ steps = ["tap 97.5 96.5", "wait 2", "tap 97.5 96.5", "wait 2", "tap 97.5 96.5", 
 name = "NewPipe"
 package = "org.schabi.newpipe"
 kind = "media"
-steps = ["try OK", "tap 96.5 12.5", "type big buck bunny", "key Return", "see Blender|bunny"]
+steps = ["try OK", "tap 96.5 12.5", "type big buck bunny", "key Return", "see Blender|views"]
 
 [[app]]
 name = "AntennaPod"
@@ -31,7 +46,7 @@ steps = ["tap Subscriptions", "tap 96 87", "see Add podcast|Search"]
 name = "K-9 Mail"
 package = "com.fsck.k9"
 kind = "communication"
-steps = ["tap Get started", "tap Add an email account", "tap Email address", "type someone@example.org", "tap 78 93", "see Password|Incoming|Configuration"]
+steps = ["tap Get started", "see Add Account", "wait 1", "tap 50 33.5", "tap Email address", "type someone@example.org", "tap 78 93", "see Password|Incoming|Configuration"]
 
 [[app]]
 name = "Feeder"
@@ -195,6 +210,13 @@ url = "https://github.com/bitwarden/android/releases/latest/download/com.x8bit.b
 steps = ["try I understand|Understood", "tap Log in|Create account", "see Email"]
 
 [[app]]
+name = "microG settings"
+package = "com.google.android.gms"
+kind = "Google services"
+microg = true
+steps = ["tap Self-Check", "see Package signature|spoofing|correct signature", "wait 1"]
+
+[[app]]
 name = "Immich"
 package = "app.alextran.immich"
 kind = "Google services"
@@ -229,7 +251,7 @@ steps = ["wait 30", "try Apply", "wait 10", "see Story|Singleplayer|SuperTuxKart
 name = "Mindustry"
 package = "io.anuke.mindustry"
 kind = "game"
-steps = ["wait 12", "tap 57 55", "wait 2", "tap Fork", "wait 2", "tap Play", "wait 10", "changes drag 50 40 30 60"]
+steps = ["wait 18", "tap 57 55", "wait 2", "tap Fork", "wait 2", "tap Play", "wait 10", "changes drag 50 40 30 60"]
 
 [[app]]
 name = "Luanti"
@@ -486,6 +508,7 @@ steps = ["wait 100", "see First-run setup|Welcome", "tap 62 94", "wait 5", "see 
 
 [[app]]
 name = "Home Assistant (with Google services)"
+microg = true
 package = "io.homeassistant.companion.android"
 kind = "tool"
 url = "https://github.com/home-assistant/android/releases/latest/download/app-full-release.apk"
@@ -1323,3 +1346,1172 @@ name = "Debitum"
 package = "org.ebur.debitum"
 kind = "tool"
 steps = ["see Changelog", "see translations update", "tap 28.5 9.7", "see TOTAL", "gone Changelog"]
+
+# puts the path of its database together from Environment.getDataDirectory()
+[[app]]
+name = "ChemistryLab"
+package = "com.chemistry.admin.chemistrylab"
+kind = "learning"
+steps = ["wait 2", "tap 3.6 10.6", "wait 1", "tap 3.6 10.6", "see TOOLS", "tap TOOLS", "see Flask", "tap LIQUID", "see NaCl"]
+
+# draws its labels on a worker thread
+[[app]]
+name = "NoiseCapture"
+package = "org.noise_planet.noisecapture"
+kind = "tool"
+steps = ["see PRIVACY", "tap 4.3 88", "tap 4.3 91.9", "wait 1", "tap CONTINUE", "tap have some knowledge", "tap ACKNOWLEDGE", "see microphone", "last Allow", "see SPECTROGRAM"]
+
+# Compose, with a side list that is cut to a rounded shape
+[[app]]
+name = "Readrops"
+package = "com.readrops.app"
+kind = "reading"
+steps = ["see Choose an account", "tap Local account", "wait 2", "see Articles"]
+
+[[app]]
+name = "PixaPencil"
+package = "com.therealbluepandabear.pixapencil"
+kind = "drawing"
+steps = ["see interactive tutorial", "tap 94 82", "gone Welcome", "tap 94 82", "see New Project", "tap 50 19", "type Cat", "tap 50 28", "type 16", "tap 50 36.5", "type 16", "tap 94 94.5", "wait 3", "gone New Project", "changes drag 40 40 60 60"]
+
+[[app]]
+name = "hwloc"
+package = "com.hwloc.lstopo"
+kind = "tool"
+steps = ["see Package", "tap 12 10", "see Factorize", "tap Physical", "tap APPLY", "gone Factorize", "see Package"]
+
+[[app]]
+name = "Athena"
+package = "dev.sebaubuntu.athena"
+kind = "tool"
+steps = ["see Biometrics", "tap Build", "see Fingerprint"]
+
+[[app]]
+name = "Circadian Display"
+package = "com.circadiandisplay.app"
+kind = "tool"
+steps = ["see Dimming", "tap 50 57.5", "see Simulated", "tap 86 49.7", "see 21:"]
+
+[[app]]
+name = "DroidOS Trackpad"
+package = "com.katsuyamaki.DroidOSFOSSKeyboardTrackpad"
+kind = "tool"
+steps = ["see Setup Required", "tap 50 82", "wait 2", "see Setup Required"]
+
+# built on Mihon: the page is made anew for the other colors, and hears of the chosen folder from its settings
+[[app]]
+name = "Taison"
+package = "com.gent8.taison"
+kind = "reading"
+steps = ["see Welcome", "tap Dark", "wait 2", "see Welcome", "tap 50 96", "see Select a folder"]
+
+# its list of suggestions opens below the field while the next letters are typed
+[[app]]
+name = "Groce"
+package = "com.groce.app"
+kind = "tool"
+steps = ["wait 2", "tap 95.8 94.2", "see Weekly", "tap 23 19.9", "type Chee", "type se", "see Cheese"]
+
+# a text field that is as large as its text
+[[app]]
+name = "Poet Assistant"
+package = "ca.rmen.android.poetassistant"
+kind = "learning"
+steps = ["see COMPOSER", "tap 63.3 20.3", "see beautiful poetry", "tap 50 37.9", "type The moon", "type  is bright", "see The moon is bright"]
+
+# F-Droid's most downloaded apps. In F-Droid itself the texts of an app's page are shortened, with links in them
+[[app]]
+name = "F-Droid"
+package = "org.fdroid.fdroid"
+kind = "tool"
+steps = ["wait 8", "tap 49 94.7", "wait 3", "tap 49 94.7", "wait 20", "see Most downloaded", "wait 5", "tap 3.3 18.2", "wait 3", "tap 18.3 9.3", "type kiss launcher", "see TinyBit|Blazingly", "tap 17.8 20.2", "see Matthieu Bacconnier|Install"]
+
+[[app]]
+name = "Thunderbird"
+package = "net.thunderbird.android"
+kind = "communication"
+steps = ["tap Get started", "see Add Account", "tap 50 33.6", "tap Email address", "type someone@example.org", "tap 78 93", "see Password|Incoming|Configuration"]
+
+[[app]]
+name = "Proton VPN"
+package = "ch.protonvpn.android"
+kind = "network"
+steps = ["see No VPN for this computer|Privacy by default", "wait 4", "tap 69.2 59.2", "wait 1", "see Privacy by default", "tap Sign in", "see Username or email", "type someone", "see someone"]
+
+[[app]]
+name = "PipePipe"
+package = "InfinityLoop1309.NewPipeEnhanced"
+kind = "media"
+steps = ["see Support the Project|Announcement|What's New", "try OK|NO", "wait 1", "try OK|NO", "wait 1", "try OK|NO", "wait 1", "try OK|NO", "wait 2", "tap 89.4 9.8", "type big buck bunny", "key Return", "see Blender|views"]
+
+[[app]]
+name = "DAVx5"
+package = "at.bitfire.davdroid"
+kind = "tool"
+steps = ["see Take control", "tap 96.5 94.8", "see Tasks support", "tap 96.5 94.8", "wait 2", "tap 96.5 94.8", "wait 2", "tap 96.5 94.8", "see keep your calendars", "tap 91.8 94.2", "see Generic login"]
+
+[[app]]
+name = "NouTube"
+package = "jp.nonbili.noutube"
+kind = "media"
+steps = ["wait 4", "tap 2.5 8.6", "wait 2", "see Channels|Playlists"]
+
+[[app]]
+name = "Sponka"
+package = "com.neddy.nnotes"
+kind = "drawing"
+steps = ["tap Quick setup", "tap Use App Storage", "wait 1", "tap 68.4 95.1", "tap New Canvas", "see Cancel", "tap 56.1 58.7", "wait 3", "changes drag 33 35 66 58"]
+
+[[app]]
+name = "Metronome"
+package = "de.moekadu.metronomenext"
+kind = "media"
+steps = ["see 100 bpm", "tap 74.5 17.4", "moves"]
+
+[[app]]
+name = "PDF Docket"
+package = "me.d3sox.pdfwallet"
+kind = "tool"
+steps = ["see No documents yet", "tap 15.3 68", "see Cancel", "wait 2", "type ~/Documents/testpage.pdf", "wait 2", "key Return", "see Teacake test page"]
+
+[[app]]
+name = "Fossify Music Player"
+package = "org.fossify.musicplayer"
+kind = "media"
+asks = true
+steps = ["see use your files", "tap 86 75", "wait 4", "tap 83.8 9.7", "see 230 Hz", "tap 50 60", "see Heavy Metal", "tap Rock", "wait 1", "gone Heavy Metal", "see 230 Hz"]
+
+[[app]]
+name = "Privacy Friendly Finance"
+package = "org.secuso.privacyfriendlyfinancemanager"
+kind = "tool"
+steps = ["see Welcome", "tap 4.5 96.5", "see No transactions found", "tap 95.5 94", "wait 2", "see Amount"]
+
+[[app]]
+name = "OpenTracks"
+package = "de.dennisguse.opentracks"
+kind = "tool"
+steps = ["see respects your privacy", "tap 95.2 85.1", "see provide a map", "tap 95.2 85.1", "wait 2", "tap 50 87.6", "see Intervals", "see 00:05|00:06|00:07|00:08|00:09|00:10|00:12|00:15"]
+
+[[app]]
+name = "Quillpad"
+package = "io.github.quillpad"
+kind = "communication"
+steps = ["see New Color Scheme", "tap 49.8 87.2", "see notes will appear", "tap 94.5 91.8", "see Take a note", "tap 11.7 21.4", "type Buy fresh teacakes", "wait 1", "tap 3.3 9.6", "gone No Notebook", "see Buy fresh teacakes"]
+
+[[app]]
+name = "Catima"
+package = "me.hackerchick.catima"
+kind = "tool"
+steps = ["see Welcome to Catima", "tap 95.8 94.2", "tap More options", "tap Add a card with no barcode", "see Enter the ID", "type 4711", "wait 1", "last OK", "see Same as ID", "tap 50 24", "type Bakery", "wait 1", "tap 95.8 94.2", "gone Same as ID", "wait 1", "tap 15 27", "see 4711"]
+
+[[app]]
+name = "Kodi"
+package = "org.xbmc.kodi"
+kind = "media"
+asks = true
+steps = ["see access to your device media", "tap 50 60.2", "see use the microphone", "tap Don't allow", "gone use the microphone", "see use your files", "tap 86 75", "see library is currently empty", "tap 8.5 88.5", "wait 2", "see Add videos"]
+
+[[app]]
+name = "Rufin"
+package = "app.rufin.rufin"
+kind = "media"
+asks = true
+steps = ["see Welcome to Rufin", "tap 94.5 40.4", "see Select a Folder|Cancel", "wait 2", "last Select", "see library is ready", "tap 94.8 95.6", "see Auto DJ", "tap 94.8 95.6", "tap Start Listening", "tap Tracks", "see testsong|Nothing here"]
+
+[[app]]
+name = "WebLibre"
+package = "eu.weblibre.gecko"
+kind = "browser"
+steps = ["see WebLibre is ready", "tap 28.3 82", "wait 1", "tap Quick Start", "wait 1", "tap 82.5 96.5", "see Default Search", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "wait 2", "tap 82.5 96.5", "see Permissions", "tap 82.5 96.5", "see Search or enter URL", "wait 12", "try Cancel", "wait 2", "tap Search or enter URL", "wait 6", "type example.org", "wait 4", "key Return", "see Example Domain|Address Not Found"]
+
+# a moving picture (GIF) among its resources
+[[app]]
+name = "Memetro"
+package = "com.memetro.android"
+kind = "maps"
+steps = ["see Usuari|REGISTRARSE", "tap REGISTRARSE", "see Repetir|CERRAR"]
+
+# its page is among the app's resources: file:///android_res/raw/index.html
+[[app]]
+name = "uapp"
+package = "com.angryburg.uapp"
+kind = "reading"
+steps = ["see Patch Notes", "tap Patch Notes", "wait 2", "gone Tap for Patch"]
+
+# the button opens a link to the app's own page, which is open already
+# first a page of welcome or, with the internet, one of news that comes when it comes; both close by dragging
+[[app]]
+name = "Celestia"
+package = "space.celestia.mobilecelestia"
+kind = "learning"
+steps = ["wait 12", "drag 20 16.5 20 98", "wait 2", "tap 96 52.5", "see Find stars", "tap 21.7 24.1", "type Mars", "tap Mars Global", "see Spacecraft|Select|Follow", "tap 25.8 48.6", "wait 5", "see Follow"]
+
+# for ARM only; its graphics process had to start, or it closed after 20 seconds
+[[app]]
+name = "Chromium"
+package = "org.chromium.chrome.fdroid"
+kind = "browser"
+steps = ["see New tab|type URL", "wait 20", "tap 50 14", "type chrome://version", "key Return", "wait 5", "see Revision|User Agent|JavaScript"]
+
+# its pages come from a helper process that gets a socket in a parcel
+[[app]]
+name = "Tilde Friends"
+package = "com.unprompted.tildefriends.fdroid"
+kind = "network"
+steps = ["see Welcome to|Tilde Friends", "tap Next", "wait 2", "gone Welcome to"]
+
+# takes the keyboard only when Android lists one
+[[app]]
+name = "8-Bit Wonders"
+package = "de.rainerhock.eightbitwonders"
+kind = "game"
+steps = ["wait 3", "try OK", "wait 1", "tap 9 22", "wait 15", "type print 234567+1", "key Return", "wait 1", "see 234568"]
+
+[[app]]
+name = "LiveTempo"
+package = "it.livetempo.app"
+kind = "media"
+steps = ["see Manage your playlists", "see English"]
+
+[[app]]
+name = "OpenKeychain"
+package = "org.sufficientlysecure.keychain"
+kind = "tool"
+steps = ["tap CREATE MY KEY", "wait 1", "type Ada Test", "tap NEXT", "wait 1", "type ada@example.org", "tap NEXT", "wait 2", "tap CREATE KEY", "see My Keys", "tap 3.3 9.8", "tap Encrypt/Decrypt", "tap Encrypt text", "wait 1", "type Ada", "wait 2", "tap 9 25.3", "tap 46 46", "type Secret hello", "tap 89.5 9.8", "wait 3", "tap 3.3 9.8", "tap Read from clipboard", "see Signed by your key", "see Secret hello"]
+
+# its downloader is a Python program inside the app; nothing answers at this address, and it has to say so
+[[app]]
+name = "Seal"
+package = "com.junkfood.seal"
+kind = "media"
+steps = ["wait 4", "try Close", "tap Video link", "type http://127.0.0.1:9/clip.mp4", "tap 70.7 92", "see Configure before download", "last Download", "see Connection refused"]
+
+[[app]]
+name = "Read You"
+package = "me.ash.reader"
+kind = "reading"
+steps = ["wait 2", "try Agree", "tap ReadYou Releases", "wait 2", "tap 9 31", "see Full Changelog|Contributors|New Features"]
+
+[[app]]
+name = "Syncthing-Fork"
+package = "com.github.catfriend1.syncthingfork"
+kind = "network"
+steps = ["see Welcome to", "tap 65.7 93.5", "wait 1", "try Storage Permission", "tap 71.5 93.5", "wait 1", "tap 71.5 93.5", "wait 1", "tap 71.5 93.5", "wait 6", "tap 56.8 16.4", "see Syncthing is running"]
+
+[[app]]
+name = "NotallyX"
+package = "com.philkes.notallyx"
+kind = "tool"
+steps = ["tap 95.8 85.8", "see Add Item", "tap 10 24.5", "type Milk", "key Return", "type Bread", "key Return", "type Eggs", "wait 1", "tap 6.4 24.6", "wait 1", "tap 3.3 9.8", "see Bread", "see Eggs", "see Milk"]
+
+# opens the link in its own window, whose icons take their colors from the theme
+[[app]]
+name = "URLCheck"
+package = "com.trianguloy.urlchecker"
+kind = "tool"
+steps = ["tap Skip tutorial", "see Press the link below", "tap 50 54", "see Check status", "see referral found", "see Browser"]
+
+[[app]]
+name = "Trail Sense"
+package = "com.kylecorry.trail_sense"
+kind = "maps"
+steps = ["see Explore|Next", "tap 50 94.7", "wait 1", "tap 50 94.7", "wait 1", "tap 50 94.7", "wait 1", "tap 50 94.7", "wait 1", "tap 50 94.7", "wait 2", "try Don't allow", "wait 2", "try OK", "wait 1", "tap Astronomy", "see Moon", "see Sunset|Sun sets|Sunrise|Solar noon"]
+
+[[app]]
+name = "MedTimer"
+package = "com.futsch1.medtimer"
+kind = "tool"
+steps = ["tap SKIP", "see Overview", "tap 3.7 16.6", "see Add a medicine first", "tap 90 93.5", "wait 1", "type Vitamin D", "last OK", "wait 2", "see Vitamin D"]
+
+[[app]]
+name = "Track Work Time"
+package = "org.zephyrsoft.trackworktime"
+kind = "tool"
+steps = ["tap NOT NOW", "wait 1", "tap 21 54", "see STOP TRACKING", "see NOW"]
+
+[[app]]
+name = "Next Player"
+package = "dev.anilbeesetti.nextplayer"
+kind = "media"
+steps = ["tap Movies", "see testclip", "tap 21 20", "wait 4", "moves"]
+
+[[app]]
+name = "Clock"
+package = "com.best.deskclock"
+kind = "tool"
+steps = ["wait 2", "drag 50 85 50 15", "wait 1", "drag 50 85 50 15", "wait 1", "drag 50 85 50 15", "wait 1", "tap 6 95.3", "wait 2", "try OK", "wait 1", "tap Stopwatch", "wait 1", "tap 50 86", "wait 1", "tap 72 86", "see Lap|# 1|#1"]
+
+[[app]]
+name = "Money Manager Ex"
+package = "com.money.manager.ex"
+kind = "tool"
+steps = ["tap CLOSE", "wait 2", "see Application Language", "tap 3.3 9.8", "tap CREATE DATABASE", "wait 3", "key Return", "see Enter password", "last OK", "wait 4", "see ACCOUNT|Account|Create"]
+
+[[app]]
+name = "Simple Time Tracker"
+package = "com.razeeman.util.simpletimetracker"
+kind = "tool"
+steps = ["see To start tracking", "tap 56 26.5", "see Select activities", "tap 56 38", "wait 1", "tap 75 95.7", "see Click on activity to start tracking", "tap 40.6 23.5", "wait 2", "gone Click on activity to start tracking"]
+
+[[app]]
+name = "Broccoli"
+package = "com.flauschcode.broccoli"
+kind = "tool"
+steps = ["see No recipes found", "tap 95.8 94", "tap Title", "type Pancakes", "tap 94.5 9.8", "wait 2", "see Pancakes"]
+
+[[app]]
+name = "openScale"
+package = "com.health.openscale"
+kind = "tool"
+steps = ["see No User Active", "tap 53 66", "see Add User", "tap Name", "type Ada", "tap 45 38.5", "type 180", "tap 97.2 9.8", "wait 2", "gone No User Active", "tap Charts", "wait 1", "see No data available"]
+
+[[app]]
+name = "FitoTrack"
+package = "de.tadris.fitness"
+kind = "tool"
+steps = ["tap Cancel", "see Click on the plus icon", "tap 95.8 94", "see Enter Workout", "tap 96.2 79.5", "see Distance|Duration", "see Running"]
+
+[[app]]
+name = "MJ Gallery"
+package = "com.mudlej.mjgallery"
+kind = "media"
+steps = ["wait 3", "see Timeline", "tap 8 40", "wait 3", "gone Timeline"]
+
+[[app]]
+name = "Standard Notes"
+kind = "tool"
+package = "com.standardnotes"
+steps = ["see Language Preferences", "tap Not now", "see Data not backed up", "tap 53.8 9.4", "tap 80 32", "type Milk and bread", "see Milk and bread"]
+
+[[app]]
+name = "StreetComplete"
+kind = "maps"
+package = "de.westnordost.streetcomplete"
+asks = true
+steps = ["see Welcome to OpenStreetMap", "tap 70.2 94.7", "wait 2", "tap 70.2 94.7", "see use your location", "tap Don't", "gone use your location", "tap 70.2 94.7", "see Happy Mapping", "tap 70.2 94.7", "see contributors"]
+
+[[app]]
+name = "mpv"
+kind = "media"
+package = "is.xyz.mpv"
+steps = ["see FILE PICKER|Remember choice", "tap SETTINGS", "see General|Video|Advanced"]
+
+[[app]]
+name = "Delta Chat"
+kind = "communication"
+package = "com.b44t.messenger"
+steps = ["see Secure Decentralized Chat", "tap ALREADY HAVE", "see Already Have a Profile"]
+
+[[app]]
+name = "YTDLnis"
+kind = "media"
+package = "com.deniscerri.ytdl"
+steps = ["see Welcome to YTDLnis", "tap 50 68.8", "see Read the guide", "tap 94.5 95.2", "wait 2", "tap 94.5 95.2", "wait 2", "tap 94.5 95.2", "see Downloads", "tap Downloads", "see No results"]
+
+[[app]]
+name = "Transportr"
+kind = "maps"
+package = "de.grobox.liberario"
+steps = ["see Choose Area", "tap Europe", "see Austria", "tap Germany", "see Deutsche Bahn", "tap Deutsche Bahn", "see Search here"]
+
+[[app]]
+name = "Omni Notes"
+kind = "tool"
+package = "it.feio.android.omninotes.foss"
+steps = ["see Welcome to Omni", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "wait 1", "tap 89.3 93.8", "see Nothing here", "tap 92.4 93.8", "see Text note", "tap 92.4 85.5", "see Content", "type Buy flour", "see flour"]
+
+[[app]]
+name = "Transdroid"
+kind = "network"
+package = "org.transdroid.full"
+steps = ["see No server configured", "tap 50 70.2", "see New server", "see Transmission"]
+
+[[app]]
+name = "ntfy"
+kind = "communication"
+package = "io.heckel.ntfy"
+steps = ["see any subscriptions yet", "tap 95.2 94.2", "see Subscribe to topic", "tap 38 22.5", "type teacakes", "see teacakes"]
+
+[[app]]
+name = "Every Door"
+kind = "maps"
+package = "info.zverev.ilya.every_door"
+steps = ["see OpenStreetMap", "see No amenities"]
+
+[[app]]
+name = "Unitto"
+kind = "tool"
+package = "com.sadellie.unitto"
+steps = ["see Unit converter", "tap 67.5 68.2", "tap 93.3 68.2", "tap 73.9 68.2", "tap 93.3 92.4", "see 56", "tap Unit converter", "see Kilometer"]
+
+[[app]]
+name = "Turn the Page"
+kind = "reading"
+package = "com.avstaim.listai"
+steps = ["see Chapter I", "tap 88 50", "wait 2", "see grandfather"]
+
+[[app]]
+name = "My Expenses"
+kind = "tool"
+package = "org.totschnig.myexpenses"
+steps = ["see First things first", "see Local-First"] # its welcome pages differ from start to start
+
+[[app]]
+name = "ScreenStream"
+kind = "media"
+package = "info.dvkr.screenstream"
+steps = ["see Choose a streaming method", "tap 70 40", "see Image settings"]
+
+[[app]]
+name = "Transistor"
+kind = "media"
+package = "org.y20k.transistor"
+steps = ["see Get started", "tap Add new station", "see Find Station"]
+
+[[app]]
+name = "Orgzly"
+kind = "learning"
+package = "com.orgzlyrevived"
+# the name is typed without a click into the field
+steps = ["see New", "tap 67.4 85.3", "wait 1", "drag 30 60 3 60", "see Notebooks", "tap 95.8 94.2", "see New notebook", "type Cakes", "key Return", "see Cakes", "tap Cakes", "wait 2", "tap 95.8 94.2", "see Deadline", "type Bake scones", "tap 93.3 9.8", "see scones"]
+
+[[app]]
+name = "Fossify Paint"
+kind = "drawing"
+package = "org.fossify.paint"
+steps = ["wait 2", "changes drag 20 40 60 60"]
+
+[[app]]
+name = "Jami"
+kind = "communication"
+package = "cx.ring"
+steps = ["try Don.t tell me again", "see Create Jami account", "tap 50 42", "see Skip choosing", "tap Skip choosing", "see Encrypt"]
+
+[[app]]
+name = "PassAndroid"
+kind = "tool"
+package = "org.ligi.passandroid"
+# a pass of one's own with a barcode
+steps = ["see No pass yet", "tap 95 94.2", "wait 1", "tap 95 84.5", "see ADD BARCODE", "tap ADD BARCODE", "see alternative Message"]
+
+[[app]]
+name = "Briar"
+kind = "communication"
+package = "org.briarproject.briar.android"
+# an account on this computer
+steps = ["see Welcome to Briar", "tap 50 57.9", "type Scone", "tap 50 93.8", "see Choose a Password", "tap 45 52", "type Teacake-Scones-42", "tap 45 63.5", "type Teacake-Scones-42", "tap 50 93.8", "see No contacts"]
+
+[[app]]
+name = "Kiwix"
+kind = "reading"
+package = "org.kiwix.kiwixmobile.standalone"
+# Get started, then the library
+steps = ["see Kiwix", "wait 2", "tap 50 89.4", "see Scan storage", "tap YES", "see No files here|Download books"]
+
+[[app]]
+name = "Vanilla Music"
+kind = "media"
+package = "ch.blinkenlights.android.vanilla"
+asks = true
+steps = ["see needs read permission", "tap 45.9 95.5", "see use your files", "tap 87 77", "wait 12", "see ARTISTS", "tap 18.7 9", "wait 1", "see testsong", "tap 15 15.3", "moves"]
+
+[[app]]
+name = "Jitsi Meet"
+kind = "communication"
+package = "org.jitsi.meet"
+steps = ["see Enter room name", "tap 46.7 22", "type teacake test", "see CREATE|JOIN"]
+
+[[app]]
+name = "Sky Map"
+kind = "learning"
+package = "com.google.android.stardroid"
+steps = ["see Terms of Service", "tap 94.2 95", "see Explore the Cosmos", "tap 4.2 95", "see Enter Manually", "tap 54.7 61.6", "wait 1", "see Constellations", "drag 20 45 75 45", "see FOV"]
+
+[[app]]
+name = "Ente Auth"
+kind = "tool"
+package = "io.ente.auth"
+steps = ["wait 5", "tap 50 91", "see Warning", "wait 1", "tap 50 93.9", "see Setup your first", "wait 1", "tap 50 89.3", "see Enter account details", "tap 31.7 24.2", "type Teacake", "tap 28.3 35.5", "type JBSWY3DPEHPK3PXP", "tap 31.7 46.9", "type tester", "tap 31.7 92.4", "see Long press on a code"]
+
+[[app]]
+name = "OpenTasks"
+package = "org.dmfs.tasks"
+kind = "tool"
+steps = ["tap 95.8 19", "see needs action", "type Buy tea", "tap 96.7 9.8", "see 1 task", "tap 6 22", "see Buy tea", "tap 8 27.9", "see My tasks (Local)|needs action"]
+
+[[app]]
+name = "OwnTracks"
+package = "org.owntracks.android"
+kind = "maps"
+asks = true
+steps = ["see Welcome", "tap 50 90.9", "see Connection", "tap 50 90.9", "see Location permissions", "tap 49.9 84.4", "see OwnTracks to use", "last Allow", "see permissions granted", "tap 50 90.9", "see Notification permissions", "tap 50 90.9", "see Done", "tap 50 90.9", "see OpenStreetMap|Paris|Avenue|Seine|Passy"]
+
+[[app]]
+name = "Nextcloud Services"
+package = "com.polar.nextcloudservices"
+kind = "communication"
+steps = ["see Allow roaming", "tap 95.8 72", "wait 2", "tap Password", "see Cancel", "key Escape", "see Nextcloud address"]
+
+[[app]]
+name = "Bitcoin Wallet"
+package = "de.schildbach.wallet"
+kind = "tool"
+steps = ["see No Bitcoins received", "tap 68.8 9.6", "see Have this code", "see Requested amount"]
+
+[[app]]
+name = "Meritous"
+package = "net.asceai.meritous"
+kind = "game"
+steps = ["wait 12", "key Return", "wait 4", "key Return", "wait 3", "changes hold 27.9 84"]
+
+[[app]]
+name = "Noice"
+package = "com.github.ashutoshgngwr.noice"
+kind = "media"
+steps = ["tap SKIP", "wait 3", "tap 64 94.7", "see No Alarms", "tap 96 84.8", "see Select time", "tap Cancel", "see No Alarms"]
+
+[[app]]
+name = "RadioDroid"
+package = "net.programmierecke.radiodroid2"
+kind = "media"
+steps = ["see TOP CLICK", "tap 62.6 96", "tap Appearance", "tap Theme", "tap Dark", "wait 2", "see Appearance|Compact"]
+
+[[app]]
+name = "Mumla"
+package = "se.lublin.mumla"
+kind = "communication"
+steps = ["tap Generate", "wait 2", "tap 92.8 9.8", "see Username", "tap 46.7 37.6", "type Home", "tap 43 45", "type 10.0.0.1", "tap 65.4 69", "see Offline"]
+
+[[app]]
+name = "Gramophone"
+package = "org.akanework.gramophone"
+kind = "media"
+asks = true
+steps = ["see use your files", "tap 86 75", "wait 6", "gone 0 Songs", "tap Artists", "gone 0 Artists", "tap 97 10", "tap Settings", "see Appearance|Player"]
+
+[[app]]
+name = "Arcticons"
+package = "com.donnnno.arcticons"
+kind = "tool"
+steps = ["tap CLOSE", "wait 6", "tap 3.3 9.8", "wait 2", "tap Icons", "wait 3", "see Search|New|Google"]
+
+[[app]]
+name = "SkyTube"
+package = "free.rm.skytube.oss"
+kind = "media"
+steps = ["see SponsorBlock", "tap OK", "see Google has announced", "tap OK", "wait 1", "tap BOOKMARKS", "see Bookmark some videos", "tap 3.3 9.8", "see Subscriptions"]
+
+[[app]]
+name = "CoMaps"
+package = "app.comaps.fdroid"
+kind = "maps"
+steps = ["see Download the world overview map", "tap 96.7 9.8", "see Custom Map Server", "tap Cancel", "see It will use"]
+
+[[app]]
+name = "FairEmail"
+package = "eu.faircode.email"
+kind = "communication"
+steps = ["see License", "tap 67.6 53.8", "see Setting up an account", "tap 60.7 15.4", "see More advanced options", "tap 69 72", "see Select theme"]
+
+[[app]]
+name = "Element X"
+package = "io.element.android.x"
+kind = "communication"
+steps = ["tap Sign in manually", "see Enter your account provider", "see matrix.org"]
+
+[[app]]
+name = "Symphony"
+package = "io.github.zyrouge.symphony"
+kind = "media"
+steps = ["see Hello there", "tap 13 91", "wait 1", "tap Playlists", "see New playlist", "tap 97 9.8", "tap Settings", "see Groove"]
+
+[[app]]
+name = "Session"
+package = "network.loki.messenger.fdroid"
+kind = "communication"
+steps = ["see Privacy in your pocket", "wait 5", "tap 50 82.5", "see Pick your display name", "tap 50 49.3", "type Tester", "see Tester"]
+
+[[app]]
+name = "Droid-ify"
+package = "com.looker.droidify"
+kind = "tool"
+steps = ["tap 97 9.8", "tap Repositories", "see F-Droid|IzzyOnDroid|Guardian"]
+
+[[app]]
+name = "Ultrasonic"
+package = "org.moire.ultrasonic"
+kind = "media"
+steps = ["tap Take me to", "see Configured servers", "tap 95.3 94", "see Server Address", "tap 30 15.9", "type Home", "see Home"]
+
+[[app]]
+name = "Binary Eye"
+package = "de.markusfisch.android.binaryeye"
+kind = "tool"
+steps = ["tap Simple", "wait 3", "tap 86 9.8", "see Input content here", "tap 50 29.6", "type Teacake", "tap 95.5 94", "see View barcode"]
+
+[[app]]
+name = "openHAB"
+package = "org.openhab.habdroid.beta"
+kind = "tool"
+steps = ["see Welcome to openHAB", "tap 5.5 92.5", "wait 3", "tap 3.3 9.8", "tap Settings", "see Demo mode"]
+
+[[app]]
+name = "Xtra"
+package = "com.github.andreyasadchy.xtra"
+kind = "media"
+steps = ["tap Following", "wait 1", "tap 97 9.8", "tap Settings", "see Theme|Player|Display"]
+
+[[app]]
+name = "Booming Music"
+package = "com.mardous.booming"
+kind = "media"
+steps = ["see Modern design", "tap 93.5 52.6", "see Permissions needed"]
+
+[[app]]
+name = "MusicBrainz"
+package = "org.metabrainz.android"
+kind = "media"
+steps = ["see Explore MusicBrainz", "tap 4.6 93.5", "tap UNDERSTOOD", "see Collection"]
+
+[[app]]
+name = "Diary"
+package = "org.billthefarmer.diary"
+kind = "tool"
+steps = ["tap 94.8 92.8", "tap 50 50", "key Return", "type Teacake", "see Teacake"]
+
+[[app]]
+name = "Home Assistant"
+package = "io.homeassistant.companion.android.minimal"
+kind = "tool"
+steps = ["tap Connect to my", "see Enter address manually", "tap Enter address manually", "see address|Address|URL"]
+
+[[app]]
+name = "µMath+"
+package = "com.mkulesh.micromath.plus"
+kind = "learning"
+steps = ["see Thank you for choosing", "see first x-value", "tap 95 88", "wait 5", "drag 50 85 50 15", "drag 50 85 50 15", "see You can save this document"]
+
+[[app]]
+name = "QUIK"
+package = "dev.octoshrimpy.quik.fdroid"
+kind = "communication"
+steps = ["see Your conversations", "tap 3.4 9.2", "tap Settings", "see Night mode", "see System", "tap Theme", "see CUSTOM COLOR"]
+
+[[app]]
+name = "Seafile"
+package = "com.seafile.seadroid2"
+kind = "network"
+steps = ["see Choose an account", "tap 50 32.2", "tap Other Seafile", "see Log In", "tap 50 29.6", "type tester", "see tester"]
+
+[[app]]
+name = "Weechat-Android"
+package = "com.ubergeek42.WeechatAndroid"
+kind = "communication"
+steps = ["tap 97 9.8", "tap Settings", "tap Connection", "see Relay|Connection type"]
+
+[[app]]
+name = "EinkBro"
+package = "info.plateaukao.einkbro"
+kind = "browser"
+steps = ["see EinkBro", "tap 97.6 96.7", "see Site", "wait 2", "tap 95 91", "see Toolbar|Behavior|UI"]
+
+[[app]]
+name = "Zulip"
+package = "com.zulipmobile"
+kind = "communication"
+steps = ["tap Add an account", "see Your Zulip organization", "tap 46 51.5", "type chat.example.org", "see chat.example.org"]
+
+[[app]]
+name = "Ghost Commander"
+package = "com.ghostsq.commander"
+kind = "tool"
+steps = ["see SELECTING FILES", "tap 65.7 91.2", "see Internal shared storage", "tap 97 8.3", "see Sort|Select|Search|Prefs|Preferences"]
+
+[[app]]
+name = "ownCloud"
+package = "com.owncloud.android"
+kind = "network"
+steps = ["see Manage all your synced", "tap SKIP", "see NEW TO OWNCLOUD", "tap 50 46.5", "type cloud.example.org", "see cloud.example.org"]
+
+[[app]]
+name = "Jerboa"
+package = "com.jerboa"
+kind = "communication"
+steps = ["see Support Jerboa", "tap 50 93.6"]
+
+[[app]]
+name = "ReFra"
+package = "com.dot.gallery"
+kind = "media"
+asks = true
+steps = ["see Your private", "tap 50 94", "see Permissions", "tap 50 94", "see use your files", "tap 86 75", "wait 6", "see Your private", "tap 50 94", "wait 3", "tap 50 94", "see Make the app feel"]
+
+[[app]]
+name = "LibreSudoku"
+package = "com.kaajjo.libresudoku"
+kind = "game"
+steps = ["see The goal of the game", "tap 50 73", "see 9x9", "tap 50 72.7", "see Quick tour", "tap 50 70.9", "see Easy"]
+
+[[app]]
+name = "Smart EggTimer"
+package = "org.woheller69.eggtimer"
+kind = "tool"
+steps = ["see all apps on", "tap 62.3 59.5", "tap 50 66.3", "wait 2", "moves"]
+
+[[app]]
+name = "QuickDic"
+package = "de.reimardoeffinger.quickdic"
+kind = "reading"
+steps = ["see Downloadable dictionaries", "tap 10 9.8", "type german", "see German-Czech"]
+
+[[app]]
+name = "Threema Libre"
+package = "ch.threema.app.libre"
+kind = "communication"
+steps = ["see shop license key", "tap 46.7 32.2", "type ABCDEFGHIJ", "see ABCDE-FGHIJ"]
+
+[[app]]
+name = "Mattermost Beta"
+package = "com.mattermost.rnbeta"
+kind = "communication"
+steps = ["see Connect to your server", "tap 50 44.1", "type https://chat.example.org", "tap 50 52.8", "type Work", "see chat.example.org"]
+
+[[app]]
+name = "PixelDroid"
+package = "org.pixeldroid.app"
+kind = "communication"
+steps = ["see Domain of your instance", "tap 50 65.5", "type pixelfed.example", "see pixelfed.example"]
+
+[[app]]
+name = "Voyager"
+package = "app.vger.voyager"
+kind = "communication"
+steps = ["wait 4", "tap 78 96.3", "see Migrate Subreddits", "tap 30.4 30.4", "see Use System Text Size"]
+
+[[app]]
+name = "Raccoon for Lemmy"
+package = "com.livefast.eattrash.raccoonforlemmy.android"
+kind = "communication"
+steps = ["see via lemmy.world", "tap 2.7 13", "see Welcome to Raccoon", "tap 9.2 60", "see Blur NSFW images"]
+
+[[app]]
+name = "Nextcloud Passwords"
+package = "com.hegocre.nextcloudpasswords"
+kind = "tool"
+steps = ["see Server URL", "tap 50 51.6", "type https://cloud.example.org/", "see cloud.example.org"]
+
+[[app]]
+name = "Linphone"
+package = "org.linphone"
+kind = "communication"
+steps = ["see Welcome", "tap 95.4 10.2", "see Grant permissions", "tap 50 69", "see No account yet", "tap 26 72.4", "see General terms", "tap 50 62.5", "see Third party", "tap 26 73.6", "see Transport", "tap 53.5 22.5", "see Authentication ID"]
+
+[[app]]
+name = "LibreTorrent"
+package = "org.proninyaroslav.libretorrent"
+kind = "network"
+asks = true
+steps = ["see use your files", "tap 86 75", "wait 6", "see No torrents", "tap 4.8 16.5", "see Add link", "tap Add link", "see Enter the infohash", "type magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny", "tap 67.8 61", "see Upload into", "tap 94 94.6", "see Big Buck Bunny"]
+
+[[app]]
+name = "Password Store"
+package = "app.passwordstore.agrahn"
+kind = "tool"
+steps = ["see Password Store", "tap 50 84.6", "see Repository type", "tap 50 67.8", "see Repository visibility", "tap 3.9 48.4", "tap 50 78.6", "see multiple PGP", "tap 50 75.9", "see Add a key", "tap 95.8 94", "see Create new key", "tap 31.7 96", "see Full name", "tap 50 20.2", "type Test", "tap 50 28.4", "type test@example.org", "tap 50 36.5", "type hunter22", "tap 50 44.6", "type hunter22", "tap 96.8 9.6", "wait 5", "see Successfully created"]
+
+[[app]]
+name = "openHAB"
+package = "org.openhab.habdroid"
+kind = "tool"
+steps = ["see Welcome to openHAB", "tap 3.7 92.5", "wait 3", "tap 3.3 9.8", "see About", "tap 9 32.4", "see Demo mode", "tap Add server", "see Edit server"]
+
+[[app]]
+name = "Gotify"
+package = "com.github.gotify"
+kind = "communication"
+steps = ["see Gotify URL", "tap 50 34.5", "type https://gotify.example.org", "see gotify.example.org", "tap 59.4 41.5", "see Advanced Settings"]
+
+[[app]]
+name = "Privacy Browser"
+package = "com.stoutner.privacybrowser.standard"
+kind = "browser"
+steps = ["wait 8", "key Escape", "wait 2", "tap 2.7 9.6", "see Clear and Exit", "tap 9 70", "see Settings", "see JavaScript"]
+
+[[app]]
+name = "Blockstream App (Green)"
+package = "com.greenaddress.greenbits_android_wallet"
+kind = "tool"
+steps = ["see Everything you need", "tap 50 72", "see Create a new wallet", "wait 3", "tap 50 79.4", "see Set a PIN", "tap 50 46", "see Continue"]
+
+[[app]]
+name = "SimpMusic"
+package = "com.maxrave.simpmusic"
+kind = "media"
+steps = ["see build the lyrics database", "tap 55.8 59", "see Do not show again", "tap 56.5 63", "wait 2", "tap 2.7 80", "see Downloaded|Library"]
+
+[[app]]
+name = "InnerTune"
+package = "com.zionhuang.music"
+kind = "media"
+steps = ["see Playlists", "tap 96.3 9.6", "see Discord Integration", "tap Appearance", "see Player slider style"]
+
+[[app]]
+name = "UnifiedPush example (with ntfy)"
+package = "org.unifiedpush.example"
+with = "io.heckel.ntfy"
+kind = "network"
+asks = true
+steps = ["see example of an application", "tap 5.9 33.2", "see to use ntfy", "tap 86 75", "wait 8", "see P256dh"]
+
+# signs in through the app Nextcloud, whose service it asks for
+[[app]]
+name = "Nextcloud Notes (with Nextcloud)"
+package = "it.niedermann.owncloud.notes"
+with = "com.nextcloud.client"
+kind = "tool"
+asks = true
+steps = ["see Welcome to Notes", "tap 50 64.7", "see to use Nextcloud", "tap 86 75", "wait 8", "see Keep your data secure"]
+
+[[app]]
+name = "FairEmail (with OpenKeychain)"
+package = "eu.faircode.email"
+with = "org.sufficientlysecure.keychain"
+kind = "communication"
+asks = true
+steps = ["see License agreement|open source", "tap 67.7 53.8", "wait 3", "tap 96.9 15.4", "see Allow FairEmail to use OpenKeychain", "tap 86 75", "wait 6", "tap OK", "wait 1", "drag 50 80 50 35", "see Connected"]
+
+[[app]]
+name = "Fossify File Manager"
+package = "org.fossify.filemanager"
+kind = "tool"
+asks = true
+steps = ["see access to all your files", "tap 67.3 57.4", "see use your files", "tap 86 75", "wait 6", "see Internal", "see Download"]
+
+[[app]]
+name = "Fossify Phone"
+package = "org.fossify.phone"
+kind = "communication"
+steps = ["try Don.t allow", "see No contacts", "tap 95.5 86.7", "see Dialpad", "tap 17.3 61.8", "tap 50 61.8", "tap 82.5 61.8", "see 123"]
+
+[[app]]
+name = "Fossify Home"
+package = "org.fossify.home"
+kind = "tool"
+steps = ["wait 3", "drag 50 85 50 26", "see Search"]
+
+[[app]]
+name = "Nextcloud Deck"
+package = "it.niedermann.nextcloud.deck"
+kind = "tool"
+steps = ["see Welcome to Nextcloud Deck"]
+
+[[app]]
+name = "Mullvad VPN"
+package = "net.mullvad.mullvadvpn"
+kind = "network"
+steps = ["see Account number", "tap 97 9.8", "see Appearance"]
+
+[[app]]
+name = "Magisk"
+package = "com.topjohnwu.magisk"
+kind = "tool"
+steps = ["see Not Installed", "tap 47 28.5", "see Patch firmware|Changelog"]
+
+[[app]]
+name = "Findroid"
+package = "dev.jdtech.jellyfin"
+kind = "media"
+steps = ["see Welcome to Findroid", "tap 50 70.7", "see server"]
+
+[[app]]
+name = "PariDroid"
+package = "fr.ubordeaux.math.paridroid"
+kind = "learning"
+steps = ["see PariDroid", "tap 50 14.5", "type 2+2", "tap 87 18", "see = 4"]
+
+[[app]]
+name = "HyperRogue"
+package = "com.roguetemple.hyperroid"
+kind = "game"
+steps = ["see HyperRogue classic", "tap 50 24", "see kills"]
+
+[[app]]
+name = "The Universe Decides"
+package = "com.hugo.theuniversedecides"
+kind = "tool"
+steps = ["see Heads or Tails", "tap 73 40", "see universe decided"]
+
+[[app]]
+name = "P2Play"
+package = "org.libre.agosto.p2play"
+kind = "media"
+steps = ["see Choose an instance"]
+
+[[app]]
+name = "Kid3"
+package = "net.sourceforge.kid3"
+kind = "media"
+asks = true
+steps = ["see use your files", "tap 86 75", "wait 12", "see Tag 1"]
+
+[[app]]
+name = "Panoramicon"
+package = "eu.domob.panoramicon"
+kind = "media"
+steps = ["see PanoramaGL", "tap 50 56", "wait 4", "gone PanoramaGL"]
+
+[[app]]
+name = "NZ Tides"
+package = "com.palliser.nztides"
+kind = "tool"
+steps = ["see High tide|Low tide"]
+
+[[app]]
+name = "Chance"
+package = "com.github.jameshnsears.chance"
+kind = "game"
+steps = ["see Story Cube", "tap 73.6 9", "wait 2", "gone Story Cube"]
+
+[[app]]
+name = "PCAPdroid"
+package = "com.emanuelef.remote_capture"
+kind = "network"
+steps = ["see Welcome to PCAPdroid", "tap 3.7 89", "see Ready", "tap 89.2 9.6", "see simulates a VPN"]
+
+[[app]]
+name = "Chompass"
+package = "app.chompass"
+kind = "tool"
+steps = ["see Track meals", "tap 50 92.2", "wait 3", "gone Track meals"]
+
+[[app]]
+name = "addy.io"
+package = "host.stjin.anonaddy"
+kind = "communication"
+steps = ["see Anonymous Email Forwarding", "tap 50 86.3", "wait 3", "see API"]
+
+[[app]]
+name = "NoNonsense Notes"
+package = "com.nononsenseapps.notepad"
+kind = "tool"
+steps = ["see Open this to get started"]
+
+[[app]]
+name = "1List"
+package = "com.lolo.io.onelist"
+kind = "tool"
+steps = ["see Click on top right"]
+
+[[app]]
+name = "g8"
+package = "com.a4a.g8invoicing"
+kind = "tool"
+steps = ["see Little Rhino", "tap 50 74", "wait 3", "gone Little Rhino"]
+
+[[app]]
+name = "crocson"
+package = "com.github.abakum.crocson"
+kind = "tool"
+steps = ["see Pick a file to send", "tap 30.6 11.2", "wait 3", "gone Pick a file to send"]
+
+[[app]]
+name = "Why?"
+package = "cz.kutner.why"
+kind = "tool"
+steps = ["see Ask why", "tap 50.4 93", "wait 3", "gone Notice unlocks"]
+
+[[app]]
+name = "Motion-UI"
+package = "app.motionui.android"
+kind = "tool"
+steps = ["see motion-UI-server|https|Motion"]
+
+[[app]]
+name = "2026 Football Fixtures"
+package = "com.dasp.worldcup2026"
+kind = "reading"
+steps = ["see Mexico", "tap 48 23", "wait 2", "gone Mexico vs South Africa"]
+
+[[app]]
+name = "GrayPause"
+package = "com.lpw.graypause"
+kind = "tool"
+steps = ["see Grayscale is off", "tap 18.4 72.2", "wait 2", "see Cancel"]
+
+[[app]]
+name = "Camera Date Folders"
+package = "de.kromke.andreas.cameradatefolders"
+kind = "tool"
+steps = ["see No camera folder selected", "tap 57.5 96.8", "wait 3", "gone No camera folder selected"]
+
+[[app]]
+name = "J-K Bike"
+package = "com.exner.tools.jkbikemechanicaldisasterprevention.light"
+kind = "tool"
+steps = ["see check, log and manage", "tap Activities", "wait 3", "gone check, log and manage"]
+
+[[app]]
+name = "Waterfly III"
+package = "com.dreautall.waterflyiii"
+kind = "tool"
+steps = ["see Welcome to Waterfly", "tap Custom Headers", "wait 3", "see Hide Headers|One per line"]
+
+[[app]]
+name = "Polaris"
+package = "agersant.polaris"
+kind = "media"
+steps = ["see Server URL"]
+
+[[app]]
+name = "ScoreHub"
+package = "com.github.trivialloop.scorehub"
+kind = "game"
+steps = ["see Akropolis", "tap Akropolis", "wait 3", "gone Cribbage"]
+
+[[app]]
+name = "SearchLauncher"
+package = "com.searchlauncher.app"
+kind = "tool"
+steps = ["see Privacy choices", "tap Disable both", "wait 3", "gone Privacy choices"]
+
+[[app]]
+name = "Todo"
+package = "com.k.todo"
+kind = "tool"
+steps = ["see Check Off a Task", "tap Skip", "wait 3", "gone Check Off a Task", "tap 95.7 93.9", "wait 3", "gone No Tasks"]
+
+[[app]]
+name = "LunaTracker"
+package = "it.danieleverducci.lunatracker"
+kind = "tool"
+steps = ["see Add logbook", "tap 52.4 54.7", "type Ada", "tap 86.7 63", "wait 3", "see Logged events"]
+
+[[app]]
+name = "GPS Cockpit"
+package = "org.woheller69.gpscockpit"
+kind = "maps"
+asks = true
+steps = ["see use your location", "tap 86 75", "wait 4", "see Google has announced"]
+
+[[app]]
+name = "Stateful Speedometer"
+package = "com.github.timboode.statefulspeedometer"
+kind = "maps"
+steps = ["see Distance since last oil change"]
+
+[[app]]
+name = "Custom Uploader"
+package = "com.nyx.custom_uploader"
+kind = "tool"
+steps = ["see Choose File", "tap 94 10", "wait 3", "gone Share All"]
+
+[[app]]
+name = "PeakOrama"
+package = "org.woheller69.PeakOrama"
+kind = "maps"
+steps = ["see Google has announced", "tap 69.2 59.4", "wait 2", "gone Google has announced"]
+
+[[app]]
+name = "FilmLab"
+package = "com.nsheremet.filmlab"
+kind = "drawing"
+steps = ["see Make it feel", "see Browse files"]
+
+[[app]]
+name = "Blue Square Speedometer"
+package = "net.nhiroki.bluesquarespeedometer"
+kind = "maps"
+steps = ["see Select location provider", "tap 30 64", "wait 3", "gone Select location provider"]
+
+[[app]]
+name = "CleverKeys"
+package = "tribixbite.cleverkeys"
+kind = "tool"
+steps = ["see Enable Keyboard", "tap 97 10.9", "wait 3", "gone Calibrate Per-Key"]
+
+[[app]]
+name = "LocalTube"
+package = "org.schabi.newpipe.localserver"
+kind = "media"
+steps = ["see Import YouTube Subscriptions", "tap Later", "wait 2", "gone Import YouTube Subscriptions"]
+
+[[app]]
+name = "Recurring Expenses"
+package = "de.dbauer.expensetracker"
+kind = "tool"
+steps = ["see Expense Details", "tap 50 88.3", "wait 2", "gone Expense Details"]
+
+[[app]]
+name = "File Navigator"
+package = "com.w2sv.filenavigator"
+kind = "tool"
+steps = ["see Inactive", "tap 26.3 58.6", "wait 4", "see Stop"]
+
+[[app]]
+name = "AirLyrics"
+package = "com.andsi.airlyrics"
+kind = "media"
+steps = ["see No player detected", "tap Floating", "wait 2", "gone No player detected"]
+
+[[app]]
+name = "jiyi"
+package = "com.github.xiaoshihou.jiyi"
+kind = "tool"
+steps = ["see Create Master Key", "tap 50 59", "type hunter22", "tap 91.5 91.8", "wait 3", "gone Create Master Key"]
+
+[[app]]
+name = "Maid"
+package = "com.danemadsen.maid"
+kind = "tool"
+steps = ["see Type a message", "tap 3.1 9.8", "wait 2", "see Chat|Settings|New"]
+
+[[app]]
+name = "ProtectedWorkProfile"
+package = "protectedwp.safespace"
+kind = "tool"
+steps = ["see creates work profile"]
+
+[[app]]
+name = "Buses"
+package = "org.billthefarmer.buses"
+kind = "maps"
+asks = true
+steps = ["see use your location", "tap 86 75", "wait 3", "see OpenStreetMap"]
+
+[[app]]
+name = "geteduroam"
+package = "app.eduroam.geteduroam"
+kind = "network"
+steps = ["see Search for your organization"]
+
+[[app]]
+name = "MotivationalApp"
+package = "com.takasu.motivational_app.direct"
+kind = "tool"
+steps = ["see Tell me your name", "tap 50.4 57", "type Ada", "tap 50.4 63.3", "wait 3", "gone Tell me your name"]
+
+[[app]]
+name = "Aiyo"
+package = "com.beradeep.aiyo"
+kind = "communication"
+steps = ["see OpenRouter API key"]
+
+[[app]]
+name = "XPENC"
+package = "com.yash.xpenc"
+kind = "tool"
+steps = ["see already use", "tap 33 62", "wait 3", "gone already use"]
+
+[[app]]
+name = "GitNote"
+package = "io.github.wiiznokes.gitnote"
+kind = "tool"
+steps = ["see Choose method", "tap 50 41.3", "see Requires permission", "tap 50 76.8", "wait 5", "gone Choose method"]
+
+# androidx.ink draws the strokes as meshes with shaders, into pictures that it shows as surface layers
+[[app]]
+name = "Notes (Vayun Mathur)"
+package = "com.vayunmathur.notes"
+kind = "drawing"
+steps = ["see No notes", "tap 31 94", "wait 3", "tap 43 96", "see Drawing", "changes drag 35 40 60 60"]

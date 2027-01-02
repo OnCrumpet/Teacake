@@ -1,0 +1,32 @@
+From a6bdad35916e29425de654bbfc8fbc13125cfcaa Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 19:34:07 +0000
+Subject: [PATCH] View: android:clickable and longClickable only set the flags
+
+A MaterialCardView overrides setClickable() and is not ready inside View's
+constructor; Simple Random Stock stayed white.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/view/View.java | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 60552e6..f222dd0 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1557,10 +1557,11 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
+ 		}
+ 
+ 		if (a.hasValue(com.android.internal.R.styleable.View_clickable)) {
+-			setClickable(a.getBoolean(com.android.internal.R.styleable.View_clickable, false));
++			// only the flags, as AOSP: a subclass's setClickable() must not run before its constructor
++			setFlags(a.getBoolean(com.android.internal.R.styleable.View_clickable, false) ? CLICKABLE : 0, CLICKABLE);
+ 		}
+ 		if (a.hasValue(com.android.internal.R.styleable.View_longClickable)) {
+-			setLongClickable(a.getBoolean(com.android.internal.R.styleable.View_longClickable, false));
++			setFlags(a.getBoolean(com.android.internal.R.styleable.View_longClickable, false) ? LONG_CLICKABLE : 0, LONG_CLICKABLE);
+ 		}
+ 
+ 		String handlerName = a.getString(com.android.internal.R.styleable.View_onClick);

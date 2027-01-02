@@ -1,0 +1,1544 @@
+From bd0776e2f4312624d858b9ffd42f810977290c69 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 11:07:20 +0000
+Subject: [PATCH] Equalizer, BassBoost, Virtualizer, LoudnessEnhancer and
+ Visualizer work
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ meson.build                                   |   1 +
+ .../audio/android_media_AudioTrack.c          |  25 +-
+ src/api-impl-jni/audio/audio_effects.c        | 371 ++++++++++++++++++
+ src/api-impl-jni/audio/audio_effects.h        |  23 ++
+ .../media/android_media_MediaPlayer.c         |  11 +-
+ src/api-impl/android/media/AudioTrack.java    |   3 +
+ src/api-impl/android/media/MediaPlayer.java   |  10 +-
+ .../android/media/audiofx/AudioEffect.java    |  77 +++-
+ .../android/media/audiofx/BassBoost.java      |   4 +-
+ .../android/media/audiofx/EffectEngine.java   | 223 +++++++++++
+ .../android/media/audiofx/Equalizer.java      |  30 +-
+ .../media/audiofx/LoudnessEnhancer.java       |  63 ++-
+ .../android/media/audiofx/Virtualizer.java    |   4 +-
+ .../android/media/audiofx/Visualizer.java     | 300 +++++++++++---
+ src/api-impl/meson.build                      |   1 +
+ 15 files changed, 1052 insertions(+), 94 deletions(-)
+ create mode 100644 src/api-impl-jni/audio/audio_effects.c
+ create mode 100644 src/api-impl-jni/audio/audio_effects.h
+ create mode 100644 src/api-impl/android/media/audiofx/EffectEngine.java
+
+diff --git a/meson.build b/meson.build
+index 1f8da67..995b4a7 100644
+--- a/meson.build
++++ b/meson.build
+@@ -268,6 +268,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/audio/android_media_AudioRecord.c',
+                                                                   	'src/api-impl-jni/audio/android_media_AudioTrack.c',
+                                                                   	'src/api-impl-jni/audio/audio.c',
++                                                                  	'src/api-impl-jni/audio/audio_effects.c',
+                                                                   	'src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c',
+                                                                   	'src/api-impl-jni/content/android_content_ClipboardManager.c',
+                                                                   	'src/api-impl-jni/content/android_content_ContentResolver.c',
+diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jni/audio/android_media_AudioTrack.c
+index 4405dfd..cf9ecd8 100644
+--- a/src/api-impl-jni/audio/android_media_AudioTrack.c
++++ b/src/api-impl-jni/audio/android_media_AudioTrack.c
+@@ -16,6 +16,7 @@
+ #include "../defines.h"
+ #include "../util.h"
+ #include "audio.h"
++#include "audio_effects.h"
+ 
+ #include "../generated_headers/android_media_AudioTrack.h"
+ 
+@@ -442,7 +443,7 @@ static void dynamics_processing(float *buf, int channels, int frames, int rate,
+  * NULL), then PCM16 of the output (clamp16_from_float). A mono or stereo track keeps its channels (the ALSA stream has
+  * as many). */
+ static void mix_to_output(jshort *out, int out_channels, const void *data, int encoding, int track_channels, int mask, int frames, float volume,
+-                          const float *fx, float *envelope, int rate)
++                          const float *fx, float *envelope, int rate, struct audio_effects_state **effects, int session, int delay)
+ {
+ 	float *mixed = malloc(frames * out_channels * sizeof(float));
+ 	if (!mixed) {
+@@ -477,6 +478,8 @@ static void mix_to_output(jshort *out, int out_channels, const void *data, int e
+ 	}
+ 	if (fx)
+ 		dynamics_processing(mixed, out_channels, frames, rate, fx, envelope);
++	if (effects)
++		audio_effects_process(effects, session, mixed, out_channels, frames, rate, delay);
+ 	for (int i = 0; i < frames * out_channels; i++) {
+ 		float v = mixed[i];
+ 		out[i] = v >= 1.f ? 32767 : v <= -1.f ? -32768 : (jshort)lrintf(v * 32768.f);
+@@ -511,7 +514,20 @@ static int write_frames(JNIEnv *env, jobject this, snd_pcm_t *pcm_handle, const
+ 	int track_channels = _GET_INT_FIELD(this, "channelCount");
+ 	int out_channels = _GET_INT_FIELD(this, "channels");
+ 	jfloatArray effect = _GET_OBJ_FIELD(this, "effect", "[F");
+-	if (volume != 1.f || encoding != 2 /* ENCODING_PCM_16BIT */ || track_channels != out_channels || effect) {
++	int session = _GET_INT_FIELD(this, "sessionId");
++	gboolean effects = audio_effects_active(session);
++	int delay = 0;
++	if (effects) {
++		/* only what the device takes now, unless the write waits: filters must not see the rest twice */
++		snd_pcm_sframes_t avail, queued;
++		if (!blocking && (avail = snd_pcm_avail(pcm_handle)) >= 0 && frames_to_write > avail)
++			frames_to_write = avail;
++		if (frames_to_write == 0)
++			return 0;
++		if (snd_pcm_delay(pcm_handle, &queued) == 0 && queued > 0)
++			delay = queued;
++	}
++	if (volume != 1.f || encoding != 2 /* ENCODING_PCM_16BIT */ || track_channels != out_channels || effect || effects) {
+ 		scaled = malloc(frames_to_write * out_channels * sizeof(jshort));
+ 		if (!scaled)
+ 			return 0;
+@@ -522,8 +538,11 @@ static int write_frames(JNIEnv *env, jobject this, snd_pcm_t *pcm_handle, const
+ 			if (state)
+ 				(*env)->GetFloatArrayRegion(env, state, 0, 2, envelope);
+ 		}
++		struct audio_effects_state *state_of_effects = _PTR(_GET_LONG_FIELD(this, "effectsState"));
+ 		mix_to_output(scaled, out_channels, buffer, encoding, track_channels, _GET_INT_FIELD(this, "channelMask"), frames_to_write, volume,
+-		              effect ? fx : NULL, envelope, _GET_INT_FIELD(this, "sampleRateInHz"));
++		              effect ? fx : NULL, envelope, _GET_INT_FIELD(this, "sampleRateInHz"), effects ? &state_of_effects : NULL, session, delay);
++		if (effects)
++			_SET_LONG_FIELD(this, "effectsState", _INTPTR(state_of_effects));
+ 		if (effect && state)
+ 			(*env)->SetFloatArrayRegion(env, state, 0, 2, envelope);
+ 		buffer = scaled;
+diff --git a/src/api-impl-jni/audio/audio_effects.c b/src/api-impl-jni/audio/audio_effects.c
+new file mode 100644
+index 0000000..c89ded0
+--- /dev/null
++++ b/src/api-impl-jni/audio/audio_effects.c
+@@ -0,0 +1,371 @@
++#include <math.h>
++#include <string.h>
++
++#include "../defines.h"
++#include "../util.h"
++#include "audio_effects.h"
++
++#include "../generated_headers/android_media_audiofx_AudioEffect.h"
++#include "../generated_headers/android_media_audiofx_Visualizer.h"
++
++/* AOSP's effects are in libbundlewrapper (LVM), libldnhncr and libvisualizer. This does the same work with textbook
++ * filters: the equalizer has AOSP's bands and Q factor, bass boost is a low shelf, the virtualizer widens the stereo
++ * image and loudness is a gain. A limiter follows them, so that a raised level does not clip. */
++
++#define BANDS 5
++#define MAX_CHANNELS 2
++
++static const float band_frequency[BANDS] = {60, 230, 910, 3600, 14000}; // EQNB_5BandPresetsFrequencies
++#define BAND_Q 0.96f                                                    // EQNB_5BandPresetsQFactors
++
++struct params {
++	float band_db[BANDS];
++	float bass_db;
++	float width; // 0 to 1
++	float loudness_db;
++};
++
++#define PARAM_COUNT (sizeof(struct params) / sizeof(float))
++
++#define RING_FRAMES (1 << 17) // more than two seconds, for the device's delay
++
++struct session {
++	struct params params;
++	gboolean has_params;
++	int visualizers;
++	/* what was played last, for the visualizers: one channel */
++	int16_t *ring;
++	uint64_t written;
++	int rate;
++	int delay;             // of the last frame written
++	gint64 write_time;     // when that was
++	const void *source;    // the player the samples are of; others of the session wait until it has stopped
++};
++
++struct biquad {
++	float b0, b1, b2, a1, a2;
++	float z1[MAX_CHANNELS], z2[MAX_CHANNELS];
++	gboolean used;
++};
++
++struct chain { // the effects of one session
++	struct params params;
++	int rate;
++	struct biquad bands[BANDS];
++	struct biquad bass;
++	float gain;
++	float limiter; // its envelope
++};
++
++struct audio_effects_state {
++	struct chain chains[2]; // the player's session and the output mix (session 0)
++	float *buffer;          // for 16 bit samples
++	int buffer_size;
++};
++
++static GMutex lock;
++static GHashTable *sessions; // of struct session by their id
++static int active_sessions;
++
++static void session_free(gpointer data)
++{
++	struct session *session = data;
++	g_free(session->ring);
++	g_free(session);
++}
++
++/* with the lock held */
++static struct session *get_session(int id, gboolean create)
++{
++	if (!sessions)
++		sessions = g_hash_table_new_full(NULL, NULL, NULL, session_free);
++	struct session *session = g_hash_table_lookup(sessions, GINT_TO_POINTER(id));
++	if (!session && create) {
++		session = g_new0(struct session, 1);
++		g_hash_table_insert(sessions, GINT_TO_POINTER(id), session);
++		g_atomic_int_inc(&active_sessions);
++	}
++	return session;
++}
++
++static void drop_unused(int id, struct session *session)
++{
++	if (session && !session->has_params && session->visualizers == 0) {
++		g_hash_table_remove(sessions, GINT_TO_POINTER(id));
++		g_atomic_int_add(&active_sessions, -1);
++	}
++}
++
++gboolean audio_effects_active(int id)
++{
++	if (g_atomic_int_get(&active_sessions) == 0)
++		return FALSE;
++	g_mutex_lock(&lock);
++	gboolean active = get_session(id, FALSE) || get_session(0, FALSE);
++	g_mutex_unlock(&lock);
++	return active;
++}
++
++/* params: the bands' levels, the bass level and the loudness in dB and the width (struct params); null: no effect of
++ * the session is switched on */
++JNIEXPORT void JNICALL Java_android_media_audiofx_AudioEffect_native_1setSession(JNIEnv *env, jclass class, jint id, jfloatArray params)
++{
++	g_mutex_lock(&lock);
++	struct session *session = get_session(id, params != NULL);
++	if (session) {
++		session->has_params = params != NULL;
++		if (params)
++			(*env)->GetFloatArrayRegion(env, params, 0, PARAM_COUNT, (jfloat *)&session->params);
++		else
++			memset(&session->params, 0, sizeof(session->params));
++		drop_unused(id, session);
++	}
++	g_mutex_unlock(&lock);
++}
++
++/* --- the filters (Robert Bristow-Johnson's Audio EQ Cookbook) --- */
++
++static void biquad_set(struct biquad *f, float b0, float b1, float b2, float a0, float a1, float a2)
++{
++	f->b0 = b0 / a0;
++	f->b1 = b1 / a0;
++	f->b2 = b2 / a0;
++	f->a1 = a1 / a0;
++	f->a2 = a2 / a0;
++	if (!f->used) {
++		memset(f->z1, 0, sizeof(f->z1));
++		memset(f->z2, 0, sizeof(f->z2));
++	}
++	f->used = TRUE;
++}
++
++static void biquad_peak(struct biquad *f, float frequency, float q, float db, int rate)
++{
++	if (db == 0.f || frequency > rate * 0.45f) {
++		f->used = FALSE;
++		return;
++	}
++	float a = powf(10.f, db / 40.f), w = 2.f * (float)M_PI * frequency / rate;
++	float alpha = sinf(w) / (2.f * q), c = -2.f * cosf(w);
++	biquad_set(f, 1.f + alpha * a, c, 1.f - alpha * a, 1.f + alpha / a, c, 1.f - alpha / a);
++}
++
++static void biquad_low_shelf(struct biquad *f, float frequency, float db, int rate)
++{
++	if (db == 0.f) {
++		f->used = FALSE;
++		return;
++	}
++	float a = powf(10.f, db / 40.f), w = 2.f * (float)M_PI * frequency / rate, c = cosf(w);
++	float beta = 2.f * sqrtf(a) * sinf(w) / (float)M_SQRT2;
++	biquad_set(f, a * ((a + 1.f) - (a - 1.f) * c + beta), 2.f * a * ((a - 1.f) - (a + 1.f) * c), a * ((a + 1.f) - (a - 1.f) * c - beta),
++	           (a + 1.f) + (a - 1.f) * c + beta, -2.f * ((a - 1.f) + (a + 1.f) * c), (a + 1.f) + (a - 1.f) * c - beta);
++}
++
++static void biquad_run(struct biquad *f, float *samples, int channels, int frames)
++{
++	if (!f->used)
++		return;
++	for (int c = 0; c < channels; c++) {
++		float z1 = f->z1[c], z2 = f->z2[c];
++		for (int i = c; i < frames * channels; i += channels) {
++			float in = samples[i], out = f->b0 * in + z1;
++			z1 = f->b1 * in - f->a1 * out + z2;
++			z2 = f->b2 * in - f->a2 * out;
++			samples[i] = out;
++		}
++		f->z1[c] = fabsf(z1) < 1e-15f ? 0.f : z1; // no denormals in silence
++		f->z2[c] = fabsf(z2) < 1e-15f ? 0.f : z2;
++	}
++}
++
++static void chain_run(struct chain *chain, const struct params *params, float *samples, int channels, int frames, int rate)
++{
++	if (chain->rate != rate || memcmp(&chain->params, params, sizeof(*params))) {
++		chain->params = *params;
++		chain->rate = rate;
++		for (int i = 0; i < BANDS; i++)
++			biquad_peak(&chain->bands[i], band_frequency[i], BAND_Q, params->band_db[i], rate);
++		biquad_low_shelf(&chain->bass, 100.f, params->bass_db, rate);
++		chain->gain = powf(10.f, params->loudness_db / 20.f);
++	}
++	for (int i = 0; i < BANDS; i++)
++		biquad_run(&chain->bands[i], samples, channels, frames);
++	biquad_run(&chain->bass, samples, channels, frames);
++	if (params->width > 0.f && channels == 2) {
++		for (int i = 0; i < frames * 2; i += 2) {
++			float mid = (samples[i] + samples[i + 1]) * 0.5f, side = (samples[i] - samples[i + 1]) * 0.5f * (1.f + params->width);
++			samples[i] = mid + side;
++			samples[i + 1] = mid - side;
++		}
++	}
++	/* the limiter: at once at a peak above full scale, back within a quarter of a second */
++	float envelope = MAX(chain->limiter, 1.f), release = expf(-1.f / (0.25f * rate)), gain = chain->gain;
++	for (int i = 0; i < frames; i++) {
++		float peak = 0.f;
++		for (int c = 0; c < channels; c++)
++			peak = fmaxf(peak, fabsf(samples[i * channels + c] *= gain));
++		envelope = fmaxf(peak, 1.f + (envelope - 1.f) * release);
++		if (envelope > 1.f)
++			for (int c = 0; c < channels; c++)
++				samples[i * channels + c] /= envelope;
++	}
++	chain->limiter = envelope;
++}
++
++/* with the lock held */
++static void capture(struct session *session, const void *source, const float *samples, int channels, int frames, int rate, int delay)
++{
++	gint64 now = g_get_monotonic_time();
++	if (session->source != source) {
++		if (session->source && now - session->write_time < G_USEC_PER_SEC / 2)
++			return;
++		session->source = source;
++	}
++	if (!session->ring)
++		session->ring = g_new0(int16_t, RING_FRAMES);
++	for (int i = 0; i < frames; i++) {
++		float sum = 0.f;
++		for (int c = 0; c < channels; c++)
++			sum += samples[i * channels + c];
++		session->ring[session->written++ % RING_FRAMES] = CLAMP(sum / channels, -1.f, 1.f) * 32767.f;
++	}
++	session->rate = rate;
++	session->delay = delay + frames;
++	session->write_time = now;
++}
++
++void audio_effects_process(struct audio_effects_state **state, int id, float *samples, int channels, int frames, int rate, int delay)
++{
++	if (channels < 1 || channels > MAX_CHANNELS || frames <= 0 || rate <= 0)
++		return;
++	if (!*state)
++		*state = g_new0(struct audio_effects_state, 1);
++	for (int i = 0; i < (id == 0 ? 1 : 2); i++) { // first the player's own session, then the output mix
++		int current = i == 0 ? id : 0;
++		struct params params;
++		g_mutex_lock(&lock);
++		struct session *session = get_session(current, FALSE);
++		gboolean run = session && session->has_params;
++		if (run)
++			params = session->params;
++		g_mutex_unlock(&lock);
++		if (run)
++			chain_run(&(*state)->chains[i], &params, samples, channels, frames, rate);
++		g_mutex_lock(&lock);
++		session = get_session(current, FALSE);
++		if (session && session->visualizers > 0)
++			capture(session, *state, samples, channels, frames, rate, delay);
++		g_mutex_unlock(&lock);
++	}
++}
++
++void audio_effects_process_s16(struct audio_effects_state **state, int id, int16_t *samples, int channels, int frames, int rate, int delay)
++{
++	if (!*state)
++		*state = g_new0(struct audio_effects_state, 1);
++	int count = frames * channels;
++	if (count > (*state)->buffer_size) {
++		(*state)->buffer = g_renew(float, (*state)->buffer, count);
++		(*state)->buffer_size = count;
++	}
++	float *buffer = (*state)->buffer;
++	for (int i = 0; i < count; i++)
++		buffer[i] = samples[i] / 32768.f;
++	audio_effects_process(state, id, buffer, channels, frames, rate, delay);
++	for (int i = 0; i < count; i++)
++		samples[i] = lrintf(CLAMP(buffer[i] * 32768.f, -32768.f, 32767.f));
++}
++
++void audio_effects_state_free(struct audio_effects_state *state)
++{
++	if (!state)
++		return;
++	g_free(state->buffer);
++	g_free(state);
++}
++
++/* for AudioTrack's finalizer */
++JNIEXPORT void JNICALL Java_android_media_audiofx_AudioEffect_native_1freeState(JNIEnv *env, jclass class, jlong state)
++{
++	audio_effects_state_free(_PTR(state));
++}
++
++/* --- Visualizer --- */
++
++JNIEXPORT void JNICALL Java_android_media_audiofx_Visualizer_native_1setCapturing(JNIEnv *env, jclass class, jint id, jboolean capturing)
++{
++	g_mutex_lock(&lock);
++	struct session *session = get_session(id, capturing);
++	if (session) {
++		session->visualizers = MAX(session->visualizers + (capturing ? 1 : -1), 0);
++		drop_unused(id, session);
++	}
++	g_mutex_unlock(&lock);
++}
++
++/* the last count frames that can be heard now; false if nothing plays (with the lock held) */
++static gboolean heard(struct session *session, int16_t *out, int count)
++{
++	if (!session || !session->ring || !session->rate)
++		return FALSE;
++	int64_t passed = (g_get_monotonic_time() - session->write_time) * session->rate / G_USEC_PER_SEC;
++	if (passed > session->delay + session->rate) // stopped for a second (AOSP: MAX_STALL_TIME_MS)
++		return FALSE;
++	int64_t end = (int64_t)session->written - MIN(MAX(session->delay - passed, 0), RING_FRAMES - count);
++	for (int i = 0; i < count; i++) {
++		int64_t at = end - count + i;
++		out[i] = at < 0 ? 0 : session->ring[at % RING_FRAMES];
++	}
++	return TRUE;
++}
++
++/* AOSP's 8 bit unsigned samples; normalized: as loud as they can be shown (VISUALIZER_SCALING_MODE_NORMALIZED) */
++JNIEXPORT void JNICALL Java_android_media_audiofx_Visualizer_native_1capture(JNIEnv *env, jclass class, jint id, jbyteArray waveform, jint count, jboolean normalized)
++{
++	int16_t samples[1024];
++	jbyte bytes[1024];
++	count = CLAMP(count, 0, 1024);
++	g_mutex_lock(&lock);
++	gboolean playing = heard(get_session(id, FALSE), samples, count);
++	g_mutex_unlock(&lock);
++	int peak = 0;
++	for (int i = 0; playing && i < count; i++)
++		peak = MAX(peak, abs(samples[i]));
++	float scale = !peak ? 0.f : normalized ? 126.f / peak : 1.f / 256.f;
++	for (int i = 0; i < count; i++)
++		bytes[i] = (jbyte)(playing ? (int)lrintf(samples[i] * scale) + 128 : 128);
++	(*env)->SetByteArrayRegion(env, waveform, 0, count, bytes);
++}
++
++/* the peak and the root mean square of the last tenth of a second, in millibel below full scale */
++JNIEXPORT void JNICALL Java_android_media_audiofx_Visualizer_native_1measure(JNIEnv *env, jclass class, jint id, jintArray out)
++{
++	int16_t samples[4800];
++	g_mutex_lock(&lock);
++	struct session *session = get_session(id, FALSE);
++	int count = session ? CLAMP(session->rate / 10, 1, 4800) : 1;
++	gboolean playing = heard(session, samples, count);
++	g_mutex_unlock(&lock);
++	int peak = 0;
++	double sum = 0;
++	for (int i = 0; playing && i < count; i++) {
++		peak = MAX(peak, abs(samples[i]));
++		sum += (double)samples[i] * samples[i];
++	}
++	jint result[2] = {-9600, -9600}; // AOSP's value for silence
++	if (peak) {
++		result[0] = lrint(2000 * log10(peak / 32767.));
++		result[1] = lrint(2000 * log10(sqrt(sum / count) / 32767.));
++	}
++	(*env)->SetIntArrayRegion(env, out, 0, 2, result);
++}
++
++JNIEXPORT jint JNICALL Java_android_media_audiofx_Visualizer_native_1rate(JNIEnv *env, jclass class, jint id)
++{
++	g_mutex_lock(&lock);
++	struct session *session = get_session(id, FALSE);
++	int rate = session ? session->rate : 0;
++	g_mutex_unlock(&lock);
++	return rate;
++}
+diff --git a/src/api-impl-jni/audio/audio_effects.h b/src/api-impl-jni/audio/audio_effects.h
+new file mode 100644
+index 0000000..20b7ccf
+--- /dev/null
++++ b/src/api-impl-jni/audio/audio_effects.h
+@@ -0,0 +1,23 @@
++#ifndef AUDIO_EFFECTS_H
++#define AUDIO_EFFECTS_H
++
++#include <glib.h>
++#include <stdint.h>
++
++/* The effects that android.media.audiofx puts on an audio session (equalizer, bass boost, virtualizer, loudness) and
++ * the samples that a Visualizer looks at. Each player (AudioTrack, MediaPlayer) sends its samples through here just
++ * before they go to the device. */
++
++struct audio_effects_state; // the filters' memory of one player
++
++/* whether a player of this session has to call audio_effects_process(): costs nothing while no app uses effects */
++gboolean audio_effects_active(int session);
++
++/* changes the interleaved samples in place; *state is made when needed and belongs to the caller.
++ * delay: the frames that the device plays before these */
++void audio_effects_process(struct audio_effects_state **state, int session, float *samples, int channels, int frames, int rate, int delay);
++void audio_effects_process_s16(struct audio_effects_state **state, int session, int16_t *samples, int channels, int frames, int rate, int delay);
++
++void audio_effects_state_free(struct audio_effects_state *state);
++
++#endif
+diff --git a/src/api-impl-jni/media/android_media_MediaPlayer.c b/src/api-impl-jni/media/android_media_MediaPlayer.c
+index e5e4e5e..f2186fa 100644
+--- a/src/api-impl-jni/media/android_media_MediaPlayer.c
++++ b/src/api-impl-jni/media/android_media_MediaPlayer.c
+@@ -15,6 +15,7 @@
+ #include "../defines.h"
+ #include "../util.h"
+ #include "../audio/audio.h"
++#include "../audio/audio_effects.h"
+ #include "../widgets/android_view_SurfaceView.h"
+ #include "av_input.h"
+ #include "sws_cache.h"
+@@ -69,6 +70,7 @@ struct player {
+ 	snd_pcm_t *pcm; /* NULL without an audio device: then the step only waits for the samples' time */
+ 	int16_t *buffer;
+ 	int buffer_frames;
++	struct audio_effects_state *effects;
+ 	/* the position is base + (written - what the device still holds) * speed, in frames */
+ 	int64_t base;
+ 	int64_t written;
+@@ -180,6 +182,7 @@ static void player_free(struct player *p)
+ 	av_frame_free(&p->frame);
+ 	close_input(p->format, p->io);
+ 	g_free(p->buffer);
++	audio_effects_state_free(p->effects);
+ 	g_free(p);
+ }
+ 
+@@ -467,7 +470,7 @@ static jint position_ms(struct player *p)
+ /* plays the next decoded samples (blocks while the device is full): the position in milliseconds,
+  * STEP_END once everything is played, STEP_ERROR if the stream cannot be decoded; looping, the
+  * end is followed by the start without a gap */
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1step(JNIEnv *env, jclass class, jlong ptr, jfloat left, jfloat right, jboolean looping)
++JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1step(JNIEnv *env, jclass class, jlong ptr, jfloat left, jfloat right, jboolean looping, jint session)
+ {
+ 	struct player *p = _PTR(ptr);
+ 
+@@ -504,6 +507,12 @@ JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1step(JNIEnv *env,
+ 			p->buffer[i * 2 + 1] *= right;
+ 		}
+ 	}
++	if (audio_effects_active(session)) {
++		snd_pcm_sframes_t delay = 0;
++		if (p->pcm && snd_pcm_delay(p->pcm, &delay) < 0)
++			delay = 0;
++		audio_effects_process_s16(&p->effects, session, p->buffer, OUT_CHANNELS, frames, p->rate, delay);
++	}
+ 	if (!p->pcm) {
+ 		g_usleep(frames * G_USEC_PER_SEC / p->rate);
+ 		p->written += frames;
+diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/media/AudioTrack.java
+index cc59f47..7bdafa8 100644
+--- a/src/api-impl/android/media/AudioTrack.java
++++ b/src/api-impl/android/media/AudioTrack.java
+@@ -541,6 +541,8 @@ public class AudioTrack implements AudioRouting {
+ 	protected void finalize() {
+ 		if (pcm_handle != 0)
+ 			native_release();
++		android.media.audiofx.AudioEffect.native_freeState(effectsState);
++		effectsState = 0;
+ 	}
+ 
+ 	public int getState() {
+@@ -585,6 +587,7 @@ public class AudioTrack implements AudioRouting {
+ 	/* for native code's use: the enabled Dynamics Processing of the track's session (AudioFlinger applies a session's
+ 	 * effect chain to the mix of its tracks), see updateEffect() */
+ 	float[] effect;
++	long effectsState; // the memory of the equalizer and the like (audio_effects.c)
+ 	float[] effectState = new float[2]; // the limiter's envelope per output channel
+ 
+ 	private static final java.util.UUID DYNAMICS_PROCESSING = android.media.audiofx.AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING;
+diff --git a/src/api-impl/android/media/MediaPlayer.java b/src/api-impl/android/media/MediaPlayer.java
+index 719fac4..e79d7c2 100644
+--- a/src/api-impl/android/media/MediaPlayer.java
++++ b/src/api-impl/android/media/MediaPlayer.java
+@@ -538,7 +538,7 @@ public class MediaPlayer implements AudioRouting {
+ 				resumeAt = -1;
+ 				running = true;
+ 			}
+-			int ret = native_step(player, left, right, loop);
++			int ret = native_step(player, left, right, loop, mAudioSessionId);
+ 			if (ret >= 0) {
+ 				position = ret;
+ 				continue;
+@@ -833,9 +833,9 @@ public class MediaPlayer implements AudioRouting {
+ 	public void setAudioAttributes(AudioAttributes attributes) {}
+ 	public void setAudioStreamType(int dummy) {}
+ 
+-	/* AOSP MediaPlayer.setAudioSessionId(): the session the player's audio is attached to (native, set before
+-	 * setDataSource()); ATL keeps it for getAudioSessionId(), 0 until set */
+-	private int mAudioSessionId;
++	/* AOSP MediaPlayer.setAudioSessionId(): the session the player's audio is attached to (set before
++	 * setDataSource()), whose effects apply to it; a new one until then */
++	private int mAudioSessionId = AudioManager.newAudioSessionId();
+ 
+ 	public void setAudioSessionId(int sessionId) {
+ 		mAudioSessionId = sessionId;
+@@ -1250,7 +1250,7 @@ public class MediaPlayer implements AudioRouting {
+ 
+ 	private static native long native_open(String path, int fd, long offset, long length, MediaDataSource dataSource);
+ 	private static native int native_getDuration(long player);
+-	private static native int native_step(long player, float left, float right, boolean looping);
++	private static native int native_step(long player, float left, float right, boolean looping, int session);
+ 	private static native void native_pause(long player);
+ 	private static native void native_drain(long player);
+ 	private static native void native_setPlaybackRate(long player, float speed, float pitch);
+diff --git a/src/api-impl/android/media/audiofx/AudioEffect.java b/src/api-impl/android/media/audiofx/AudioEffect.java
+index 1afd015..6fa5966 100644
+--- a/src/api-impl/android/media/audiofx/AudioEffect.java
++++ b/src/api-impl/android/media/audiofx/AudioEffect.java
+@@ -4,10 +4,11 @@ import java.nio.ByteBuffer;
+ import java.nio.ByteOrder;
+ import java.util.UUID;
+ 
+-/* AOSP media/java/android/media/audiofx/AudioEffect.java. ATL's one effect engine is AOSP's Dynamics Processing
+- * (libdynproc, in AOSP's default audio_effects.xml): queryEffects() lists it, an AudioEffect of its type keeps the
+- * parameters as the engine's command interface does and AudioTrack applies the enabled effect of its session
+- * (input gain and limiter, see android_media_AudioTrack.c). For every other type the constructor fails the way AOSP's
++/* AOSP media/java/android/media/audiofx/AudioEffect.java. Two kinds of effects exist: AOSP's Dynamics Processing
++ * (libdynproc, in AOSP's default audio_effects.xml), whose AudioEffect keeps the parameters as the engine's command
++ * interface does and which AudioTrack applies for its session (input gain and limiter, see
++ * android_media_AudioTrack.c), and those of EffectEngine (equalizer, bass boost, virtualizer, loudness), which
++ * audio_effects.c applies to every player of the session. For every other type the constructor fails the way AOSP's
+  * does when native_setup() finds no effect of the requested type (ERROR_BAD_VALUE -> IllegalArgumentException
+  * "Effect type: ... not supported."). */
+ public class AudioEffect {
+@@ -121,14 +122,19 @@ public class AudioEffect {
+ 	private static final java.util.Map<Integer, java.util.List<AudioEffect>> sSessions = new java.util.HashMap<>();
+ 
+ 	/* AOSP AudioEffect(UUID, UUID, int, int): native_setup() finds the engine by type (EFFECT_TYPE_NULL: any) or by
+-	 * uuid; only Dynamics Processing has one */
++	 * uuid */
+ 	public AudioEffect(UUID type, UUID uuid, int priority, int audioSession) {
+-		Descriptor d = dynamicsProcessingDescriptor();
+-		boolean typeOk = type.equals(EFFECT_TYPE_NULL) || type.equals(d.type);
+-		boolean uuidOk = uuid.equals(EFFECT_TYPE_NULL) || uuid.equals(d.uuid);
+-		if (!typeOk || !uuidOk || (type.equals(EFFECT_TYPE_NULL) && uuid.equals(EFFECT_TYPE_NULL)))
++		Descriptor d = null;
++		for (Descriptor known : queryEffects()) {
++			boolean typeOk = type.equals(EFFECT_TYPE_NULL) || type.equals(known.type);
++			boolean uuidOk = uuid.equals(EFFECT_TYPE_NULL) || uuid.equals(known.uuid);
++			if (typeOk && uuidOk)
++				d = known;
++		}
++		if (d == null || (type.equals(EFFECT_TYPE_NULL) && uuid.equals(EFFECT_TYPE_NULL)))
+ 			throw new IllegalArgumentException("Effect type: " + type + " not supported.");
+ 		mDescriptor = d;
++		mEngine = EffectEngine.create(d.type);
+ 		mSession = audioSession;
+ 		mInitialized = true;
+ 		synchronized (sSessions) {
+@@ -137,6 +143,33 @@ public class AudioEffect {
+ 		}
+ 	}
+ 
++	private EffectEngine mEngine; // null for Dynamics Processing
++	/* the session as native code knows it follows each change of its effects */
++	private void updateSession() {
++		if (mEngine == null)
++			return;
++		synchronized (sSessions) {
++			float[] params = null;
++			java.util.List<AudioEffect> effects = sSessions.get(mSession);
++			if (effects != null) {
++				for (AudioEffect e : effects) {
++					if (e.mEngine == null || !e.mEnabled)
++						continue;
++					if (params == null)
++						params = new float[EffectEngine.PARAM_COUNT];
++					synchronized (e) {
++						e.mEngine.addTo(params);
++					}
++				}
++			}
++			native_setSession(mSession, params);
++		}
++	}
++
++	private static native void native_setSession(int session, float[] params);
++	/** @hide the filters' memory of an AudioTrack */
++	public static native void native_freeState(long state);
++
+ 	/* the enabled effects of a session (the output mix, session 0, applies to all tracks), for AudioTrack */
+ 	/** @hide */
+ 	public static java.util.List<AudioEffect> enabledEffects(int audioSession) {
+@@ -167,7 +200,9 @@ public class AudioEffect {
+ 	}
+ 
+ 	public static Descriptor[] queryEffects() {
+-		return new Descriptor[] {dynamicsProcessingDescriptor()};
++		Descriptor[] all = java.util.Arrays.copyOf(EffectEngine.DESCRIPTORS, EffectEngine.DESCRIPTORS.length + 1);
++		all[all.length - 1] = dynamicsProcessingDescriptor();
++		return all;
+ 	}
+ 
+ 	/* AOSP isEffectTypeAvailable(): looks the type up in queryEffects() */
+@@ -190,6 +225,7 @@ public class AudioEffect {
+ 	public int setEnabled(boolean enable) throws IllegalStateException {
+ 		checkState("setEnabled()");
+ 		mEnabled = enable;
++		updateSession();
+ 		return SUCCESS;
+ 	}
+ 
+@@ -204,7 +240,10 @@ public class AudioEffect {
+ 			}
+ 		}
+ 		mInitialized = false;
++		boolean wasEnabled = mEnabled;
+ 		mEnabled = false;
++		if (wasEnabled)
++			updateSession();
+ 	}
+ 
+ 	private Descriptor mDescriptor;
+@@ -231,6 +270,17 @@ public class AudioEffect {
+ 	 * a parameter's value as it was set and answers a get with it */
+ 	public int setParameter(byte[] param, byte[] value) throws IllegalStateException {
+ 		checkState("setParameter()");
++		if (mEngine != null) {
++			if (param.length < 4)
++				return ERROR_BAD_VALUE;
++			synchronized (this) {
++				if (!mEngine.set(byteArrayToInt(param), param.length >= 8 ? byteArrayToInt(param, 4) : 0, ByteBuffer.wrap(value).order(ByteOrder.nativeOrder())))
++					return ERROR_BAD_VALUE;
++			}
++			if (mEnabled)
++				updateSession();
++			return SUCCESS;
++		}
+ 		synchronized (this) {
+ 			mParameters.put(java.nio.ByteBuffer.wrap(param.clone()), value.clone());
+ 		}
+@@ -260,9 +310,12 @@ public class AudioEffect {
+ 		checkState("getParameter()");
+ 		byte[] stored;
+ 		synchronized (this) {
+-			stored = mParameters.get(java.nio.ByteBuffer.wrap(param));
++			if (mEngine != null)
++				stored = param.length < 4 ? null : mEngine.get(byteArrayToInt(param), param.length >= 8 ? byteArrayToInt(param, 4) : 0);
++			else
++				stored = mParameters.get(java.nio.ByteBuffer.wrap(param));
+ 		}
+-		if (stored == null && param.length == 4 && byteArrayToInt(param) == 0x10)
++		if (stored == null && mEngine == null && param.length == 4 && byteArrayToInt(param) == 0x10)
+ 			stored = intToByteArray(2);
+ 		if (stored == null)
+ 			return ERROR_BAD_VALUE;
+diff --git a/src/api-impl/android/media/audiofx/BassBoost.java b/src/api-impl/android/media/audiofx/BassBoost.java
+index b8f563d..1995ff5 100644
+--- a/src/api-impl/android/media/audiofx/BassBoost.java
++++ b/src/api-impl/android/media/audiofx/BassBoost.java
+@@ -2,9 +2,7 @@
+ package android.media.audiofx;
+ import android.util.Log;
+ import java.util.StringTokenizer;
+-/* AOSP media/java/android/media/audiofx/BassBoost.java. ATL has no effect engines, so the constructor fails like
+- * AudioEffect's and no instance exists; the members are AOSP's, ending in AudioEffect's checkState() answer for an
+- * uninitialized effect. */
++/* AOSP media/java/android/media/audiofx/BassBoost.java. */
+ public class BassBoost extends AudioEffect {
+ 	private final static String TAG = "BassBoost";
+ 	public static final int PARAM_STRENGTH_SUPPORTED = 0;
+diff --git a/src/api-impl/android/media/audiofx/EffectEngine.java b/src/api-impl/android/media/audiofx/EffectEngine.java
+new file mode 100644
+index 0000000..4779471
+--- /dev/null
++++ b/src/api-impl/android/media/audiofx/EffectEngine.java
+@@ -0,0 +1,223 @@
++package android.media.audiofx;
++
++import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
++import java.nio.charset.StandardCharsets;
++import java.util.Arrays;
++import java.util.UUID;
++
++/* The parameters of one effect as AOSP's engines answer and check them (EffectBundle.cpp for the equalizer, bass boost
++ * and virtualizer, EffectLoudness.cpp for the loudness enhancer). What they add up to goes to native code for each
++ * session, see addTo() and audio_effects.c. */
++abstract class EffectEngine {
++	private static final int BANDS = 5;
++
++	/* the parts of native code's struct params */
++	static final int PARAM_BASS = BANDS;
++	static final int PARAM_WIDTH = BANDS + 1;
++	static final int PARAM_LOUDNESS = BANDS + 2;
++	static final int PARAM_COUNT = BANDS + 3;
++
++	static final AudioEffect.Descriptor[] DESCRIPTORS = {
++		descriptor(AudioEffect.EFFECT_TYPE_EQUALIZER, "ce772f20-847d-11df-bb17-0002a5d5c51b", "Equalizer"),
++		descriptor(AudioEffect.EFFECT_TYPE_BASS_BOOST, "8631f300-72e2-11df-b57e-0002a5d5c51b", "Dynamic Bass Boost"),
++		descriptor(AudioEffect.EFFECT_TYPE_VIRTUALIZER, "1d4033c0-8557-11df-9f2d-0002a5d5c51b", "Virtualizer"),
++		descriptor(AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER, "fa415329-2034-4bea-b5dc-5b381c8d1e2c", "Loudness Enhancer"),
++	};
++
++	private static AudioEffect.Descriptor descriptor(UUID type, String uuid, String name) {
++		return new AudioEffect.Descriptor(type.toString(), uuid, AudioEffect.EFFECT_INSERT, name, "Teacake");
++	}
++
++	static EffectEngine create(UUID type) {
++		if (type.equals(AudioEffect.EFFECT_TYPE_EQUALIZER))
++			return new Equalizer();
++		if (type.equals(AudioEffect.EFFECT_TYPE_BASS_BOOST))
++			return new Strength(PARAM_BASS, 15.f); // dB at full strength, as AOSP's highest boost
++		if (type.equals(AudioEffect.EFFECT_TYPE_VIRTUALIZER))
++			return new Strength(PARAM_WIDTH, 1.f);
++		if (type.equals(AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER))
++			return new Loudness();
++		return null;
++	}
++
++	/* a value, or null for a parameter that the engine does not have */
++	abstract byte[] get(int param, int argument);
++
++	/* false for a parameter or value that the engine refuses */
++	abstract boolean set(int param, int argument, ByteBuffer value);
++
++	abstract void addTo(float[] params);
++
++	static byte[] shorts(int... values) {
++		ByteBuffer b = ByteBuffer.allocate(values.length * 2).order(ByteOrder.nativeOrder());
++		for (int v : values)
++			b.putShort((short)v);
++		return b.array();
++	}
++
++	static byte[] ints(int... values) {
++		ByteBuffer b = ByteBuffer.allocate(values.length * 4).order(ByteOrder.nativeOrder());
++		for (int v : values)
++			b.putInt(v);
++		return b.array();
++	}
++
++	private static class Equalizer extends EffectEngine {
++		private static final int PRESET_CUSTOM = -1;
++		private static final int[] FREQUENCIES = {60, 230, 910, 3600, 14000}; // Hz
++		private static final int[][] FREQUENCY_RANGES = {{30000, 120000}, {120001, 460000}, {460001, 1800000}, {1800001, 7000000}, {7000001, 20000000}}; // mHz
++		private static final String[] PRESETS = {"Normal", "Classical", "Dance", "Flat", "Folk", "Heavy Metal", "Hip Hop", "Jazz", "Pop", "Rock"};
++		private static final int[][] PRESET_LEVELS = { // dB, EQNB_5BandSoftPresets
++			{3, 0, 0, 0, 3}, {5, 3, -2, 4, 4}, {6, 0, 2, 4, 1}, {0, 0, 0, 0, 0}, {3, 0, 0, 2, -1},
++			{4, 1, 9, 3, 0}, {5, 3, 0, 1, 3}, {4, 2, -2, 2, 5}, {-1, 2, 5, 1, -2}, {5, 3, -1, 3, 5},
++		};
++		private static final int MAX_LEVEL = 1500; // millibel
++
++		private final int[] mLevels = PRESET_LEVELS[0].clone();
++		private int mPreset = PRESET_CUSTOM;
++
++		@Override
++		byte[] get(int param, int argument) {
++			switch (param) {
++				case android.media.audiofx.Equalizer.PARAM_NUM_BANDS:
++					return shorts(BANDS);
++				case android.media.audiofx.Equalizer.PARAM_LEVEL_RANGE:
++					return shorts(-MAX_LEVEL, MAX_LEVEL);
++				case android.media.audiofx.Equalizer.PARAM_CURRENT_PRESET:
++					return shorts(mPreset);
++				case android.media.audiofx.Equalizer.PARAM_GET_NUM_OF_PRESETS:
++					return shorts(PRESETS.length);
++				case android.media.audiofx.Equalizer.PARAM_GET_PRESET_NAME:
++					if (argument < 0 || argument >= PRESETS.length)
++						return null;
++					return Arrays.copyOf(PRESETS[argument].getBytes(StandardCharsets.ISO_8859_1), android.media.audiofx.Equalizer.PARAM_STRING_SIZE_MAX);
++				case android.media.audiofx.Equalizer.PARAM_GET_BAND:
++					for (int i = 0; i < BANDS; i++)
++						if (argument >= FREQUENCY_RANGES[i][0] && argument <= FREQUENCY_RANGES[i][1])
++							return shorts(i);
++					return shorts(-1);
++				case android.media.audiofx.Equalizer.PARAM_PROPERTIES:
++					return shorts(mPreset, BANDS, mLevels[0] * 100, mLevels[1] * 100, mLevels[2] * 100, mLevels[3] * 100, mLevels[4] * 100);
++			}
++			if (argument < 0 || argument >= BANDS)
++				return null;
++			switch (param) {
++				case android.media.audiofx.Equalizer.PARAM_BAND_LEVEL:
++					return shorts(mLevels[argument] * 100);
++				case android.media.audiofx.Equalizer.PARAM_CENTER_FREQ:
++					return ints(FREQUENCIES[argument] * 1000);
++				case android.media.audiofx.Equalizer.PARAM_BAND_FREQ_RANGE:
++					return ints(FREQUENCY_RANGES[argument]);
++			}
++			return null;
++		}
++
++		@Override
++		boolean set(int param, int argument, ByteBuffer value) {
++			switch (param) {
++				case android.media.audiofx.Equalizer.PARAM_BAND_LEVEL:
++					return argument >= 0 && argument < BANDS && value.remaining() >= 2 && setLevel(argument, value.getShort());
++				case android.media.audiofx.Equalizer.PARAM_CURRENT_PRESET:
++					return value.remaining() >= 2 && setPreset(value.getShort());
++				case android.media.audiofx.Equalizer.PARAM_PROPERTIES:
++					if (value.remaining() < 4)
++						return false;
++					int preset = value.getShort();
++					if (preset >= PRESETS.length)
++						return false;
++					if (preset >= 0)
++						return setPreset(preset);
++					if (value.getShort() != BANDS || value.remaining() < BANDS * 2)
++						return false;
++					for (int i = 0; i < BANDS; i++)
++						if (!setLevel(i, value.getShort()))
++							return false;
++					return true;
++			}
++			return false;
++		}
++
++		/* AOSP keeps whole decibels */
++		private boolean setLevel(int band, int level) {
++			if (level < -MAX_LEVEL || level > MAX_LEVEL)
++				return false;
++			mLevels[band] = (level > 0 ? level + 50 : level - 50) / 100;
++			mPreset = PRESET_CUSTOM;
++			return true;
++		}
++
++		private boolean setPreset(int preset) {
++			if (preset < 0 || preset >= PRESETS.length)
++				return false;
++			System.arraycopy(PRESET_LEVELS[preset], 0, mLevels, 0, BANDS);
++			mPreset = preset;
++			return true;
++		}
++
++		@Override
++		void addTo(float[] params) {
++			for (int i = 0; i < BANDS; i++)
++				params[i] += mLevels[i];
++		}
++	}
++
++	/* bass boost and virtualizer: one strength from 0 to 1000 */
++	private static class Strength extends EffectEngine {
++		private final int mIndex;
++		private final float mFull;
++		private int mStrength;
++
++		Strength(int index, float full) {
++			mIndex = index;
++			mFull = full;
++		}
++
++		@Override
++		byte[] get(int param, int argument) {
++			if (param == BassBoost.PARAM_STRENGTH_SUPPORTED)
++				return ints(1);
++			if (param == BassBoost.PARAM_STRENGTH)
++				return shorts(mStrength);
++			return null;
++		}
++
++		@Override
++		boolean set(int param, int argument, ByteBuffer value) {
++			if (param != BassBoost.PARAM_STRENGTH || value.remaining() < 2)
++				return false;
++			int strength = value.getShort();
++			if (strength < 0 || strength > 1000)
++				return false;
++			mStrength = strength;
++			return true;
++		}
++
++		@Override
++		void addTo(float[] params) {
++			params[mIndex] += mStrength * mFull / 1000;
++		}
++	}
++
++	private static class Loudness extends EffectEngine {
++		private int mGain; // millibel
++
++		@Override
++		byte[] get(int param, int argument) {
++			return param == LoudnessEnhancer.PARAM_TARGET_GAIN_MB ? ints(mGain) : null;
++		}
++
++		@Override
++		boolean set(int param, int argument, ByteBuffer value) {
++			if (param != LoudnessEnhancer.PARAM_TARGET_GAIN_MB || value.remaining() < 4)
++				return false;
++			mGain = value.getInt();
++			return true;
++		}
++
++		@Override
++		void addTo(float[] params) {
++			params[PARAM_LOUDNESS] += Math.max(-9600, Math.min(mGain, 6000)) / 100.f;
++		}
++	}
++}
+diff --git a/src/api-impl/android/media/audiofx/Equalizer.java b/src/api-impl/android/media/audiofx/Equalizer.java
+index 4ab0667..3d5964f 100644
+--- a/src/api-impl/android/media/audiofx/Equalizer.java
++++ b/src/api-impl/android/media/audiofx/Equalizer.java
+@@ -2,9 +2,7 @@
+ package android.media.audiofx;
+ import android.util.Log;
+ import java.util.StringTokenizer;
+-/* AOSP media/java/android/media/audiofx/Equalizer.java. The constructor is an upstream ATL stub (Fossify Music Player) and
+- * does not fail, although ATL has no equalizer engine; such an instance is an uninitialized AudioEffect, so the
+- * members below, which are AOSP's, end in AudioEffect's checkState() answer (IllegalStateException). */
++/* AOSP media/java/android/media/audiofx/Equalizer.java */
+ public class Equalizer extends AudioEffect {
+ 	private final static String TAG = "Equalizer";
+ 	public static final int PARAM_NUM_BANDS = 0;
+@@ -16,7 +14,7 @@ public class Equalizer extends AudioEffect {
+ 	public static final int PARAM_CURRENT_PRESET = 6;
+ 	public static final int PARAM_GET_NUM_OF_PRESETS = 7;
+ 	public static final int PARAM_GET_PRESET_NAME = 8;
+-	private static final int PARAM_PROPERTIES = 9;
++	static final int PARAM_PROPERTIES = 9;
+ 	public static final int PARAM_STRING_SIZE_MAX = 32;
+ 	private short mNumBands = 0;
+ 	private int mNumPresets;
+@@ -24,8 +22,28 @@ public class Equalizer extends AudioEffect {
+ 	private OnParameterChangeListener mParamListener = null;
+ 	private BaseParameterListener mBaseParamListener = null;
+ 	private final Object mParamListenerLock = new Object();
+-	/* upstream ATL stub: see the class comment */
+-	public Equalizer(int priority, int audioSession) {}
++	public Equalizer(int priority, int audioSession)
++	throws IllegalStateException, IllegalArgumentException, UnsupportedOperationException, RuntimeException {
++		super(EFFECT_TYPE_EQUALIZER, EFFECT_TYPE_NULL, priority, audioSession);
++		if (audioSession == 0) {
++			Log.w(TAG, "WARNING: attaching an Equalizer to global output mix is deprecated!");
++		}
++		getNumberOfBands();
++		mNumPresets = (int)getNumberOfPresets();
++		if (mNumPresets != 0) {
++			mPresetNames = new String[mNumPresets];
++			byte[] value = new byte[PARAM_STRING_SIZE_MAX];
++			int[] param = new int[2];
++			param[0] = PARAM_GET_PRESET_NAME;
++			for (int i = 0; i < mNumPresets; i++) {
++				param[1] = i;
++				checkStatus(getParameter(param, value));
++				int length = 0;
++				while (value[length] != 0) length++;
++				mPresetNames[i] = new String(value, 0, length, java.nio.charset.StandardCharsets.ISO_8859_1);
++			}
++		}
++	}
+ 	public short getNumberOfBands()
+ 	throws IllegalStateException, IllegalArgumentException, UnsupportedOperationException {
+ 		if (mNumBands != 0) {
+diff --git a/src/api-impl/android/media/audiofx/LoudnessEnhancer.java b/src/api-impl/android/media/audiofx/LoudnessEnhancer.java
+index 9582723..171e36e 100644
+--- a/src/api-impl/android/media/audiofx/LoudnessEnhancer.java
++++ b/src/api-impl/android/media/audiofx/LoudnessEnhancer.java
+@@ -1,20 +1,71 @@
+ package android.media.audiofx;
+ 
+-/* AOSP media/java/android/media/audiofx/LoudnessEnhancer.java. ATL has no effect engines, so the
+- * constructor fails like AudioEffect's and no instance exists; the getters/setters are AOSP's
+- * checkState() answer for an uninitialized effect. */
++import android.util.Log;
++
++/* AOSP media/java/android/media/audiofx/LoudnessEnhancer.java */
+ public class LoudnessEnhancer extends AudioEffect {
++	private final static String TAG = "LoudnessEnhancer";
+ 	public static final int PARAM_TARGET_GAIN_MB = 0;
+ 
++	private OnParameterChangeListener mParamListener = null;
++	private final Object mParamListenerLock = new Object();
++
+ 	public LoudnessEnhancer(int audioSession) {
+-		super(EFFECT_TYPE_LOUDNESS_ENHANCER, EFFECT_TYPE_NULL, 0, audioSession);
++		this(0, audioSession);
++	}
++
++	/** @hide */
++	public LoudnessEnhancer(int priority, int audioSession) {
++		super(EFFECT_TYPE_LOUDNESS_ENHANCER, EFFECT_TYPE_NULL, priority, audioSession);
++		if (audioSession == 0) {
++			Log.w(TAG, "WARNING: attaching a LoudnessEnhancer to global output mix is deprecated!");
++		}
+ 	}
+ 
+ 	public void setTargetGain(int gainmB) {
+-		throw new IllegalStateException("setParameter() called on uninitialized AudioEffect.");
++		checkStatus(setParameter(PARAM_TARGET_GAIN_MB, gainmB));
+ 	}
+ 
+ 	public float getTargetGain() {
+-		throw new IllegalStateException("getParameter() called on uninitialized AudioEffect.");
++		int[] value = new int[1];
++		checkStatus(getParameter(PARAM_TARGET_GAIN_MB, value));
++		return value[0];
++	}
++
++	/** @hide */
++	public interface OnParameterChangeListener {
++		void onParameterChange(LoudnessEnhancer effect, int param, int value);
++	}
++
++	/** @hide */
++	public void setParameterListener(OnParameterChangeListener listener) {
++		synchronized (mParamListenerLock) {
++			mParamListener = listener;
++		}
++	}
++
++	/** @hide */
++	public static class Settings {
++		public int targetGainmB;
++
++		public Settings() {
++		}
++
++		@Override
++		public String toString() {
++			return "LoudnessEnhancer;targetGainmB=" + targetGainmB;
++		}
++	}
++
++	/** @hide */
++	public LoudnessEnhancer.Settings getProperties() {
++		Settings settings = new Settings();
++		settings.targetGainmB = (int)getTargetGain();
++		return settings;
++	}
++
++	/** @hide */
++	public void setProperties(LoudnessEnhancer.Settings settings) {
++		setTargetGain(settings.targetGainmB);
+ 	}
+ }
+diff --git a/src/api-impl/android/media/audiofx/Virtualizer.java b/src/api-impl/android/media/audiofx/Virtualizer.java
+index f1a3d3a..f0ef9ed 100644
+--- a/src/api-impl/android/media/audiofx/Virtualizer.java
++++ b/src/api-impl/android/media/audiofx/Virtualizer.java
+@@ -6,9 +6,7 @@ import android.util.Log;
+ import java.nio.ByteBuffer;
+ import java.nio.ByteOrder;
+ import java.util.StringTokenizer;
+-/* AOSP media/java/android/media/audiofx/Virtualizer.java. ATL has no effect engines, so the constructor fails like
+- * AudioEffect's and no instance exists; the members are AOSP's, ending in AudioEffect's checkState() answer for an
+- * uninitialized effect. */
++/* AOSP media/java/android/media/audiofx/Virtualizer.java. */
+ public class Virtualizer extends AudioEffect {
+ 	private final static String TAG = "Virtualizer";
+ 	private final static boolean DEBUG = false;
+diff --git a/src/api-impl/android/media/audiofx/Visualizer.java b/src/api-impl/android/media/audiofx/Visualizer.java
+index 0a13fa0..b8a55ce 100644
+--- a/src/api-impl/android/media/audiofx/Visualizer.java
++++ b/src/api-impl/android/media/audiofx/Visualizer.java
+@@ -1,11 +1,14 @@
+ package android.media.audiofx;
+ 
+-/* AOSP media/java/android/media/audiofx/Visualizer.java. ATL has no effect engines, so native_setup() finds no
+- * visualizer effect and the constructor throws as AOSP's does for a failed setup (error ERROR_BAD_VALUE, the
+- * code AudioEffect reports for an unknown type); no instance exists. */
++import android.os.Handler;
++import android.os.Looper;
++import android.util.Log;
++
++/* AOSP media/java/android/media/audiofx/Visualizer.java with the capture of frameworks/base/media/jni/audioeffect/
++ * Visualizer.cpp. It sees what the players of this app send to the device (audio_effects.c), for session 0 all of
++ * them: never the sound of other programs. */
+ public class Visualizer {
+ 	private static final String TAG = "Visualizer-JAVA";
+-	private OnServerDiedListener mServerDiedListener = null;
+ 
+ 	public static final int STATE_UNINITIALIZED = 0;
+ 	public static final int STATE_INITIALIZED = 1;
+@@ -26,114 +29,301 @@ public class Visualizer {
+ 	public static final int ERROR_NO_MEMORY = -6;
+ 	public static final int ERROR_DEAD_OBJECT = -7;
+ 
+-	/* AOSP Visualizer(int): result != SUCCESS and != ALREADY_EXISTS ends in the default branch of the switch */
++	private static final int CAPTURE_SIZE_MIN = 128; // VISUALIZER_CAPTURE_SIZE_MIN and _MAX
++	private static final int CAPTURE_SIZE_MAX = 1024;
++	private static final int CAPTURE_RATE_MAX = 20000; // mHz
++	private static final int DEFAULT_SAMPLING_RATE = 44100000; // mHz, until something plays
++
++	private final Object mStateLock = new Object();
++	private int mState = STATE_INITIALIZED;
++	private final int mSession;
++	private int mCaptureSize = CAPTURE_SIZE_MAX;
++	private int mScalingMode = SCALING_MODE_NORMALIZED;
++	private int mMeasurementMode = MEASUREMENT_MODE_NONE;
++	private OnServerDiedListener mServerDiedListener = null;
++
++	private final Handler mHandler;
++	private OnDataCaptureListener mCaptureListener;
++	private int mCaptureInterval; // ms
++	private boolean mCaptureWaveform;
++	private boolean mCaptureFft;
++	private final Runnable mCapture = this::capture;
++
+ 	public Visualizer(int audioSession) throws UnsupportedOperationException, RuntimeException {
+-		throw new RuntimeException("Cannot initialize Visualizer engine, error: " + ERROR_BAD_VALUE);
++		mSession = audioSession;
++		Looper looper = Looper.myLooper();
++		mHandler = new Handler(looper != null ? looper : Looper.getMainLooper());
+ 	}
+ 
+-	/* AOSP getCaptureSizeRange() is native (effect library constants VISUALIZER_CAPTURE_SIZE_MIN/MAX). The
+-	 * native source is not part of the checked-out AOSP tree; the values are those of
+-	 * hardware/libhardware/include/.../effect_visualizer.h as remembered (128..1024), unverified here */
+ 	public static int[] getCaptureSizeRange() {
+-		return new int[] {128, 1024};
++		return new int[] {CAPTURE_SIZE_MIN, CAPTURE_SIZE_MAX};
+ 	}
+ 
+-	/* AOSP getMaxCaptureRate() is native (android_media_Visualizer.cpp CAPTURE_RATE_MAX, milliHertz); value
+-	 * 20000 as remembered, not in the checked-out tree, unverified here */
+ 	public static int getMaxCaptureRate() {
+-		return 20000;
++		return CAPTURE_RATE_MAX;
++	}
++
++	public void release() {
++		synchronized (mStateLock) {
++			if (mState == STATE_ENABLED)
++				native_setCapturing(mSession, false);
++			mState = STATE_UNINITIALIZED;
++			mHandler.removeCallbacks(mCapture);
++			mCaptureListener = null;
++		}
+ 	}
+ 
+-	/* AOSP finalize(): native_finalize(); none exists */
+ 	@Override
+-	protected void finalize() {}
++	protected void finalize() {
++		release();
++	}
++
++	/* with mStateLock held */
++	private void checkInitialized(String method) {
++		if (mState == STATE_UNINITIALIZED)
++			throw new IllegalStateException(method + " called in wrong state: " + mState);
++	}
++
++	private void checkNotEnabled(String method) {
++		if (mState != STATE_INITIALIZED)
++			throw new IllegalStateException(method + " called in wrong state: " + mState);
++	}
++
++	public int setEnabled(boolean enabled) throws IllegalStateException {
++		synchronized (mStateLock) {
++			checkInitialized("setEnabled()");
++			if (enabled != (mState == STATE_ENABLED)) {
++				native_setCapturing(mSession, enabled);
++				mState = enabled ? STATE_ENABLED : STATE_INITIALIZED;
++				schedule();
++			}
++			return SUCCESS;
++		}
++	}
+ 
+-	/* AOSP getEnabled(): state is STATE_UNINITIALIZED */
+ 	public boolean getEnabled() {
+-		throw new IllegalStateException("getEnabled() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			checkInitialized("getEnabled()");
++			return mState == STATE_ENABLED;
++		}
++	}
++
++	public int setCaptureSize(int size) throws IllegalStateException {
++		synchronized (mStateLock) {
++			checkNotEnabled("setCaptureSize()");
++			if (size < CAPTURE_SIZE_MIN || size > CAPTURE_SIZE_MAX || Integer.bitCount(size) != 1)
++				return ERROR_BAD_VALUE;
++			mCaptureSize = size;
++			return SUCCESS;
++		}
+ 	}
+ 
+-	/* AOSP getCaptureSize()/setScalingMode()/getScalingMode()/setMeasurementMode()/getMeasurementMode()/
+-	 * getSamplingRate(): state is STATE_UNINITIALIZED */
+ 	public int getCaptureSize() throws IllegalStateException {
+-		throw new IllegalStateException("getCaptureSize() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			checkInitialized("getCaptureSize()");
++			return mCaptureSize;
++		}
+ 	}
+ 
+ 	public int setScalingMode(int mode) throws IllegalStateException {
+-		throw new IllegalStateException("setScalingMode() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			checkInitialized("setScalingMode()");
++			if (mode != SCALING_MODE_NORMALIZED && mode != SCALING_MODE_AS_PLAYED)
++				return ERROR_BAD_VALUE;
++			mScalingMode = mode;
++			return SUCCESS;
++		}
+ 	}
+ 
+ 	public int getScalingMode() throws IllegalStateException {
+-		throw new IllegalStateException("getScalingMode() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			checkInitialized("getScalingMode()");
++			return mScalingMode;
++		}
+ 	}
+ 
+ 	public int setMeasurementMode(int mode) throws IllegalStateException {
+-		throw new IllegalStateException("setMeasurementMode() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			checkInitialized("setMeasurementMode()");
++			if ((mode & ~MEASUREMENT_MODE_PEAK_RMS) != 0)
++				return ERROR_BAD_VALUE;
++			mMeasurementMode = mode;
++			return SUCCESS;
++		}
+ 	}
+ 
+ 	public int getMeasurementMode() throws IllegalStateException {
+-		throw new IllegalStateException("getMeasurementMode() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			checkInitialized("getMeasurementMode()");
++			return mMeasurementMode;
++		}
+ 	}
+ 
++	/* in millihertz */
+ 	public int getSamplingRate() throws IllegalStateException {
+-		throw new IllegalStateException("getSamplingRate() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			checkInitialized("getSamplingRate()");
++			int rate = native_rate(mSession);
++			return rate > 0 ? rate * 1000 : DEFAULT_SAMPLING_RATE;
++		}
+ 	}
+ 
+-	/* AOSP getWaveForm()/getFft(): state is not STATE_ENABLED */
+ 	public int getWaveForm(byte[] waveform) throws IllegalStateException {
+-		throw new IllegalStateException("getWaveForm() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			if (mState != STATE_ENABLED)
++				throw new IllegalStateException("getWaveForm() called in wrong state: " + mState);
++			if (waveform == null || waveform.length != mCaptureSize)
++				return ERROR_BAD_VALUE;
++			native_capture(mSession, waveform, mCaptureSize, mScalingMode == SCALING_MODE_NORMALIZED);
++			return SUCCESS;
++		}
+ 	}
+ 
+ 	public int getFft(byte[] fft) throws IllegalStateException {
+-		throw new IllegalStateException("getFft() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			if (mState != STATE_ENABLED)
++				throw new IllegalStateException("getFft() called in wrong state: " + mState);
++			if (fft == null || fft.length != mCaptureSize)
++				return ERROR_BAD_VALUE;
++			byte[] waveform = new byte[mCaptureSize];
++			native_capture(mSession, waveform, mCaptureSize, mScalingMode == SCALING_MODE_NORMALIZED);
++			transform(waveform, fft);
++			return SUCCESS;
++		}
++	}
++
++	/* AOSP Visualizer::doFft(): the real part of the first and of the middle frequency, then real and imaginary part of
++	 * the ones between. Its fixed point transform divides by the number of samples; the scale here is what is left of its
++	 * shifts, and like there a part that does not fit into a byte is halved until it does. */
++	private static void transform(byte[] waveform, byte[] fft) {
++		int n = waveform.length;
++		float[] re = new float[n], im = new float[n];
++		int bits = Integer.numberOfTrailingZeros(n);
++		for (int i = 0; i < n; i++)
++			re[Integer.reverse(i) >>> (32 - bits)] = ((waveform[i] & 0xff) - 128) * 8.f / n;
++		for (int size = 2; size <= n; size *= 2) {
++			for (int k = 0; k < size / 2; k++) {
++				double angle = -2 * Math.PI * k / size;
++				float c = (float)Math.cos(angle), s = (float)Math.sin(angle);
++				for (int a = k; a < n; a += size) {
++					int b = a + size / 2;
++					float x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c;
++					re[b] = re[a] - x;
++					im[b] = im[a] - y;
++					re[a] += x;
++					im[a] += y;
++				}
++			}
++		}
++		fft[0] = toByte(re[0]);
++		fft[1] = toByte(re[n / 2]);
++		for (int i = 1; i < n / 2; i++) {
++			fft[i * 2] = toByte(re[i]);
++			fft[i * 2 + 1] = toByte(im[i]);
++		}
++	}
++
++	private static byte toByte(float value) {
++		int v = Math.round(value);
++		while (v > 127 || v < -128)
++			v >>= 1;
++		return (byte)v;
+ 	}
+ 
+ 	public static final class MeasurementPeakRms {
+ 		public int mPeak;
+ 		public int mRms;
+-	
+-}
++	}
+ 
+-	/* AOSP getMeasurementPeakRms(): null check first, then the state check */
+ 	public int getMeasurementPeakRms(MeasurementPeakRms measurement) {
+ 		if (measurement == null) {
+-			android.util.Log.e(TAG, "Cannot store measurements in a null object");
++			Log.e(TAG, "Cannot store measurements in a null object");
+ 			return ERROR_BAD_VALUE;
+ 		}
+-		throw new IllegalStateException("getMeasurementPeakRms() called in wrong state: " + STATE_UNINITIALIZED);
++		synchronized (mStateLock) {
++			if (mState != STATE_ENABLED)
++				throw new IllegalStateException("getMeasurementPeakRms() called in wrong state: " + mState);
++			if ((mMeasurementMode & MEASUREMENT_MODE_PEAK_RMS) == 0)
++				return ERROR_INVALID_OPERATION;
++			int[] values = new int[2];
++			native_measure(mSession, values);
++			measurement.mPeak = values[0];
++			measurement.mRms = values[1];
++			return SUCCESS;
++		}
+ 	}
+ 
+-	public interface OnServerDiedListener {
+-		void onServerDied();
+-	}
++	public interface OnDataCaptureListener {
++		void onWaveFormDataCapture(Visualizer visualizer, byte[] waveform, int samplingRate);
+ 
+-	/* AOSP setServerDiedListener(): stores the listener, returns SUCCESS */
+-	public int setServerDiedListener(OnServerDiedListener listener) {
+-		mServerDiedListener = listener;
+-		return SUCCESS;
++		void onFftDataCapture(Visualizer visualizer, byte[] fft, int samplingRate);
+ 	}
+ 
+-	/* AOSP release(): frees the native engine; none exists */
+-	public void release() {}
+-
+-	/* AOSP setEnabled(): state is STATE_UNINITIALIZED */
+-	public int setEnabled(boolean enabled) throws IllegalStateException {
+-		throw new IllegalStateException("setEnabled() called in wrong state: " + STATE_UNINITIALIZED);
++	/* rate in millihertz */
++	public int setDataCaptureListener(OnDataCaptureListener listener, int rate, boolean waveform, boolean fft) {
++		synchronized (mStateLock) {
++			if (mState == STATE_UNINITIALIZED)
++				return ERROR_NO_INIT;
++			if (listener == null) { // AOSP: nothing is captured without a listener
++				waveform = false;
++				fft = false;
++			} else if (rate <= 0 || rate > CAPTURE_RATE_MAX) {
++				return ERROR_BAD_VALUE;
++			}
++			mCaptureListener = listener;
++			mCaptureInterval = rate > 0 ? 1000000 / rate : 0;
++			mCaptureWaveform = waveform;
++			mCaptureFft = fft;
++			schedule();
++			return SUCCESS;
++		}
+ 	}
+ 
+-	/* AOSP setCaptureSize(): state is STATE_UNINITIALIZED */
+-	public int setCaptureSize(int size) throws IllegalStateException {
+-		throw new IllegalStateException("setCaptureSize() called in wrong state: " + STATE_UNINITIALIZED);
++	/* with mStateLock held */
++	private void schedule() {
++		mHandler.removeCallbacks(mCapture);
++		if (mState == STATE_ENABLED && mCaptureListener != null && (mCaptureWaveform || mCaptureFft))
++			mHandler.postDelayed(mCapture, mCaptureInterval);
+ 	}
+ 
+-	/* AOSP setDataCaptureListener(): native_setPeriodicCapture() on an uninitialized effect fails with ERROR_NO_INIT */
+-	public int setDataCaptureListener(OnDataCaptureListener listener, int rate, boolean waveform, boolean fft) {
+-		return ERROR_NO_INIT;
++	private void capture() {
++		OnDataCaptureListener listener;
++		byte[] waveform, fft = null;
++		boolean wantsWaveform;
++		int rate;
++		synchronized (mStateLock) {
++			if (mState != STATE_ENABLED || mCaptureListener == null)
++				return;
++			schedule();
++			listener = mCaptureListener;
++			wantsWaveform = mCaptureWaveform;
++			waveform = new byte[mCaptureSize];
++			native_capture(mSession, waveform, mCaptureSize, mScalingMode == SCALING_MODE_NORMALIZED);
++			if (mCaptureFft) {
++				fft = new byte[mCaptureSize];
++				transform(waveform, fft);
++			}
++			rate = getSamplingRate();
++		}
++		if (wantsWaveform)
++			listener.onWaveFormDataCapture(this, waveform, rate);
++		if (fft != null)
++			listener.onFftDataCapture(this, fft, rate);
+ 	}
+ 
+-	public interface OnDataCaptureListener {
+-		void onWaveFormDataCapture(Visualizer visualizer, byte[] waveform, int samplingRate);
++	public interface OnServerDiedListener {
++		void onServerDied();
++	}
+ 
+-		void onFftDataCapture(Visualizer visualizer, byte[] fft, int samplingRate);
++	public int setServerDiedListener(OnServerDiedListener listener) {
++		synchronized (mStateLock) {
++			mServerDiedListener = listener;
++		}
++		return SUCCESS;
+ 	}
++
++	private static native void native_setCapturing(int session, boolean capturing);
++	private static native void native_capture(int session, byte[] waveform, int count, boolean normalized);
++	private static native void native_measure(int session, int[] peakAndRms);
++	private static native int native_rate(int session);
+ }
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 8c4fee9..c773fe6 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -1272,6 +1272,7 @@ srcs = [
+ 	'android/media/audiofx/AutomaticGainControl.java',
+ 	'android/media/audiofx/BassBoost.java',
+ 	'android/media/audiofx/DynamicsProcessing.java',
++	'android/media/audiofx/EffectEngine.java',
+ 	'android/media/audiofx/EnvironmentalReverb.java',
+ 	'android/media/audiofx/Equalizer.java',
+ 	'android/media/audiofx/LoudnessEnhancer.java',

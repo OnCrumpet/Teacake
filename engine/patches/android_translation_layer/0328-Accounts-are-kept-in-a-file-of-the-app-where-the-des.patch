@@ -5,10 +5,10 @@ Subject: [PATCH] Accounts are kept in a file of the app where the desktop has
  no Secret portal, instead of in the desktop's own secret store
 
 ---
- .../accounts/android_accounts_AccountManager.c     | 62 ++++++++++++++++++++++
- .../android_security_keystore_AndroidKeyStore.c    |  3 ++
- src/api-impl-jni/util.h                            |  2 +
- src/api-impl/android/atl/ATLSecrets.java           |  5 +-
+ .../android_accounts_AccountManager.c         | 62 +++++++++++++++++++
+ ...ndroid_security_keystore_AndroidKeyStore.c |  3 +
+ src/api-impl-jni/util.h                       |  2 +
+ src/api-impl/android/atl/ATLSecrets.java      |  5 +-
  4 files changed, 70 insertions(+), 2 deletions(-)
 
 diff --git a/src/api-impl-jni/accounts/android_accounts_AccountManager.c b/src/api-impl-jni/accounts/android_accounts_AccountManager.c
@@ -148,12 +148,12 @@ index ce0fea4..bf6edc7 100644
  	if (package_name)
  		(*env)->ReleaseStringUTFChars(env, package_name_jstr, package_name);
 diff --git a/src/api-impl-jni/util.h b/src/api-impl-jni/util.h
-index 84672bf..858272e 100644
+index 505c6e9..aa91508 100644
 --- a/src/api-impl-jni/util.h
 +++ b/src/api-impl-jni/util.h
-@@ -149,4 +149,6 @@ jobject intent_deserialize(JNIEnv *env, GVariant *variant);
-  * slot (a name for g_object_set_data()). NULL for none. */
- void atl_widget_set_css(GtkWidget *widget, const char *slot, const char *css);
+@@ -153,4 +153,6 @@ void atl_widget_set_css(GtkWidget *widget, const char *slot, const char *css);
+ 
+ int atl_text_slack(void); // android_text_Layout.c
  
 +void atl_prepare_secret_store(void); // android_accounts_AccountManager.c
 +

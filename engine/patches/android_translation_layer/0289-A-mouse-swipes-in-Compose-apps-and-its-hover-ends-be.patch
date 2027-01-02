@@ -1,0 +1,180 @@
+From f30be9f658dcf85413c5c0dd26dbcfbe69c63c72 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 13:11:41 +0000
+Subject: [PATCH] A mouse swipes in Compose apps, and its hover ends between
+ two events
+
+Compose lets only fingers scroll, turn pages and pull to refresh. A drag of the primary button that nothing in the
+page takes becomes that of a finger; text selection, sliders and clicks stay the mouse's.
+
+The end of the hover that an embedded view causes came from within the layout that Compose does while it handles an
+event, and Compose then stopped with "The ACTION_HOVER_EXIT event was not cleared" (Next Player, rarely).
+---
+ src/api-impl/android/view/MouseSwipe.java | 91 +++++++++++++++++++++++
+ src/api-impl/android/view/View.java       | 13 +++-
+ src/api-impl/android/view/ViewGroup.java  |  4 +-
+ src/api-impl/meson.build                  |  1 +
+ 4 files changed, 104 insertions(+), 5 deletions(-)
+ create mode 100644 src/api-impl/android/view/MouseSwipe.java
+
+diff --git a/src/api-impl/android/view/MouseSwipe.java b/src/api-impl/android/view/MouseSwipe.java
+new file mode 100644
+index 0000000..e9f77b0
+--- /dev/null
++++ b/src/api-impl/android/view/MouseSwipe.java
+@@ -0,0 +1,91 @@
++package android.view;
++
++import java.util.HashMap;
++
++/* Compose lets only fingers scroll lists, turn pages and pull to refresh: on Android hardly anybody has a mouse, and
++ * one has a wheel. Here most people have nothing else, and the wheel neither refreshes nor turns pages. So a drag of
++ * the primary button that nothing in a ComposeView takes becomes the same drag of a finger, from its start. Selecting
++ * text, sliders and whatever else knows the mouse take it before, and a click stays one of the mouse. */
++final class MouseSwipe {
++	private static final HashMap<Class<?>, Boolean> sCompose = new HashMap<>();
++
++	private static View sView;        // the ComposeView where the button is held, while it may become or is a finger
++	private static MotionEvent sDown; // until it is one
++
++	/* AndroidComposeView, by the methods of View that it overrides: most apps are built with other class names */
++	private static boolean isCompose(View view) {
++		Class<?> c = view.getClass();
++		if (c.getSuperclass() != ViewGroup.class)
++			return false;
++		Boolean known = sCompose.get(c);
++		if (known == null) {
++			try {
++				c.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
++				c.getDeclaredMethod("dispatchHoverEvent", MotionEvent.class);
++				c.getDeclaredMethod("onCheckIsTextEditor");
++				c.getDeclaredMethod("onProvideAutofillVirtualStructure", ViewStructure.class, int.class);
++				known = true;
++			} catch (NoSuchMethodException | NoClassDefFoundError e) {
++				known = false;
++			}
++			sCompose.put(c, known);
++		}
++		return known;
++	}
++
++	private static void forget() {
++		if (sDown != null)
++			sDown.recycle();
++		sDown = null;
++		sView = null;
++	}
++
++	private static boolean asFinger(View view, MotionEvent event) {
++		MotionEvent finger = MotionEvent.obtain(event);
++		finger.buttonState = 0;
++		finger.actionButton = 0;
++		finger.setSource(InputDevice.SOURCE_TOUCHSCREEN);
++		boolean handled = view.dispatchTouchEvent(finger);
++		finger.recycle();
++		return handled;
++	}
++
++	/* view.dispatchTouchEvent(event); the event is in the view's coordinates */
++	static boolean dispatch(ViewGroup parent, View view, MotionEvent event) {
++		int action = event.getActionMasked();
++		if (action == MotionEvent.ACTION_DOWN) {
++			forget();
++			if (event.getSource() == InputDevice.SOURCE_MOUSE && event.getButtonState() == MotionEvent.BUTTON_PRIMARY && isCompose(view)
++			    && view.embeddedViewAt(event.getX(), event.getY()) == null) {
++				sView = view;
++				sDown = MotionEvent.obtain(event);
++			}
++			return view.dispatchTouchEvent(event);
++		}
++		if (view != sView)
++			return view.dispatchTouchEvent(event);
++		boolean finger = sDown == null;
++		if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
++			forget();
++		if (finger)
++			return asFinger(view, event);
++		boolean handled = view.dispatchTouchEvent(event);
++		if (sView != view || sDown == null || action != MotionEvent.ACTION_MOVE)
++			return handled;
++		if (parent.disallowIntercept || event.getButtonState() != MotionEvent.BUTTON_PRIMARY) { // ComposeView: «anyMovementConsumed»
++			forget();
++			return handled;
++		}
++		int slop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
++		if (Math.hypot(event.getX() - sDown.getX(), event.getY() - sDown.getY()) <= slop)
++			return handled;
++		MotionEvent cancel = MotionEvent.obtainNoHistory(event), down = sDown;
++		cancel.setAction(MotionEvent.ACTION_CANCEL);
++		view.dispatchTouchEvent(cancel);
++		cancel.recycle();
++		sDown = null;
++		asFinger(view, down);
++		down.recycle();
++		return asFinger(view, event);
++	}
++}
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 3507c17..20c6979 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -6754,7 +6754,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
+ 	}
+ 
+ 	/* the view that a ComposeView hosts at this place; they are children of its AndroidViewsHandler */
+-	private View embeddedViewAt(float x, float y) {
++	View embeddedViewAt(float x, float y) {
+ 		ViewGroup group = (ViewGroup) this;
+ 		for (int i = group.getChildCount() - 1; i >= 0; i--) {
+ 			if (!(group.getChildAt(i) instanceof ViewGroup))
+@@ -6802,9 +6802,16 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
+ 
+ 	/* an embedded view was laid out */
+ 	private static void embeddedViewMoved(View view) {
++		if (isUnderHover(view))
++			view.post(() -> { // the ComposeView lays out its views while it handles an event, and cannot take another one in between
++				if (isUnderHover(view))
++					sHoveredHost.endHover();
++			});
++	}
++
++	private static boolean isUnderHover(View view) {
+ 		View host = sHoveredHost;
+-		if (view.getParent() instanceof View && ((View) view.getParent()).getParent() == host && host.embeddedViewAt(host.mLastHoverX, host.mLastHoverY) == view)
+-			host.endHover();
++		return host != null && view.getParent() instanceof View && ((View) view.getParent()).getParent() == host && host.embeddedViewAt(host.mLastHoverX, host.mLastHoverY) == view;
+ 	}
+ 
+ 	@Export
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index 3473053..5ade9a2 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -485,13 +485,13 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 		boolean handled;
+ 		if (child.hasIdentityMatrix()) {
+ 			event.offsetLocation(offsetX, offsetY);
+-			handled = child.dispatchTouchEvent(event);
++			handled = MouseSwipe.dispatch(this, child, event);
+ 			event.offsetLocation(-offsetX, -offsetY);
+ 		} else {
+ 			float[] coords = event.coords.clone();
+ 			event.offsetLocation(offsetX, offsetY);
+ 			event.transform(child.getInverseMatrix());
+-			handled = child.dispatchTouchEvent(event);
++			handled = MouseSwipe.dispatch(this, child, event);
+ 			event.coords = coords;
+ 		}
+ 
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 1e7d846..7db7ed9 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -2504,6 +2504,7 @@ srcs = [
+ 	'android/view/MenuInflater.java',
+ 	'android/view/MenuItem.java',
+ 	'android/view/MotionEvent.java',
++	'android/view/MouseSwipe.java',
+ 	'android/view/OnReceiveContentListener.java',
+ 	'android/view/OrientationEventListener.java',
+ 	'android/view/PixelCopy.java',

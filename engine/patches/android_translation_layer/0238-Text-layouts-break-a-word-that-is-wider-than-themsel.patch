@@ -1,0 +1,24 @@
+From d12f5ace7a779168ca935dff5416cfc37885cd46 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 12:44:50 +0000
+Subject: [PATCH] Text layouts break a word that is wider than themselves, as
+ TextView does; text that sizes itself fits its view
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl-jni/text/android_text_Layout.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 4202336..795e7f5 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -19,6 +19,7 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
+ 	pango_layout_set_text(layout, str ? str : "", -1);
+ 	g_free(str);
+ 	android_paint_apply_text_decoration(layout, android_paint);
++	pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR); // Android breaks a word that is wider than the layout
+ 	pango_layout_set_width(layout, width == -1 ? -1 : width * PANGO_SCALE);
+ 	return _INTPTR(layout);
+ }

@@ -1,0 +1,1675 @@
+From d563dda5e471d411e213fc97c93c0a97a2aaffd3 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Fri, 1 Jan 2027 01:14:33 +0000
+Subject: [PATCH] Animated GIF and WebP pictures, sizes and small versions of
+ photos without unpacking them, pages of file:///android_res/
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ meson.build                                   |   3 +-
+ .../graphics/android_atl_AnimatedImage.c      |  60 ++++
+ .../graphics/android_graphics_BitmapFactory.c | 147 ++++++--
+ .../widgets/android_webkit_WebView.c          |  30 +-
+ src/api-impl/android/atl/AnimatedImage.java   | 176 +++++++++
+ src/api-impl/android/atl/ImageHeader.java     | 147 ++++++++
+ .../android/content/res/AssetManager.java     |  21 +-
+ .../android/content/res/Resources.java        |  10 +-
+ .../android/graphics/BitmapFactory.java       |  21 ++
+ .../android/graphics/ImageDecoder.java        |  89 ++++-
+ src/api-impl/android/graphics/Movie.java      |  88 ++++-
+ .../drawable/AnimatedImageDrawable.java       | 335 ++++++++++++++++--
+ .../android/graphics/drawable/Drawable.java   |   5 +
+ src/api-impl/android/webkit/WebView.java      |  34 +-
+ src/api-impl/meson.build                      |   2 +
+ src/webext/atl_webext.c                       |   5 +
+ 16 files changed, 1071 insertions(+), 102 deletions(-)
+ create mode 100644 src/api-impl-jni/graphics/android_atl_AnimatedImage.c
+ create mode 100644 src/api-impl/android/atl/AnimatedImage.java
+ create mode 100644 src/api-impl/android/atl/ImageHeader.java
+
+diff --git a/meson.build b/meson.build
+index 995b4a7..97a0694 100644
+--- a/meson.build
++++ b/meson.build
+@@ -289,6 +289,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/graphics/NinePatchPaintable.c',
+                                                                   	'src/api-impl-jni/graphics/android_atl_CairoCanvas.c',
+                                                                   	'src/api-impl-jni/graphics/android_atl_GskCanvas.c',
++                                                                  	'src/api-impl-jni/graphics/android_atl_AnimatedImage.c',
+                                                                   	'src/api-impl-jni/graphics/android_graphics_Bitmap.c',
+                                                                   	'src/api-impl-jni/graphics/android_graphics_BitmapFactory.c',
+                                                                   	'src/api-impl-jni/graphics/android_graphics_Matrix.c',
+@@ -375,7 +376,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                         extra_deps,
+                                                                   	dependency('gtk4', version: '>=4.14'), dependency('gl'), dependency('egl'), dependency('wayland-client'), dependency('jni'),
+                                                                   	dependency('libportal'), dependency('libpipewire-0.3'), dependency('sqlite3'), dependency('libcrypto'), dependency('icu-i18n'), dependency('icu-uc'), dependency('libdrm'), libva_dep,
+-                                                                  	dependency('gudev-1.0'), dependency('libsecret-1'), dependency('fontconfig'), dependency('pangoft2'), dependency('libwebp'), dependency('libturbojpeg'),
++                                                                  	dependency('gudev-1.0'), dependency('libsecret-1'), dependency('fontconfig'), dependency('pangoft2'), dependency('libwebp'), dependency('libwebpdemux'), dependency('libturbojpeg'),
+                                                                         libart_dep, libc_bio_dep, wayland_protos_dep, upcalls_header
+                                                                   ],
+                                                                   link_with: [ libandroid_so ],
+diff --git a/src/api-impl-jni/graphics/android_atl_AnimatedImage.c b/src/api-impl-jni/graphics/android_atl_AnimatedImage.c
+new file mode 100644
+index 0000000..94cf1aa
+--- /dev/null
++++ b/src/api-impl-jni/graphics/android_atl_AnimatedImage.c
+@@ -0,0 +1,60 @@
++/* The frames of an animated WebP (android.atl.AnimatedImage) */
++#include <glib.h>
++#include <string.h>
++#include <webp/demux.h>
++
++#include "../defines.h"
++#include "../util.h"
++#include "../generated_headers/android_atl_AnimatedImage.h"
++
++struct animated_webp {
++	WebPAnimDecoder *decoder;
++	WebPAnimInfo info;
++	uint8_t data[];
++};
++
++JNIEXPORT jlong JNICALL Java_android_atl_AnimatedImage_native_1webp_1open(JNIEnv *env, jclass this_class, jbyteArray data, jintArray info)
++{
++	jsize length = (*env)->GetArrayLength(env, data);
++	struct animated_webp *webp = g_malloc(sizeof(struct animated_webp) + length);
++	(*env)->GetByteArrayRegion(env, data, 0, length, (jbyte *)webp->data);
++	WebPAnimDecoderOptions options;
++	WebPAnimDecoderOptionsInit(&options);
++	options.color_mode = MODE_BGRA; /* an int 0xAARRGGBB in memory */
++	WebPData webp_data = { .bytes = webp->data, .size = length };
++	webp->decoder = WebPAnimDecoderNew(&webp_data, &options);
++	if (!webp->decoder || !WebPAnimDecoderGetInfo(webp->decoder, &webp->info)) {
++		if (webp->decoder)
++			WebPAnimDecoderDelete(webp->decoder);
++		g_free(webp);
++		return 0;
++	}
++	jint values[4] = { webp->info.canvas_width, webp->info.canvas_height, webp->info.frame_count, webp->info.loop_count };
++	(*env)->SetIntArrayRegion(env, info, 0, 4, values);
++	return _INTPTR(webp);
++}
++
++/* the time at which the frame ends, -1 if there is none */
++JNIEXPORT jint JNICALL Java_android_atl_AnimatedImage_native_1webp_1next(JNIEnv *env, jclass this_class, jlong handle, jintArray pixels)
++{
++	struct animated_webp *webp = _PTR(handle);
++	uint8_t *frame;
++	int end;
++	if (!WebPAnimDecoderHasMoreFrames(webp->decoder) || !WebPAnimDecoderGetNext(webp->decoder, &frame, &end))
++		return -1;
++	(*env)->SetIntArrayRegion(env, pixels, 0, webp->info.canvas_width * webp->info.canvas_height, (jint *)frame);
++	return end;
++}
++
++JNIEXPORT void JNICALL Java_android_atl_AnimatedImage_native_1webp_1reset(JNIEnv *env, jclass this_class, jlong handle)
++{
++	struct animated_webp *webp = _PTR(handle);
++	WebPAnimDecoderReset(webp->decoder);
++}
++
++JNIEXPORT void JNICALL Java_android_atl_AnimatedImage_native_1webp_1free(JNIEnv *env, jclass this_class, jlong handle)
++{
++	struct animated_webp *webp = _PTR(handle);
++	WebPAnimDecoderDelete(webp->decoder);
++	g_free(webp);
++}
+diff --git a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
+index 95af49d..6257f65 100644
+--- a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
++++ b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
+@@ -2,6 +2,7 @@
+ #include <arpa/inet.h>
+ #include <dlfcn.h>
+ #include <string.h>
++#include <turbojpeg.h>
+ #include <webp/decode.h>
+ 
+ #include "../defines.h"
+@@ -246,6 +247,76 @@ static GdkTexture *decode_webp(GBytes *bytes, int sample)
+ 	return texture;
+ }
+ 
++/* A small version of a photo: libjpeg-turbo leaves out what an eighth, a quarter or half of the size does not need, which
++ * takes a fifth of the time of unpacking it all and scaling it down. NULL for anything else, also for CMYK. */
++static GdkTexture *decode_sampled_jpeg(GBytes *bytes, int factor)
++{
++	gsize size;
++	const guchar *data = g_bytes_get_data(bytes, &size);
++	if (size < 3 || data[0] != 0xFF || data[1] != 0xD8)
++		return NULL;
++	tjhandle handle = tjInitDecompress();
++	if (!handle)
++		return NULL;
++	GdkTexture *texture = NULL;
++	guchar *pixels = NULL;
++	int width, height, subsampling, colorspace;
++	int step = MIN(factor, 8);
++	tjscalingfactor scale = {1, step};
++	if (tjDecompressHeader3(handle, data, size, &width, &height, &subsampling, &colorspace) != 0 || colorspace == TJCS_CMYK || colorspace == TJCS_YCCK)
++		goto out;
++	width = TJSCALED(width, scale);
++	height = TJSCALED(height, scale);
++	gsize stride = (gsize)width * 3;
++	pixels = g_try_malloc(stride * height);
++	/* a cut-off file is a warning: what there is of it shows, as on Android */
++	if (!pixels || (tjDecompress2(handle, data, size, pixels, width, stride, height, TJPF_RGB, 0) != 0 && tjGetErrorCode(handle) != TJERR_WARNING))
++		goto out;
++	GBytes *decoded = g_bytes_new_take(g_steal_pointer(&pixels), stride * height);
++	if (factor > step) {
++		GdkPixbuf *pixbuf = gdk_pixbuf_new_from_bytes(decoded, GDK_COLORSPACE_RGB, FALSE, 8, width, height, stride);
++		GdkPixbuf *scaled = gdk_pixbuf_scale_simple(pixbuf, MAX(width * step / factor, 1), MAX(height * step / factor, 1), GDK_INTERP_BILINEAR);
++		if (scaled) {
++			texture = gdk_texture_new_for_pixbuf(scaled);
++			g_object_unref(scaled);
++		}
++		g_object_unref(pixbuf);
++	} else {
++		texture = gdk_memory_texture_new(width, height, GDK_MEMORY_R8G8B8, decoded, stride);
++	}
++	g_bytes_unref(decoded);
++out:
++	g_free(pixels);
++	tjDestroy(handle);
++	return texture;
++}
++
++/* Options.outMimeType */
++static const char *image_type(GBytes *bytes)
++{
++	gsize size;
++	const char *data = g_bytes_get_data(bytes, &size);
++	if (size < 12)
++		return NULL;
++	if (!memcmp(data, "\x89PNG", 4))
++		return "image/png";
++	if (!memcmp(data, "\xFF\xD8", 2))
++		return "image/jpeg";
++	if (!memcmp(data, "RIFF", 4) && !memcmp(data + 8, "WEBP", 4))
++		return "image/webp";
++	if (!memcmp(data, "GIF8", 4))
++		return "image/gif";
++	if (!memcmp(data, "BM", 2))
++		return "image/bmp";
++	if (!memcmp(data, "\0\0\1\0", 4))
++		return "image/x-ico";
++	if (!memcmp(data + 4, "ftypavif", 8) || !memcmp(data + 4, "ftypavis", 8))
++		return "image/avif";
++	if (!memcmp(data + 4, "ftyp", 4))
++		return "image/heif";
++	return NULL;
++}
++
+ JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeStream(JNIEnv *env, jclass, jobject is, jbyteArray storage, jobject outPadding, jobject opts, jobjectArray outNinePatchChunk)
+ {
+ 	GInputStream *stream = java_input_stream_new(env, is, storage);
+@@ -281,6 +352,8 @@ JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeStream(J
+ 		jobject alpha_8 = (*env)->GetStaticObjectField(env, config_class, (*env)->GetStaticFieldID(env, config_class, "ALPHA_8", "Landroid/graphics/Bitmap$Config;"));
+ 		jobject config = (*env)->GetObjectField(env, opts, (*env)->GetFieldID(env, opts_class, "inPreferredConfig", "Landroid/graphics/Bitmap$Config;"));
+ 		want_alpha = (*env)->IsSameObject(env, config, alpha_8);
++		const char *type = image_type(bytes);
++		(*env)->SetObjectField(env, opts, (*env)->GetFieldID(env, opts_class, "outMimeType", "Ljava/lang/String;"), type ? _JSTRING(type) : NULL);
+ 	}
+ 
+ 	if (outPadding && !bounds_only) // like AOSP, a decode of the bounds leaves the padding alone
+@@ -292,45 +365,57 @@ JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeStream(J
+ 		return _INTPTR(atl_texture_for_renderer(webp));
+ 	}
+ 
+-	/* GTK decodes PNG, JPEG and TIFF itself, in process. gdk-pixbuf may hand every image to a sandboxed
+-	 * loader process (glycin), which costs about a millisecond even for a small icon, and apps decode
+-	 * many of those while they inflate a layout. */
+-	if (sample <= 1 || want_alpha) {
+-		GdkTexture *texture = gdk_texture_new_from_bytes(bytes, NULL);
+-		if (texture && want_alpha && gdk_texture_get_format(texture) == GDK_MEMORY_G8) {
+-			int factor = 1;
+-			while (factor * 2 <= sample) // the same power of two as the subsampling below
+-				factor *= 2;
+-			GdkTexture *alpha = gray_to_alpha(texture, factor);
+-			g_object_unref(texture);
+-			g_bytes_unref(bytes);
+-			return _INTPTR(alpha);
+-		}
+-		if (texture && sample <= 1) {
++	int factor = 1;
++	while (factor * 2 <= sample) // round down to the nearest power of two, as AOSP's decoder does
++		factor *= 2;
++	if (factor > 1 && !want_alpha) {
++		GdkTexture *jpeg = decode_sampled_jpeg(bytes, factor);
++		if (jpeg) {
+ 			g_bytes_unref(bytes);
+-			return _INTPTR(atl_texture_for_renderer(texture));
++			return _INTPTR(atl_texture_for_renderer(jpeg));
+ 		}
+-		g_clear_object(&texture);
+ 	}
+ 
+-	GInputStream *memory_stream = g_memory_input_stream_new_from_bytes(bytes);
+-	g_bytes_unref(bytes);
+-	GError *error = NULL;
+-	GdkPixbuf *pixbuf = gdk_pixbuf_new_from_stream(memory_stream, NULL, &error);
+-	g_object_unref(memory_stream);
++	/* GTK decodes PNG, JPEG and TIFF itself, in process. gdk-pixbuf may hand every image to a sandboxed
++	 * loader process (glycin), which costs about a millisecond even for a small icon, and apps decode
++	 * many of those while they inflate a layout. */
++	GdkPixbuf *pixbuf = NULL;
++	GdkTexture *whole = gdk_texture_new_from_bytes(bytes, NULL);
++	if (whole && want_alpha && gdk_texture_get_format(whole) == GDK_MEMORY_G8) {
++		GdkTexture *alpha = gray_to_alpha(whole, factor);
++		g_object_unref(whole);
++		g_bytes_unref(bytes);
++		return _INTPTR(alpha);
++	}
++	if (whole && factor == 1) {
++		g_bytes_unref(bytes);
++		return _INTPTR(atl_texture_for_renderer(whole));
++	}
++	if (whole) {
++		G_GNUC_BEGIN_IGNORE_DEPRECATIONS
++		pixbuf = gdk_pixbuf_get_from_texture(whole);
++		G_GNUC_END_IGNORE_DEPRECATIONS
++		g_object_unref(whole);
++	}
+ 
+-	/* like AOSP's decoder (nullObjectReturn() in BitmapFactory.cpp): data that cannot be decoded
+-	 * logs a line and gives no bitmap, so decodeStream() returns null */
+ 	if (!pixbuf) {
+-		fprintf(stderr, "--- BitmapFactory: failed to decode image: %s\n", error ? error->message : "unknown error");
+-		g_clear_error(&error);
+-		return 0;
++		GInputStream *memory_stream = g_memory_input_stream_new_from_bytes(bytes);
++		GError *error = NULL;
++		pixbuf = gdk_pixbuf_new_from_stream(memory_stream, NULL, &error);
++		g_object_unref(memory_stream);
++
++		/* like AOSP's decoder (nullObjectReturn() in BitmapFactory.cpp): data that cannot be decoded
++		 * logs a line and gives no bitmap, so decodeStream() returns null */
++		if (!pixbuf) {
++			fprintf(stderr, "--- BitmapFactory: failed to decode image: %s\n", error ? error->message : "unknown error");
++			g_clear_error(&error);
++			g_bytes_unref(bytes);
++			return 0;
++		}
+ 	}
++	g_bytes_unref(bytes);
+ 
+-	if (sample > 1) {
+-		int factor = 1;
+-		while (factor * 2 <= sample) // round down to the nearest power of two, as AOSP's decoder does
+-			factor *= 2;
++	if (factor > 1) {
+ 		int width = gdk_pixbuf_get_width(pixbuf) / factor;
+ 		int height = gdk_pixbuf_get_height(pixbuf) / factor;
+ 		GdkPixbuf *scaled = gdk_pixbuf_scale_simple(pixbuf, width < 1 ? 1 : width, height < 1 ? 1 : height, GDK_INTERP_BILINEAR);
+diff --git a/src/api-impl-jni/widgets/android_webkit_WebView.c b/src/api-impl-jni/widgets/android_webkit_WebView.c
+index 78cf9aa..f63984b 100644
+--- a/src/api-impl-jni/widgets/android_webkit_WebView.c
++++ b/src/api-impl-jni/widgets/android_webkit_WebView.c
+@@ -42,7 +42,7 @@ static GtkWidget *web_view_wrapper(GtkWidget *web_view)
+ }
+ 
+ /* What an android-asset: URL's path names; its length goes to *size. android-asset:/// stands in for file:/// (see
+- * WebView.loadUrl()). Only file:///android_asset/ is backed by the APK. Anything else, e.g. an absolute path resolved
++ * WebView.loadUrl()). Only file:///android_asset/ and file:///android_res/ are backed by the APK. Anything else, e.g. an absolute path resolved
+  * against an asset base URL, is a local file, as on Android. A page names its assets with that absolute path too
+  * (<link href="/android_asset/style.css">). */
+ static GInputStream *asset_open(JNIEnv *env, jobject this, const char *path, goffset *size, gboolean *is_asset, GError **error)
+@@ -50,7 +50,27 @@ static GInputStream *asset_open(JNIEnv *env, jobject this, const char *path, gof
+ 	g_autofree gchar *asset_path = g_str_has_prefix(path, "/android_asset/") ? g_strconcat("/assets/", path + strlen("/android_asset/"), NULL) : NULL;
+ 	if (asset_path)
+ 		path = asset_path;
+-	*is_asset = g_str_has_prefix(path, "/assets/");
++	/* file:///android_res/raw/index.html (uapp) */
++	g_autofree gchar *resource_path = NULL;
++	if (g_str_has_prefix(path, "/android_res/")) {
++		jstring name = _JSTRING(path + strlen("/android_res/"));
++		jstring file = J__WebView__internalGetResourceFile(env, this, name);
++		if ((*env)->ExceptionCheck(env))
++			(*env)->ExceptionClear(env);
++		const char *chars = file ? (*env)->GetStringUTFChars(env, file, NULL) : NULL;
++		if (chars) {
++			resource_path = g_strconcat("/", chars, NULL);
++			(*env)->ReleaseStringUTFChars(env, file, chars);
++			(*env)->DeleteLocalRef(env, file);
++		}
++		(*env)->DeleteLocalRef(env, name);
++		if (!resource_path) {
++			g_set_error(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "resource not found: %s", path);
++			return NULL;
++		}
++		path = resource_path;
++	}
++	*is_asset = resource_path || g_str_has_prefix(path, "/assets/");
+ 	if (!*is_asset) {
+ 		g_autofree gchar *file_uri = g_strconcat("file://", path, NULL);
+ 		g_autoptr(GFile) file = g_file_new_for_uri(file_uri);
+@@ -1176,9 +1196,11 @@ static void main_frame_show(WebKitWebView *web_view, GBytes *response, const cha
+ 	}
+ 	gsize size;
+ 	const char *data = g_bytes_get_data(body, &size);
+-	if ((!mime_type || !strcmp(mime_type, "text/html")) && size && (!charset || !g_ascii_strcasecmp(charset, "utf-8")) && g_utf8_validate_len(data, size, NULL)) {
+-		g_autofree char *html = g_strndup(data, size);
++	if ((!mime_type || !strcmp(mime_type, "text/html")) && (!charset || !g_ascii_strcasecmp(charset, "utf-8")) && g_utf8_validate_len(data, size, NULL)) {
++		g_autofree char *html = g_strndup(data ? data : "", size);
+ 		webkit_web_view_load_alternate_html(web_view, html, uri, uri);
++	} else if (!size) { // WebKit refuses to load nothing and stays at the page before
++		webkit_web_view_load_plain_text(web_view, "");
+ 	} else {
+ 		webkit_web_view_load_bytes(web_view, body, mime_type ? mime_type : "text/html", charset, uri);
+ 	}
+diff --git a/src/api-impl/android/atl/AnimatedImage.java b/src/api-impl/android/atl/AnimatedImage.java
+new file mode 100644
+index 0000000..5165e05
+--- /dev/null
++++ b/src/api-impl/android/atl/AnimatedImage.java
+@@ -0,0 +1,176 @@
++package android.atl;
++
++import android.graphics.Movie;
++
++/** The frames of an animated GIF or WebP, one after the other. AnimatedImageDrawable shows them. */
++public abstract class AnimatedImage {
++	public static final int INFINITE = -1;
++	/* a larger picture (64 megapixels) stays a still */
++	private static final long MAX_PIXELS = 64L << 20;
++
++	protected int mWidth, mHeight, mCount, mRepeatCount;
++	protected int mNext = 0;
++	private int mDuration;
++
++	/** Whether these first bytes (30 at most are looked at) may belong to an animated image */
++	public static boolean mayBeAnimated(byte[] head, int length) {
++		if (length >= 6 && head[0] == 'G' && head[1] == 'I' && head[2] == 'F' && head[3] == '8')
++			return true;
++		/* the animation flag of an extended WebP's VP8X chunk */
++		return length >= 30 && head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F' && head[8] == 'W'
++		    && head[9] == 'E' && head[10] == 'B' && head[11] == 'P' && head[12] == 'V' && head[13] == 'P' && head[14] == '8'
++		    && head[15] == 'X' && (head[20] & 0x02) != 0;
++	}
++
++	/** null for a still or damaged image, or one of another format */
++	public static AnimatedImage decode(byte[] data) {
++		if (!mayBeAnimated(data, data.length))
++			return null;
++		AnimatedImage image = data[0] == 'G' ? Gif.open(data) : WebP.open(data);
++		return image != null && image.mCount > 1 && image.mWidth > 0 && image.mHeight > 0
++		        && (long)image.mWidth * image.mHeight <= MAX_PIXELS ? image : null;
++	}
++
++	/** The same for a stream, which is read to its end if it holds an animated image */
++	public static AnimatedImage decode(java.io.InputStream in) throws java.io.IOException {
++		byte[] buffer = new byte[30];
++		int length = 0, n;
++		while (length < buffer.length && (n = in.read(buffer, length, buffer.length - length)) > 0)
++			length += n;
++		if (!mayBeAnimated(buffer, length))
++			return null;
++		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(Math.max(8192, in.available() + length));
++		out.write(buffer, 0, length);
++		buffer = new byte[8192];
++		while ((n = in.read(buffer)) > 0)
++			out.write(buffer, 0, n);
++		return decode(out.toByteArray());
++	}
++
++	public int getWidth() {
++		return mWidth;
++	}
++
++	public int getHeight() {
++		return mHeight;
++	}
++
++	public String getMimeType() {
++		return this instanceof Gif ? "image/gif" : "image/webp";
++	}
++
++	public int getFrameCount() {
++		return mCount;
++	}
++
++	/** How often the frames come again after the first time, or INFINITE */
++	public int getRepeatCount() {
++		return mRepeatCount;
++	}
++
++	/** The next frame (after the last one the first), composed: ARGB, not premultiplied. Valid until the next call. */
++	public int[] next() {
++		if (mNext == mCount)
++			mNext = 0;
++		int[] pixels = compose(mNext);
++		int duration = duration(mNext);
++		/* as browsers do: 10 ms or less stand for "no time given" in old files */
++		mDuration = duration <= 10 ? 100 : duration;
++		mNext++;
++		return pixels;
++	}
++
++	/** Milliseconds for which the frame that next() returned last is shown */
++	public int getDuration() {
++		return mDuration;
++	}
++
++	/** next() gives the first frame again */
++	public void rewind() {
++		mNext = 0;
++	}
++
++	protected abstract int[] compose(int index);
++
++	protected abstract int duration(int index);
++
++	private static final class Gif extends AnimatedImage {
++		private Movie mMovie;
++
++		static Gif open(byte[] data) {
++			Movie movie = Movie.decodeForAnimation(data);
++			if (movie == null)
++				return null;
++			Gif gif = new Gif();
++			gif.mMovie = movie;
++			gif.mWidth = movie.width();
++			gif.mHeight = movie.height();
++			gif.mCount = movie.getFrameCount();
++			gif.mRepeatCount = movie.getRepeatCount();
++			return gif;
++		}
++
++		@Override
++		protected int[] compose(int index) {
++			return mMovie.composeFrame(index);
++		}
++
++		@Override
++		protected int duration(int index) {
++			return mMovie.getFrameDelay(index);
++		}
++	}
++
++	private static final class WebP extends AnimatedImage {
++		private long mNative;
++		private int[] mPixels;
++		private int mEnd; /* time at which the last frame ends */
++		private int mLast;
++
++		static WebP open(byte[] data) {
++			int[] info = new int[4];
++			long handle = native_webp_open(data, info);
++			if (handle == 0)
++				return null;
++			WebP webp = new WebP();
++			webp.mNative = handle;
++			webp.mWidth = info[0];
++			webp.mHeight = info[1];
++			webp.mCount = info[2];
++			webp.mRepeatCount = info[3] == 0 ? INFINITE : info[3] - 1; /* the file counts every showing */
++			return webp;
++		}
++
++		@Override
++		protected int[] compose(int index) {
++			if (mPixels == null)
++				mPixels = new int[mWidth * mHeight];
++			if (index == 0) {
++				native_webp_reset(mNative);
++				mEnd = 0;
++			}
++			int end = native_webp_next(mNative, mPixels); /* a damaged frame: the one before stays */
++			mLast = end >= 0 ? end - mEnd : 100;
++			if (end >= 0)
++				mEnd = end;
++			return mPixels;
++		}
++
++		@Override
++		protected int duration(int index) {
++			return mLast;
++		}
++
++		@Override
++		protected void finalize() {
++			if (mNative != 0)
++				native_webp_free(mNative);
++			mNative = 0;
++		}
++	}
++
++	private static native long native_webp_open(byte[] data, int[] info);
++	private static native int native_webp_next(long handle, int[] pixels);
++	private static native void native_webp_reset(long handle);
++	private static native void native_webp_free(long handle);
++}
+diff --git a/src/api-impl/android/atl/ImageHeader.java b/src/api-impl/android/atl/ImageHeader.java
+new file mode 100644
+index 0000000..adbd298
+--- /dev/null
++++ b/src/api-impl/android/atl/ImageHeader.java
+@@ -0,0 +1,147 @@
++package android.atl;
++
++import java.io.IOException;
++import java.io.InputStream;
++
++/** What the first bytes of an image file say about it. Apps ask for the size of each photo (inJustDecodeBounds) before
++ * they decode a small version of it; unpacking all of it for that took a tenth of a second and more. */
++public final class ImageHeader {
++	public int width, height;
++	public String mimeType;
++	public boolean opaque, gray;
++
++	private InputStream mIn;
++	private byte[] mRead = new byte[64];
++	private int mLength;
++
++	/** null if the file is of another format or unusual; what was read is then in read() */
++	public static ImageHeader read(InputStream in, java.io.ByteArrayOutputStream read) throws IOException {
++		ImageHeader header = new ImageHeader();
++		header.mIn = in;
++		boolean known;
++		try {
++			known = header.parse();
++		} catch (java.io.EOFException e) {
++			known = false;
++		}
++		read.write(header.mRead, 0, header.mLength);
++		return known && header.width > 0 && header.height > 0 ? header : null;
++	}
++
++	/* so many bytes of the file are in mRead afterwards */
++	private void need(int length) throws IOException {
++		if (length > mRead.length)
++			mRead = java.util.Arrays.copyOf(mRead, Math.max(length, mRead.length * 2));
++		while (mLength < length) {
++			int n = mIn.read(mRead, mLength, length - mLength);
++			if (n <= 0)
++				throw new java.io.EOFException();
++			mLength += n;
++		}
++	}
++
++	private int u8(int at) {
++		return mRead[at] & 0xFF;
++	}
++
++	private int be16(int at) {
++		return u8(at) << 8 | u8(at + 1);
++	}
++
++	private int be32(int at) {
++		return be16(at) << 16 | be16(at + 2);
++	}
++
++	private int le16(int at) {
++		return u8(at) | u8(at + 1) << 8;
++	}
++
++	private int le24(int at) {
++		return le16(at) | u8(at + 2) << 16;
++	}
++
++	private boolean parse() throws IOException {
++		need(12);
++		if (be32(0) == 0x89504E47 && be32(4) == 0x0D0A1A0A) { /* PNG: IHDR comes first */
++			need(26);
++			if (be32(12) != 0x49484452)
++				return false;
++			width = be32(16);
++			height = be32(20);
++			int type = u8(25);
++			opaque = type == 0 || type == 2; /* but for a tRNS chunk, which hardly any has */
++			gray = type == 0;
++			mimeType = "image/png";
++			return true;
++		}
++		if (be16(0) == 0xFFD8) {
++			mimeType = "image/jpeg";
++			opaque = true;
++			return parseJpeg();
++		}
++		if (be32(0) == 0x52494646 && be32(8) == 0x57454250) { /* RIFF....WEBP */
++			need(30);
++			mimeType = "image/webp";
++			switch (be32(12)) {
++				case 0x56503858: /* VP8X */
++					width = le24(24) + 1;
++					height = le24(27) + 1;
++					opaque = (u8(20) & 0x10) == 0;
++					return true;
++				case 0x56503820: /* "VP8 " */
++					if (u8(23) != 0x9D || u8(24) != 0x01 || u8(25) != 0x2A)
++						return false;
++					width = le16(26) & 0x3FFF;
++					height = le16(28) & 0x3FFF;
++					opaque = true;
++					return true;
++				case 0x5650384C: /* VP8L */
++					if (u8(20) != 0x2F)
++						return false;
++					width = ((u8(22) & 0x3F) << 8 | u8(21)) + 1;
++					height = ((u8(24) & 0x0F) << 10 | u8(23) << 2 | u8(22) >> 6) + 1;
++					opaque = (u8(24) & 0x10) == 0;
++					return true;
++				default:
++					return false;
++			}
++		}
++		if (be32(0) == 0x47494638) { /* GIF8 */
++			width = le16(6);
++			height = le16(8);
++			mimeType = "image/gif";
++			return true;
++		}
++		return false;
++	}
++
++	/* the segments up to the frame header, past EXIF data and thumbnails */
++	private boolean parseJpeg() throws IOException {
++		int at = 2;
++		while (at < 32 << 20) {
++			need(at + 4);
++			if (u8(at) != 0xFF)
++				return false;
++			int marker = u8(at + 1);
++			if (marker == 0xFF) { /* a fill byte */
++				at++;
++				continue;
++			}
++			if (marker == 0x01 || marker >= 0xD0 && marker <= 0xD8) {
++				at += 2;
++				continue;
++			}
++			if (marker == 0xD9 || marker == 0xDA)
++				return false;
++			if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
++				need(at + 10);
++				height = be16(at + 5);
++				width = be16(at + 7);
++				gray = u8(at + 9) == 1;
++				return true;
++			}
++			at += 2 + be16(at + 2);
++		}
++		return false;
++	}
++}
+diff --git a/src/api-impl/android/content/res/AssetManager.java b/src/api-impl/android/content/res/AssetManager.java
+index 71ce449..436a2ca 100644
+--- a/src/api-impl/android/content/res/AssetManager.java
++++ b/src/api-impl/android/content/res/AssetManager.java
+@@ -602,14 +602,20 @@ public final class AssetManager implements AutoCloseable {
+ 			mAsset = asset;
+ 			mLength = getAssetLength(asset);
+ 		}
++		/* a stream used after close() fails, it does not end the app */
++		private long open() throws IOException {
++			if (mAsset == 0)
++				throw new IOException("AssetInputStream is closed");
++			return mAsset;
++		}
+ 		public final int read() throws IOException {
+-			return readAssetChar(mAsset);
++			return readAssetChar(open());
+ 		}
+ 		public final boolean markSupported() {
+ 			return true;
+ 		}
+ 		public final int available() throws IOException {
+-			long len = getAssetRemainingLength(mAsset);
++			long len = getAssetRemainingLength(open());
+ 			return len > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int)len;
+ 		}
+ 		public final void close() throws IOException {
+@@ -622,19 +628,20 @@ public final class AssetManager implements AutoCloseable {
+ 			}
+ 		}
+ 		public final void mark(int readlimit) {
+-			mMarkPos = seekAsset(mAsset, 0, 0);
++			if (mAsset != 0)
++				mMarkPos = seekAsset(mAsset, 0, 0);
+ 		}
+ 		public final void reset() throws IOException {
+-			seekAsset(mAsset, mMarkPos, -1);
++			seekAsset(open(), mMarkPos, -1);
+ 		}
+ 		public final int read(byte[] b) throws IOException {
+-			return readAsset_internal(mAsset, b, 0, b.length);
++			return readAsset_internal(open(), b, 0, b.length);
+ 		}
+ 		public final int read(byte[] b, int off, int len) throws IOException {
+-			return readAsset_internal(mAsset, b, off, len);
++			return readAsset_internal(open(), b, off, len);
+ 		}
+ 		public final long skip(long n) throws IOException {
+-			long pos = seekAsset(mAsset, 0, 0);
++			long pos = seekAsset(open(), 0, 0);
+ 			if ((pos + n) > mLength) {
+ 				n = mLength - pos;
+ 			}
+diff --git a/src/api-impl/android/content/res/Resources.java b/src/api-impl/android/content/res/Resources.java
+index f17bffd..57a04f5 100644
+--- a/src/api-impl/android/content/res/Resources.java
++++ b/src/api-impl/android/content/res/Resources.java
+@@ -2545,7 +2545,15 @@ public class Resources {
+ 						InputStream is = mAssets.openNonAsset(
+ 						    value.assetCookie, file, AssetManager.ACCESS_STREAMING);
+ 						//                System.out.println("Opened file " + file + ": " + is);
+-						dr = Drawable.createFromResourceStream(this, value, is, file, null);
++						/* AOSP decodes each of these files with ImageDecoder, so a moving picture is an
++						 * AnimatedImageDrawable (Memetro) */
++						if (file.endsWith(".gif") || file.endsWith(".webp")) {
++							dr = android.graphics.ImageDecoder.decodeAnimatedResource(this, is, android.graphics.ImageDecoder.resourceDensity(value));
++							if (dr == null)
++								is.reset();
++						}
++						if (dr == null)
++							dr = Drawable.createFromResourceStream(this, value, is, file, null);
+ 						is.close();
+ 						//                System.out.println("Created stream: " + dr);
+ 					} catch (Exception e) {
+diff --git a/src/api-impl/android/graphics/BitmapFactory.java b/src/api-impl/android/graphics/BitmapFactory.java
+index c4a2590..5da44c4 100644
+--- a/src/api-impl/android/graphics/BitmapFactory.java
++++ b/src/api-impl/android/graphics/BitmapFactory.java
+@@ -596,6 +596,26 @@ public class BitmapFactory {
+ 			tempStorage = opts.inTempStorage;
+ 		if (tempStorage == null)
+ 			tempStorage = new byte[DECODE_BUFFER_SIZE];
++		if (opts != null && opts.inJustDecodeBounds) {
++			java.io.ByteArrayOutputStream read = new java.io.ByteArrayOutputStream();
++			try {
++				android.atl.ImageHeader header = android.atl.ImageHeader.read(is, read);
++				if (header != null) {
++					opts.outWidth = header.width;
++					opts.outHeight = header.height;
++					opts.outMimeType = header.mimeType;
++					opts.outConfig = opts.inPreferredConfig == Bitmap.Config.RGB_565 && header.opaque ? Bitmap.Config.RGB_565
++					    : opts.inPreferredConfig == Bitmap.Config.ALPHA_8 && header.gray ? Bitmap.Config.ALPHA_8 : Bitmap.Config.ARGB_8888;
++					return null;
++				}
++			} catch (java.io.IOException e) {
++				/* as below: no image */
++			}
++			is = new java.io.SequenceInputStream(new java.io.ByteArrayInputStream(read.toByteArray()), new java.io.FilterInputStream(is) {
++				@Override
++				public void close() {} /* the stream stays the app's */
++			});
++		}
+ 		/* the 9-patch chunk of a PNG goes with the Bitmap, as AOSP's decoder does (getNinePatchChunk()) */
+ 		final byte[][] ninePatchChunk = new byte[1][];
+ 		final long texture = nativeDecodeStream(is, tempStorage, outPadding, opts, ninePatchChunk);
+@@ -604,6 +624,7 @@ public class BitmapFactory {
+ 			if (opts != null) {
+ 				opts.outWidth = -1;
+ 				opts.outHeight = -1;
++				opts.outMimeType = null;
+ 			}
+ 			return null;
+ 		}
+diff --git a/src/api-impl/android/graphics/ImageDecoder.java b/src/api-impl/android/graphics/ImageDecoder.java
+index ad722da..937683d 100644
+--- a/src/api-impl/android/graphics/ImageDecoder.java
++++ b/src/api-impl/android/graphics/ImageDecoder.java
+@@ -44,6 +44,10 @@ public final class ImageDecoder implements AutoCloseable {
+ 	public static abstract class Source {
+ 		private Source() {}
+ 
++		/* of a resource: what its size refers to */
++		android.content.res.Resources mResources;
++		int mDensity = Bitmap.DENSITY_NONE;
++
+ 		abstract InputStream open() throws IOException;
+ 	}
+ 
+@@ -124,10 +128,10 @@ public final class ImageDecoder implements AutoCloseable {
+ 		}
+ 
+ 		/**
+-		 * Whether the image is animated. Only still images are decoded here.
++		 * Whether the image is animated.
+ 		 */
+ 		public boolean isAnimated() {
+-			return false;
++			return mDecoder.mAnimated;
+ 		}
+ 
+ 		/**
+@@ -202,6 +206,7 @@ public final class ImageDecoder implements AutoCloseable {
+ 	private final int mWidth;
+ 	private final int mHeight;
+ 	private final String mMimeType;
++	private boolean mAnimated;
+ 	private int mDesiredWidth;
+ 	private int mDesiredHeight;
+ 	private int mAllocator = ALLOCATOR_DEFAULT;
+@@ -250,7 +255,16 @@ public final class ImageDecoder implements AutoCloseable {
+ 
+ 	/** Create a new {@link Source Source} from a resource. */
+ 	public static Source createSource(final android.content.res.Resources res, final int resId) {
+-		return new StreamSource(() -> res.openRawResource(resId));
++		Source source = new StreamSource(() -> res.openRawResource(resId));
++		source.mResources = res;
++		try {
++			android.util.TypedValue value = new android.util.TypedValue();
++			res.getValue(resId, value, true);
++			source.mDensity = resourceDensity(value);
++		} catch (android.content.res.Resources.NotFoundException e) {
++			/* open() throws it */
++		}
++		return source;
+ 	}
+ 
+ 	/** Create a new {@link Source Source} from a {@link android.net.Uri}. */
+@@ -493,6 +507,7 @@ public final class ImageDecoder implements AutoCloseable {
+ 
+ 		ImageDecoder decoder = new ImageDecoder(decoded.getWidth(), decoded.getHeight(), opts.outMimeType);
+ 		if (listener != null) {
++			decoder.mAnimated = openAnimated(src) != null;
+ 			listener.onHeaderDecoded(decoder, new ImageInfo(decoder), src);
+ 		}
+ 		if (decoder.mDesiredWidth != decoder.mWidth || decoder.mDesiredHeight != decoder.mHeight) {
+@@ -531,15 +546,79 @@ public final class ImageDecoder implements AutoCloseable {
+ 		return decoded;
+ 	}
+ 
++	/** @hide the Bitmap density of a file that a resource names */
++	public static int resourceDensity(android.util.TypedValue value) {
++		if (value.density == android.util.TypedValue.DENSITY_DEFAULT)
++			return android.util.DisplayMetrics.DENSITY_DEFAULT;
++		return value.density == android.util.TypedValue.DENSITY_NONE ? Bitmap.DENSITY_NONE : value.density;
++	}
++
++	/* the frames of an animated image, null for a still */
++	private static android.atl.AnimatedImage openAnimated(Source src) throws IOException {
++		try (InputStream is = src.open()) {
++			return android.atl.AnimatedImage.decode(is);
++		}
++	}
++
+ 	public static Drawable decodeDrawable(Source src, OnHeaderDecodedListener listener) throws IOException {
+ 		if (listener == null) {
+ 			throw new IllegalArgumentException("listener cannot be null! "
+ 			                                   + "Use decodeDrawable(Source) to not have a listener");
+ 		}
+-		return new BitmapDrawable(decodeBitmapImpl(src, listener));
++		return decodeDrawableImpl(src, listener);
+ 	}
+ 
+ 	public static Drawable decodeDrawable(Source src) throws IOException {
+-		return new BitmapDrawable(decodeBitmapImpl(src, null));
++		return decodeDrawableImpl(src, null);
++	}
++
++	private static Drawable decodeDrawableImpl(Source src, OnHeaderDecodedListener listener) throws IOException {
++		android.atl.AnimatedImage image = openAnimated(src);
++		if (image == null) {
++			Bitmap bitmap = decodeBitmapImpl(src, listener);
++			if (src.mResources == null)
++				return new BitmapDrawable(bitmap);
++			bitmap.setDensity(src.mDensity);
++			return new BitmapDrawable(src.mResources, bitmap);
++		}
++		ImageDecoder decoder = new ImageDecoder(image.getWidth(), image.getHeight(), image.getMimeType());
++		decoder.mAnimated = true;
++		if (listener != null)
++			listener.onHeaderDecoded(decoder, new ImageInfo(decoder), src);
++		/* AOSP ImageDecoder.decodeDrawableImpl() */
++		if (decoder.mUnpremultipliedRequired)
++			throw new IllegalStateException("Cannot decode a Drawable with unpremultiplied pixels!");
++		if (decoder.mMutable)
++			throw new IllegalStateException("Cannot decode a mutable Drawable!");
++		int width = decoder.mDesiredWidth, height = decoder.mDesiredHeight;
++		Rect crop = decoder.mCropRect != null ? new Rect(decoder.mCropRect) : null;
++		checkSubset(width, height, crop);
++		android.graphics.Picture picture = null;
++		if (decoder.mPostProcessor != null) {
++			picture = new android.graphics.Picture();
++			decoder.mPostProcessor.onPostProcess(crop != null ? picture.beginRecording(crop.width(), crop.height())
++			                                                  : picture.beginRecording(width, height));
++			picture.endRecording();
++		}
++		return newAnimatedDrawable(image, width, height, crop, picture, src.mResources, src.mDensity);
++	}
++
++	private static Drawable newAnimatedDrawable(android.atl.AnimatedImage image, int width, int height, Rect crop, android.graphics.Picture picture,
++	                                            android.content.res.Resources res, int density) {
++		if (res != null && density != Bitmap.DENSITY_NONE) {
++			int target = res.getDisplayMetrics().densityDpi;
++			width = Bitmap.scaleFromDensity(width, density, target);
++			height = Bitmap.scaleFromDensity(height, density, target);
++			if (crop != null)
++				crop.set(Bitmap.scaleFromDensity(crop.left, density, target), Bitmap.scaleFromDensity(crop.top, density, target),
++				         Bitmap.scaleFromDensity(crop.right, density, target), Bitmap.scaleFromDensity(crop.bottom, density, target));
++		}
++		return new android.graphics.drawable.AnimatedImageDrawable(image, width, height, crop, picture);
++	}
++
++	/** @hide for Resources: an AnimatedImageDrawable, or null if the stream holds a still */
++	public static Drawable decodeAnimatedResource(android.content.res.Resources res, InputStream is, int density) throws IOException {
++		android.atl.AnimatedImage image = android.atl.AnimatedImage.decode(is);
++		return image != null ? newAnimatedDrawable(image, image.getWidth(), image.getHeight(), null, null, res, density) : null;
+ 	}
+ }
+diff --git a/src/api-impl/android/graphics/Movie.java b/src/api-impl/android/graphics/Movie.java
+index dcae241..42f78a8 100644
+--- a/src/api-impl/android/graphics/Movie.java
++++ b/src/api-impl/android/graphics/Movie.java
+@@ -32,10 +32,14 @@ import java.io.InputStream;
+  */
+ @Deprecated
+ public class Movie {
++	private static final long MAX_PIXELS = 64L << 20;
++
+ 	private static final class Frame {
+ 		int left, top, width, height;
+ 		int[] colors; /* the colour table of the frame, ARGB; null: none */
+-		byte[] pixels; /* width * height indices into the table, rows in image order */
++		byte[] file; /* the GIF */
++		int data; /* where the compressed data lie in it: the code size, then blocks */
++		boolean interlaced;
+ 		int delay; /* milliseconds */
+ 		boolean transparent;
+ 		int transparentIndex = -1;
+@@ -43,7 +47,7 @@ public class Movie {
+ 	}
+ 
+ 	private final int mWidth, mHeight;
+-	private final int mBackground; /* ARGB of the logical screen's background colour, 0: none */
++	private int mBackground; /* ARGB of the logical screen's background colour, 0: none */
+ 	private final Frame[] mFrames;
+ 	private final int mDuration;
+ 	private int mCurrTime = 0; /* AOSP: fCurrTime */
+@@ -52,6 +56,7 @@ public class Movie {
+ 	private int[] mCanvas; /* the composed image */
+ 	private int[] mBackup; /* for "restore to previous" */
+ 	private int mPaintingColor;
++	private int mRepeatCount = 0;
+ 	private Bitmap mBitmap;
+ 
+ 	private Movie(int width, int height, int background, Frame[] frames) {
+@@ -108,6 +113,36 @@ public class Movie {
+ 		return true;
+ 	}
+ 
++	/** @hide for android.atl.AnimatedImage: as Skia's GIF codec, which leaves the background transparent. null if the file is damaged */
++	public static Movie decodeForAnimation(byte[] data) {
++		Movie movie = decodeByteArray(data, 0, data.length);
++		if (movie != null)
++			movie.mBackground = 0;
++		return movie;
++	}
++
++	/** @hide */
++	public int getFrameCount() {
++		return mFrames.length;
++	}
++
++	/** @hide milliseconds */
++	public int getFrameDelay(int index) {
++		return mFrames[index].delay;
++	}
++
++	/** @hide how often the file wants to be shown again after the first time, -1: without end */
++	public int getRepeatCount() {
++		return mRepeatCount;
++	}
++
++	/** @hide the composed image, ARGB, valid until the next call */
++	public int[] composeFrame(int index) {
++		mCurrIndex = index;
++		compose();
++		return mCanvas;
++	}
++
+ 	/** Draw the movie at (x, y), with the paint, if any */
+ 	public void draw(Canvas canvas, float x, float y, Paint paint) {
+ 		Bitmap bitmap = getBitmap();
+@@ -192,11 +227,12 @@ public class Movie {
+ 	private void drawFrame(Frame f) {
+ 		if (f.colors == null)
+ 			return;
++		byte[] pixels = pixels(f);
+ 		int w = Math.min(f.width, mWidth - f.left);
+ 		int h = Math.min(f.height, mHeight - f.top);
+ 		for (int y = 0; y < h; y++) {
+ 			for (int x = 0; x < w; x++) {
+-				int index = f.pixels[y * f.width + x] & 0xFF;
++				int index = pixels[y * f.width + x] & 0xFF;
+ 				if (index != f.transparentIndex && index < f.colors.length)
+ 					mCanvas[(f.top + y) * mWidth + f.left + x] = f.colors[index];
+ 			}
+@@ -269,6 +305,7 @@ public class Movie {
+ 		/* the graphic control extension applies to the next image */
+ 		int delay = 0, disposal = 0, transparentIndex = -1;
+ 		boolean transparent = false;
++		int repeat = 0;
+ 		while (p < end) {
+ 			int block = d[p++] & 0xFF;
+ 			if (block == 0x3B) /* trailer */
+@@ -282,6 +319,12 @@ public class Movie {
+ 					delay = u16(d, p + 2) * 10;
+ 					transparentIndex = transparent ? d[p + 4] & 0xFF : -1;
+ 				}
++				/* how often to show it again, 0: without end */
++				if (label == 0xFF && (d[p] & 0xFF) == 11 && new String(d, p + 1, 11, java.nio.charset.StandardCharsets.ISO_8859_1).matches("NETSCAPE2\\.0|ANIMEXTS1\\.0")
++				    && (d[p + 12] & 0xFF) == 3 && d[p + 13] == 1) {
++					int count = u16(d, p + 14);
++					repeat = count == 0 ? -1 : count;
++				}
+ 				while (p < end && d[p] != 0) /* sub-blocks */
+ 					p += (d[p] & 0xFF) + 1;
+ 				p++;
+@@ -299,17 +342,14 @@ public class Movie {
+ 					f.colors = colorTable(d, p, size);
+ 					p += size * 3;
+ 				}
+-				int minCode = d[p++] & 0xFF;
+-				ByteArrayOutputStream data = new ByteArrayOutputStream();
+-				while (p < end && d[p] != 0) {
+-					int n = d[p] & 0xFF;
+-					data.write(d, p + 1, Math.min(n, end - p - 1));
+-					p += n + 1;
+-				}
++				f.file = d;
++				f.data = p++;
++				f.interlaced = (iflags & 0x40) != 0;
++				if ((long)f.width * f.height > MAX_PIXELS)
++					return null;
++				while (p < end && d[p] != 0)
++					p += (d[p] & 0xFF) + 1;
+ 				p++;
+-				f.pixels = lzw(data.toByteArray(), minCode, f.width * f.height);
+-				if ((iflags & 0x40) != 0)
+-					f.pixels = deinterlace(f.pixels, f.width, f.height);
+ 				f.delay = delay;
+ 				f.disposal = disposal;
+ 				f.transparent = transparent;
+@@ -323,12 +363,30 @@ public class Movie {
+ 				return null;
+ 			}
+ 		}
+-		if (frames.isEmpty() || width <= 0 || height <= 0)
++		if (frames.isEmpty() || width <= 0 || height <= 0 || (long)width * height > MAX_PIXELS)
+ 			return null;
+ 		int background = 0;
+ 		if (global != null && backgroundIndex < global.length)
+ 			background = global[backgroundIndex];
+-		return new Movie(width, height, background, frames.toArray(new Frame[0]));
++		Movie movie = new Movie(width, height, background, frames.toArray(new Frame[0]));
++		movie.mRepeatCount = repeat;
++		return movie;
++	}
++
++	/* width * height indices into the colour table, rows in image order. Unpacked for each drawing: kept, the frames
++	 * of a long animation take many times the size of the file */
++	private static byte[] pixels(Frame f) {
++		byte[] d = f.file;
++		int p = f.data;
++		int minCode = d[p++] & 0xFF;
++		ByteArrayOutputStream data = new ByteArrayOutputStream();
++		while (p < d.length && d[p] != 0) {
++			int n = d[p] & 0xFF;
++			data.write(d, p + 1, Math.min(n, d.length - p - 1));
++			p += n + 1;
++		}
++		byte[] pixels = lzw(data.toByteArray(), minCode, f.width * f.height);
++		return f.interlaced ? deinterlace(pixels, f.width, f.height) : pixels;
+ 	}
+ 
+ 	private static byte[] lzw(byte[] in, int minCode, int count) {
+diff --git a/src/api-impl/android/graphics/drawable/AnimatedImageDrawable.java b/src/api-impl/android/graphics/drawable/AnimatedImageDrawable.java
+index e3c0aec..5280a6c 100644
+--- a/src/api-impl/android/graphics/drawable/AnimatedImageDrawable.java
++++ b/src/api-impl/android/graphics/drawable/AnimatedImageDrawable.java
+@@ -1,13 +1,33 @@
+ package android.graphics.drawable;
+ 
++import android.atl.AnimatedImage;
++import android.content.res.Resources;
++import android.content.res.TypedArray;
++import android.graphics.Bitmap;
+ import android.graphics.Canvas;
+ import android.graphics.ColorFilter;
++import android.graphics.ImageDecoder;
++import android.graphics.Paint;
++import android.graphics.Picture;
+ import android.graphics.PixelFormat;
++import android.graphics.Rect;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.SystemClock;
++import android.util.AttributeSet;
++import android.view.View;
++import com.android.internal.R;
++import java.io.IOException;
+ import java.util.ArrayList;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import org.xmlpull.v1.XmlPullParser;
++import org.xmlpull.v1.XmlPullParserException;
+ 
+-/* AOSP android.graphics.drawable.AnimatedImageDrawable. AOSP's ImageDecoder makes one for an animated GIF, WebP or
+- * HEIF; ATL's ImageDecoder decodes every image as a still (ImageInfo.isAnimated() is false), so the only
+- * AnimatedImageDrawable is the empty one of the public constructor, which behaves as AOSP's empty one. */
++/* AOSP android.graphics.drawable.AnimatedImageDrawable: what ImageDecoder makes of an animated GIF or WebP
++ * (android.atl.AnimatedImage). The one of the public constructor is empty until inflate(). As in AOSP the animation
++ * starts with start() and only goes on while it is drawn. The next frame is composed ahead on a thread of its own, so
++ * a large picture does not hold up the app. */
+ public class AnimatedImageDrawable extends Drawable implements Animatable2 {
+ 
+ 	public static final int REPEAT_INFINITE = -1;
+@@ -15,17 +35,179 @@ public class AnimatedImageDrawable extends Drawable implements Animatable2 {
+ 	public static final int LOOP_INFINITE = REPEAT_INFINITE;
+ 	private static final int REPEAT_UNDEFINED = -2;
+ 
++	private static final ExecutorService sDecoder = Executors.newSingleThreadExecutor(runnable -> {
++		Thread thread = new Thread(runnable, "AnimatedImageThread");
++		thread.setDaemon(true);
++		return thread;
++	});
++
++	private AnimatedImage mImage; /* null: empty */
++	private int mIntrinsicWidth, mIntrinsicHeight;
++	private Rect mSource; /* the cropped part of the image, null: all */
++	private Picture mPostProcessed; /* drawn over each frame */
++	private Bitmap mResult, mComposed; /* mResult is made of mComposed */
++	private final Paint mPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
++
++	private Bitmap mShown; /* the frame mIndex */
++	private int mIndex;
++	private int mDuration;
++	private Bitmap mNext; /* the one after it, once mNextReady */
++	private int mNextDuration;
++	private boolean mNextReady;
++	private boolean mNextAsked;
++	private boolean mWaiting; /* the time for the next frame has come before the frame */
++	private int mGeneration; /* counts the restarts: a frame asked for before one is of no use */
++
++	private boolean mStarting;
++	private boolean mRunning;
++	private long mFrameEnd;
++	private int mRepeated;
+ 	private int mRepeatCount = REPEAT_UNDEFINED;
+-	private int mAlpha = 255;
+-	private ColorFilter mColorFilter;
++	private boolean mAutoMirrored;
++	private Handler mHandler;
++	private final Runnable mRunnable = this::invalidateSelf;
+ 	private ArrayList<Animatable2.AnimationCallback> mAnimationCallbacks = null;
+ 
+ 	public AnimatedImageDrawable() {}
+ 
++	/** @hide width, height: the size asked for; crop: a part of that, or null */
++	public AnimatedImageDrawable(AnimatedImage image, int width, int height, Rect crop, Picture postProcessed) {
++		mImage = image;
++		mIntrinsicWidth = width;
++		mIntrinsicHeight = height;
++		if (crop != null) {
++			float sx = (float)image.getWidth() / width, sy = (float)image.getHeight() / height;
++			mSource = new Rect(Math.round(crop.left * sx), Math.round(crop.top * sy), Math.round(crop.right * sx), Math.round(crop.bottom * sy));
++			mIntrinsicWidth = crop.width();
++			mIntrinsicHeight = crop.height();
++		}
++		mPostProcessed = postProcessed;
++		mShown = Bitmap.createBitmap(image.getWidth(), image.getHeight(), Bitmap.Config.ARGB_8888);
++		showFirst();
++	}
++
++	private static void fill(Bitmap bitmap, AnimatedImage image) {
++		int width = image.getWidth();
++		bitmap.setPixels(image.next(), 0, width, 0, 0, width, image.getHeight());
++	}
++
++	private void showFirst() {
++		synchronized (mImage) {
++			mGeneration++;
++			mImage.rewind();
++			fill(mShown, mImage);
++			mDuration = mImage.getDuration();
++		}
++		mIndex = 0;
++		mComposed = null;
++		mNextReady = mNextAsked = false;
++	}
++
++	private void askForNext() {
++		if (mNextAsked)
++			return;
++		mNextAsked = true;
++		mNextReady = false;
++		final int generation = mGeneration;
++		final Bitmap target = mNext != null ? mNext : Bitmap.createBitmap(mImage.getWidth(), mImage.getHeight(), Bitmap.Config.ARGB_8888);
++		mNext = null;
++		sDecoder.execute(() -> {
++			final int duration;
++			synchronized (mImage) {
++				if (generation != mGeneration)
++					return;
++				fill(target, mImage);
++				duration = mImage.getDuration();
++			}
++			getHandler().post(() -> {
++				if (generation != mGeneration)
++					return;
++				mNext = target;
++				mNextDuration = duration;
++				mNextReady = true;
++				if (mWaiting) {
++					mWaiting = false;
++					invalidateSelf();
++				}
++			});
++		});
++	}
++
++	/* the frame for this moment becomes mShown */
++	private void advance(long now) {
++		if (mStarting) {
++			mStarting = false;
++			if (mIndex != 0)
++				showFirst();
++			mRepeated = 0;
++			mFrameEnd = now + mDuration;
++			postOnAnimationStart();
++		} else if (now >= mFrameEnd) {
++			boolean last = mIndex == mImage.getFrameCount() - 1;
++			int repeats = getRepeatCount();
++			if (last && repeats != REPEAT_INFINITE && mRepeated >= repeats) {
++				mRunning = false;
++				postOnAnimationEnd();
++				return;
++			}
++			if (!mNextReady) {
++				askForNext();
++				mWaiting = true;
++				return;
++			}
++			Bitmap old = mShown;
++			mShown = mNext;
++			mComposed = null;
++			mNext = old;
++			mNextReady = mNextAsked = false;
++			mDuration = mNextDuration;
++			if (last) {
++				mIndex = 0;
++				mRepeated++;
++			} else {
++				mIndex++;
++			}
++			/* keep to the rhythm, but don't catch up on frames that were not drawn */
++			mFrameEnd = Math.max(mFrameEnd + mDuration, now + 1);
++			if (mFrameEnd < now + mDuration / 2)
++				mFrameEnd = now + mDuration;
++		}
++		askForNext();
++		unscheduleSelf(mRunnable);
++		scheduleSelf(mRunnable, mFrameEnd);
++	}
++
++	@Override
++	public void draw(Canvas canvas) {
++		if (mImage == null)
++			throw new IllegalStateException("called draw on empty AnimatedImageDrawable");
++		if (mRunning)
++			advance(SystemClock.uptimeMillis());
++		Rect bounds = getBounds();
++		boolean mirror = mAutoMirrored && getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
++		int count = canvas.save();
++		if (mirror)
++			canvas.scale(-1, 1, bounds.exactCenterX(), 0);
++		if (mPostProcessed == null) {
++			canvas.drawBitmap(mShown, mSource, bounds, mPaint);
++		} else {
++			/* the post processor may erase parts of the picture, so it gets a picture of its own to draw on */
++			Rect whole = new Rect(0, 0, mPostProcessed.getWidth(), mPostProcessed.getHeight());
++			if (mComposed != mShown) {
++				mResult = Bitmap.createBitmap(whole.width(), whole.height(), Bitmap.Config.ARGB_8888);
++				Canvas result = new Canvas(mResult);
++				result.drawBitmap(mShown, mSource, whole, new Paint(Paint.FILTER_BITMAP_FLAG));
++				mPostProcessed.draw(result);
++				mComposed = mShown;
++			}
++			canvas.drawBitmap(mResult, null, bounds, mPaint);
++		}
++		canvas.restoreToCount(count);
++	}
++
+ 	public void setRepeatCount(int repeatCount) {
+-		if (repeatCount < REPEAT_INFINITE) {
++		if (repeatCount < REPEAT_INFINITE)
+ 			throw new IllegalArgumentException("invalid value passed to setRepeatCount" + repeatCount);
+-		}
+ 		mRepeatCount = repeatCount;
+ 	}
+ 
+@@ -35,7 +217,9 @@ public class AnimatedImageDrawable extends Drawable implements Animatable2 {
+ 	}
+ 
+ 	public int getRepeatCount() {
+-		throw new IllegalStateException("called getRepeatCount on empty AnimatedImageDrawable");
++		if (mImage == null)
++			throw new IllegalStateException("called getRepeatCount on empty AnimatedImageDrawable");
++		return mRepeatCount == REPEAT_UNDEFINED ? mImage.getRepeatCount() : mRepeatCount;
+ 	}
+ 
+ 	@Deprecated
+@@ -44,41 +228,71 @@ public class AnimatedImageDrawable extends Drawable implements Animatable2 {
+ 	}
+ 
+ 	@Override
+-	public int getIntrinsicWidth() {
+-		return 0;
++	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Resources.Theme theme) throws XmlPullParserException, IOException {
++		super.inflate(r, parser, attrs, theme);
++		TypedArray a = obtainAttributes(r, theme, attrs, R.styleable.AnimatedImageDrawable);
++		try {
++			int src = a.getResourceId(R.styleable.AnimatedImageDrawable_src, 0);
++			Drawable drawable = src != 0 ? ImageDecoder.decodeDrawable(ImageDecoder.createSource(r, src)) : null;
++			if (!(drawable instanceof AnimatedImageDrawable))
++				throw new XmlPullParserException(a.getPositionDescription() + ": <animated-image> requires a valid 'src' attribute");
++			AnimatedImageDrawable other = (AnimatedImageDrawable)drawable;
++			mImage = other.mImage;
++			mShown = other.mShown;
++			mDuration = other.mDuration;
++			mIntrinsicWidth = other.mIntrinsicWidth;
++			mIntrinsicHeight = other.mIntrinsicHeight;
++			mAutoMirrored = a.getBoolean(R.styleable.AnimatedImageDrawable_autoMirrored, mAutoMirrored);
++			int repeatCount = a.getInt(R.styleable.AnimatedImageDrawable_repeatCount, REPEAT_UNDEFINED);
++			if (repeatCount != REPEAT_UNDEFINED)
++				setRepeatCount(repeatCount);
++			if (a.getBoolean(R.styleable.AnimatedImageDrawable_autoStart, false))
++				start();
++		} finally {
++			a.recycle();
++		}
+ 	}
+ 
+ 	@Override
+-	public int getIntrinsicHeight() {
+-		return 0;
++	public int getIntrinsicWidth() {
++		return mIntrinsicWidth;
+ 	}
+ 
+ 	@Override
+-	public void draw(Canvas canvas) {
+-		throw new IllegalStateException("called draw on empty AnimatedImageDrawable");
++	public int getIntrinsicHeight() {
++		return mIntrinsicHeight;
+ 	}
+ 
+ 	@Override
+ 	public void setAlpha(int alpha) {
+-		if (alpha < 0 || alpha > 255) {
++		if (alpha < 0 || alpha > 255)
+ 			throw new IllegalArgumentException("Alpha must be between 0 and 255! provided " + alpha);
+-		}
+-		mAlpha = alpha;
++		if (mImage == null)
++			throw new IllegalStateException("called setAlpha on empty AnimatedImageDrawable");
++		mPaint.setAlpha(alpha);
++		invalidateSelf();
+ 	}
+ 
+ 	@Override
+ 	public int getAlpha() {
+-		return mAlpha;
++		if (mImage == null)
++			throw new IllegalStateException("called getAlpha on empty AnimatedImageDrawable");
++		return mPaint.getAlpha();
+ 	}
+ 
+ 	@Override
+ 	public void setColorFilter(ColorFilter colorFilter) {
+-		mColorFilter = colorFilter;
++		if (mImage == null)
++			throw new IllegalStateException("called setColorFilter on empty AnimatedImageDrawable");
++		if (colorFilter != mPaint.getColorFilter()) {
++			mPaint.setColorFilter(colorFilter);
++			invalidateSelf();
++		}
+ 	}
+ 
+ 	@Override
+ 	public ColorFilter getColorFilter() {
+-		return mColorFilter;
++		return mPaint.getColorFilter();
+ 	}
+ 
+ 	@Override
+@@ -86,42 +300,69 @@ public class AnimatedImageDrawable extends Drawable implements Animatable2 {
+ 		return PixelFormat.TRANSLUCENT;
+ 	}
+ 
++	@Override
++	public void setAutoMirrored(boolean mirrored) {
++		if (mAutoMirrored != mirrored) {
++			mAutoMirrored = mirrored;
++			invalidateSelf();
++		}
++	}
++
++	@Override
++	public final boolean isAutoMirrored() {
++		return mAutoMirrored;
++	}
++
++	@Override
++	public boolean onLayoutDirectionChanged(int layoutDirection) {
++		return mAutoMirrored && mImage != null;
++	}
++
+ 	@Override
+ 	public boolean isRunning() {
+-		throw new IllegalStateException("called isRunning on empty AnimatedImageDrawable");
++		if (mImage == null)
++			throw new IllegalStateException("called isRunning on empty AnimatedImageDrawable");
++		return mRunning;
+ 	}
+ 
+ 	@Override
+ 	public void start() {
+-		throw new IllegalStateException("called start on empty AnimatedImageDrawable");
++		if (mImage == null)
++			throw new IllegalStateException("called start on empty AnimatedImageDrawable");
++		if (!mRunning) {
++			mRunning = true;
++			mStarting = true;
++			invalidateSelf();
++		}
+ 	}
+ 
+ 	@Override
+ 	public void stop() {
+-		throw new IllegalStateException("called stop on empty AnimatedImageDrawable");
++		if (mImage == null)
++			throw new IllegalStateException("called stop on empty AnimatedImageDrawable");
++		if (mRunning) {
++			mRunning = mStarting = mWaiting = false;
++			unscheduleSelf(mRunnable);
++			postOnAnimationEnd();
++		}
+ 	}
+ 
+ 	@Override
+ 	public void registerAnimationCallback(Animatable2.AnimationCallback callback) {
+-		if (callback == null) {
++		if (callback == null)
+ 			return;
+-		}
+-		if (mAnimationCallbacks == null) {
++		if (mAnimationCallbacks == null)
+ 			mAnimationCallbacks = new ArrayList<Animatable2.AnimationCallback>();
+-		}
+-		if (!mAnimationCallbacks.contains(callback)) {
++		if (!mAnimationCallbacks.contains(callback))
+ 			mAnimationCallbacks.add(callback);
+-		}
+ 	}
+ 
+ 	@Override
+ 	public boolean unregisterAnimationCallback(Animatable2.AnimationCallback callback) {
+-		if (callback == null || mAnimationCallbacks == null || !mAnimationCallbacks.remove(callback)) {
++		if (callback == null || mAnimationCallbacks == null || !mAnimationCallbacks.remove(callback))
+ 			return false;
+-		}
+-		if (mAnimationCallbacks.isEmpty()) {
++		if (mAnimationCallbacks.isEmpty())
+ 			clearAnimationCallbacks();
+-		}
+ 		return true;
+ 	}
+ 
+@@ -129,4 +370,32 @@ public class AnimatedImageDrawable extends Drawable implements Animatable2 {
+ 	public void clearAnimationCallbacks() {
+ 		mAnimationCallbacks = null;
+ 	}
++
++	private void postOnAnimationStart() {
++		if (mAnimationCallbacks == null)
++			return;
++		getHandler().post(() -> {
++			if (mAnimationCallbacks != null) {
++				for (Animatable2.AnimationCallback callback : new ArrayList<>(mAnimationCallbacks))
++					callback.onAnimationStart(this);
++			}
++		});
++	}
++
++	private void postOnAnimationEnd() {
++		if (mAnimationCallbacks == null)
++			return;
++		getHandler().post(() -> {
++			if (mAnimationCallbacks != null) {
++				for (Animatable2.AnimationCallback callback : new ArrayList<>(mAnimationCallbacks))
++					callback.onAnimationEnd(this);
++			}
++		});
++	}
++
++	private synchronized Handler getHandler() {
++		if (mHandler == null)
++			mHandler = new Handler(Looper.getMainLooper());
++		return mHandler;
++	}
+ }
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index 1a0ec84..dc2bb10 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -517,6 +517,11 @@ public class Drawable {
+ 				drawable.inflate(resources, parser, attrs, theme);
+ 				return drawable;
+ 			}
++			case "animated-image": {
++				AnimatedImageDrawable drawable = new AnimatedImageDrawable();
++				drawable.inflate(resources, parser, attrs, theme);
++				return drawable;
++			}
+ 			case "animated-vector": {
+ 				AnimatedVectorDrawable drawable = new AnimatedVectorDrawable();
+ 				drawable.inflate(resources, parser, attrs, theme);
+diff --git a/src/api-impl/android/webkit/WebView.java b/src/api-impl/android/webkit/WebView.java
+index 82d5227..108ab71 100644
+--- a/src/api-impl/android/webkit/WebView.java
++++ b/src/api-impl/android/webkit/WebView.java
+@@ -830,7 +830,28 @@ public class WebView extends android.widget.AbsoluteLayout implements ViewGroup.
+ 
+ 	// undo the android-asset:// rewrite (see loadUrl()), apps expect the URL they loaded
+ 	private static String internalToAppUrl(String url) {
+-		return url != null ? url.replace("android-asset:///assets/", "file:///android_asset/") : null;
++		return url != null ? url.replace("android-asset:///assets/", "file:///android_asset/").replace("android-asset:///android_res/", "file:///android_res/") : null;
++	}
++
++	private static String internalToAssetUrl(String url) {
++		return url.replace("file:///android_asset/", "android-asset:///assets/").replace("file:///android_res/", "android-asset:///android_res/");
++	}
++
++	/* to be used by native code: the APK's file behind file:///android_res/TYPE/NAME.EXTENSION (the extension does not
++	 * count, as on Android), or null */
++	@Export
++	String internalGetResourceFile(String path) {
++		String[] parts = path.split("/");
++		if (parts.length != 2)
++			return null;
++		int dot = parts[1].indexOf('.');
++		android.content.res.Resources res = getContext().getResources();
++		int id = res.getIdentifier(dot >= 0 ? parts[1].substring(0, dot) : parts[1], parts[0], getContext().getPackageName());
++		if (id == 0)
++			return null;
++		android.util.TypedValue value = new android.util.TypedValue();
++		res.getValue(id, value, true);
++		return value.type == android.util.TypedValue.TYPE_STRING ? value.string.toString() : null;
+ 	}
+ 
+ 	/* to be used by native code, on a thread of its own (as on Android): asked by the web process before each
+@@ -921,6 +942,9 @@ public class WebView extends android.widget.AbsoluteLayout implements ViewGroup.
+ 
+ 	@Export
+ 	void internalTitle(String title) {
++		/* a page without a title has its address for one */
++		if (title != null && title.startsWith("android-asset:"))
++			title = internalToAppUrl(title);
+ 		if (webChromeClient != null)
+ 			webChromeClient.onReceivedTitle(this, title);
+ 	}
+@@ -2041,9 +2065,9 @@ public class WebView extends android.widget.AbsoluteLayout implements ViewGroup.
+ 			mimeType = mimeType.substring(0, mimeType.indexOf(";"));
+ 		}
+ 		// webkit doesn't allow overwriting the file:// uri scheme. So we replace it with the android-asset:// scheme
+-		data = data.replace("file:///android_asset/", "android-asset:///assets/");
++		data = internalToAssetUrl(data);
+ 		// relative URLs in the document are resolved against the base URL, so it needs the same treatment
+-		baseUrl = baseUrl.replace("file:///android_asset/", "android-asset:///assets/");
++		baseUrl = internalToAssetUrl(baseUrl);
+ 		/* Chromium shows the data under any base URL. WebKit refuses a document whose URL is an about: URL other than
+ 		 * about:blank and about:srcdoc ("The URL can't be shown") and leaves the page empty, so its scripts never run
+ 		 * (Google UMP passes "about:blank/"). Such a page gets about:blank, which resolves no relative URL either. */
+@@ -2098,7 +2122,7 @@ public class WebView extends android.widget.AbsoluteLayout implements ViewGroup.
+ 			return;
+ 		}
+ 		// webkit doesn't allow overwriting the file:// uri scheme. So we replace it with the android-asset:// scheme
+-		url = url.replace("file:///android_asset/", "android-asset:///assets/");
++		url = internalToAssetUrl(url);
+ 		native_loadUrl(webkitWidget(), url);
+ 	}
+ 
+@@ -2157,7 +2181,7 @@ public class WebView extends android.widget.AbsoluteLayout implements ViewGroup.
+ 		}
+ 		if (isDestroyed())
+ 			return;
+-		url = url.replace("file:///android_asset/", "android-asset:///assets/");
++		url = internalToAssetUrl(url);
+ 		String[] headers = new String[additionalHttpHeaders.size() * 2];
+ 		int i = 0;
+ 		for (Map.Entry<String, String> header : additionalHttpHeaders.entrySet()) {
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 94b52a0..d42e0d2 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -470,7 +470,9 @@ srcs = [
+ 	'android/atl/ATLKeyboardDialog.java',
+ 	'android/atl/ATLKeyboardViewer.java',
+ 	'android/atl/ATLLoadedApp.java',
++	'android/atl/AnimatedImage.java',
+ 	'android/atl/AskedPermission.java',
++	'android/atl/ImageHeader.java',
+ 	'android/atl/ATLLoadedAppManager.java',
+ 	'android/atl/ATLCalendarProvider.java',
+ 	'android/atl/ATLContactsProvider.java',
+diff --git a/src/webext/atl_webext.c b/src/webext/atl_webext.c
+index bf1255e..396a85e 100644
+--- a/src/webext/atl_webext.c
++++ b/src/webext/atl_webext.c
+@@ -47,6 +47,11 @@ static gboolean send_request_cb(WebKitWebPage *page, WebKitURIRequest *request,
+ 		webkit_uri_request_set_uri(request, asset);
+ 		return FALSE;
+ 	}
++	if (g_str_has_prefix(uri, "file:///android_res/")) {
++		g_autofree char *resource = g_strconcat("android-asset://", uri + strlen("file://"), NULL);
++		webkit_uri_request_set_uri(request, resource);
++		return FALSE;
++	}
+ 	if (!connection || redirected_response || !(g_str_has_prefix(uri, "http:") || g_str_has_prefix(uri, "https:")))
+ 		return FALSE;
+ 	const char *method = webkit_uri_request_get_http_method(request);

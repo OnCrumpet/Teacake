@@ -1,0 +1,233 @@
+From e3093abb2b11ae6dbd1dd515ca0dbca4ee24e9c1 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 14:23:01 +0000
+Subject: [PATCH] Folder requests for Music, Pictures and so on ask the user;
+ the PIN question is a page of the app
+
+An app that asked for "Music" got its own empty folder at once (Rufin). When nothing is in
+it, the dialog now opens at the folder of the user. An app that asks for the PIN with its
+application context got a desktop window of its own.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl-jni/app/android_app_Activity.c   | 14 +++++++++++++
+ src/api-impl/android/app/Activity.java        |  4 ++++
+ src/api-impl/android/app/DocumentsPicker.java | 20 +++++++++++++++++--
+ .../android/atl/ATLMediaContentProvider.java  |  5 +----
+ src/api-impl/android/atl/ScreenLock.java      | 15 +++++++++++++-
+ src/api-impl/android/os/Environment.java      |  5 +++++
+ src/main-executable/saved_files.c             |  9 +++++++++
+ src/main-executable/saved_files.h             |  2 ++
+ 8 files changed, 67 insertions(+), 7 deletions(-)
+
+diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
+index c405f9a..2def290 100644
+--- a/src/api-impl-jni/app/android_app_Activity.c
++++ b/src/api-impl-jni/app/android_app_Activity.c
+@@ -7,6 +7,7 @@
+ #include <math.h>
+ #include <string.h>
+ 
++#include "../../main-executable/saved_files.h"
+ #include "../defines.h"
+ #include "../util.h"
+ #include "../generated_headers/android_app_Activity.h"
+@@ -1504,6 +1505,19 @@ int activity_count(void)
+ }
+ 
+ /* (with the one in the pinned task) */
++JNIEXPORT jstring JNICALL Java_android_app_Activity_nativeUserFolder(JNIEnv *env, jclass class, jstring name_jstr)
++{
++	const char *name = (*env)->GetStringUTFChars(env, name_jstr, NULL);
++	const char *folder = saved_files_user_folder(name);
++	(*env)->ReleaseStringUTFChars(env, name_jstr, name);
++	return folder ? (*env)->NewStringUTF(env, folder) : NULL;
++}
++
++JNIEXPORT jobject JNICALL Java_android_app_Activity_nativeCurrentActivity(JNIEnv *env, jclass class)
++{
++	return activity_current ? (*env)->NewLocalRef(env, activity_current) : NULL;
++}
++
+ JNIEXPORT jint JNICALL Java_android_app_Activity_nativeActivityCount(JNIEnv *env, jclass class)
+ {
+ 	return activity_count() + (pinned_activity ? 1 : 0);
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index d962962..5f9bc16 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -1927,6 +1927,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, Ke
+ 	public static native void nativeShowWindowFor(String parentHandle, String appId);
+ 	/** @hide ATL: the number of the activities of this process */
+ 	public static native int nativeActivityCount();
++	/** @hide ATL: the activity that is shown, null for none; main thread only */
++	public static native Activity nativeCurrentActivity();
++	/** ATL: the user's folder for one of Environment.STANDARD_DIRECTORIES, null when there is none */
++	static native String nativeUserFolder(String name);
+ 	private native void nativeRecreate();
+ 	static native void nativePauseCurrentActivity(Intent intent);
+ 	private static native Activity nativeCoverCurrentActivity(Intent intent);
+diff --git a/src/api-impl/android/app/DocumentsPicker.java b/src/api-impl/android/app/DocumentsPicker.java
+index e2a0a3b..56a6d76 100644
+--- a/src/api-impl/android/app/DocumentsPicker.java
++++ b/src/api-impl/android/app/DocumentsPicker.java
+@@ -5,6 +5,7 @@ import android.atl.ATLRawDocumentsProvider;
+ import android.content.ClipData;
+ import android.content.Intent;
+ import android.net.Uri;
++import android.os.Environment;
+ import android.os.FileUtils;
+ import android.provider.DocumentsContract;
+ import java.io.File;
+@@ -71,6 +72,9 @@ class DocumentsPicker {
+ 	 * as the folder to start in (the document's folder, or the document when it is a folder) */
+ 	static String initialFolder(Intent intent) {
+ 		Uri initialUri = (Uri)intent.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI);
++		String shared = emptySharedFolder(initialUri);
++		if (shared != null)
++			return Activity.nativeUserFolder(shared);
+ 		if (initialUri == null || !ATLRawDocumentsProvider.AUTHORITY.equals(initialUri.getAuthority()))
+ 			return null;
+ 		String docId;
+@@ -86,14 +90,26 @@ class DocumentsPicker {
+ 		return file.isDirectory() ? file.getPath() : file.getParent();
+ 	}
+ 
++	/* "Music", "Pictures" and so on when the uri names that folder of the shared storage and nothing is in it: the app
++	 * then means the files of the user, which it does not see there (Rufin's music). Download is the user's already. */
++	private static String emptySharedFolder(Uri initialUri) {
++		File folder = ATLExternalStorageProvider.folderOf(initialUri);
++		if (folder == null || !Environment.getExternalStorageDirectory().equals(folder.getParentFile())
++		    || !Arrays.asList(Environment.STANDARD_DIRECTORIES).contains(folder.getName()) || Environment.DIRECTORY_DOWNLOADS.equals(folder.getName()))
++			return null;
++		String[] files = folder.list((dir, name) -> !name.startsWith("."));
++		return files == null || files.length == 0 ? folder.getName() : null;
++	}
++
+ 	/* OPEN_DOCUMENT_TREE that starts in a folder of the app's shared storage: since Android 11 an app that knows the
+ 	 * path of a folder has to have the user confirm it there. In ATL that storage is the app's own, and the desktop's
+ 	 * dialog shows other folders, so the app gets its folder; null for all other requests */
+ 	static Intent ownFolder(Intent request) {
+ 		if (!Intent.ACTION_OPEN_DOCUMENT_TREE.equals(request.getAction()))
+ 			return null;
+-		File folder = ATLExternalStorageProvider.folderOf((Uri)request.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI));
+-		if (folder == null)
++		Uri initialUri = (Uri)request.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI);
++		File folder = ATLExternalStorageProvider.folderOf(initialUri);
++		if (folder == null || emptySharedFolder(initialUri) != null)
+ 			return null;
+ 		try {
+ 			return result(request, new Uri[] {ATLExternalStorageProvider.treeUri(folder)});
+diff --git a/src/api-impl/android/atl/ATLMediaContentProvider.java b/src/api-impl/android/atl/ATLMediaContentProvider.java
+index fda1a4e..2d7d66f 100644
+--- a/src/api-impl/android/atl/ATLMediaContentProvider.java
++++ b/src/api-impl/android/atl/ATLMediaContentProvider.java
+@@ -60,9 +60,6 @@ public class ATLMediaContentProvider extends ContentProvider {
+ 		return true;
+ 	}
+ 
+-	/* Environment.STANDARD_DIRECTORIES */
+-	private static final String[] STANDARD_DIRECTORIES = {"Music", "Podcasts", "Ringtones", "Alarms", "Notifications", "Pictures",
+-	                                                      "Movies", "Download", "DCIM", "Documents", "Audiobooks", "Recordings"};
+ 	/* FileUtils.sAudioTypes */
+ 	private static final String[][] AUDIO_TYPES = {
+ 		{    "Ringtones",     "is_ringtone"},
+@@ -280,7 +277,7 @@ public class ATLMediaContentProvider extends ContentProvider {
+ 		List<String[]> roots = new ArrayList<>();
+ 		Set<String> seen = new HashSet<>();
+ 		File external = Environment.getExternalStorageDirectory();
+-		for (String name : STANDARD_DIRECTORIES)
++		for (String name : android.os.Environment.STANDARD_DIRECTORIES)
+ 			addRoot(roots, seen, new File(external, name), name + "/");
+ 		return roots;
+ 	}
+diff --git a/src/api-impl/android/atl/ScreenLock.java b/src/api-impl/android/atl/ScreenLock.java
+index c16dcc8..55c7c7b 100644
+--- a/src/api-impl/android/atl/ScreenLock.java
++++ b/src/api-impl/android/atl/ScreenLock.java
+@@ -1,7 +1,9 @@
+ package android.atl;
+ 
++import android.app.Activity;
+ import android.app.AlertDialog;
+ import android.content.Context;
++import android.content.ContextWrapper;
+ import android.content.DialogInterface;
+ import android.os.SystemClock;
+ import android.text.InputType;
+@@ -78,6 +80,17 @@ public final class ScreenLock {
+ 		return MessageDigest.isEqual(hash, Base64.decode(parts[2], 0));
+ 	}
+ 
++	/* SystemUI's prompt lies over whatever is shown, also when the app asks with its application context: such a
++	 * dialog would be a desktop window of its own beside the app's */
++	private static Context window(Context app) {
++		for (Context c = app; c instanceof ContextWrapper; c = ((ContextWrapper)c).getBaseContext()) {
++			if (c instanceof Activity)
++				return app;
++		}
++		final Activity current = Activity.nativeCurrentActivity();
++		return current != null && !current.isFinishing() ? current : app;
++	}
++
+ 	/**
+ 	 * Asks for the PIN, or lets the user choose it when there is none yet. The answer comes on the main thread: true
+ 	 * when it was right, false when the user cancelled. The returned dialog can be dismissed, then no answer comes.
+@@ -85,7 +98,7 @@ public final class ScreenLock {
+ 	public static AlertDialog confirm(Context app, CharSequence title, final CharSequence description, final Consumer<Boolean> answer) {
+ 		final boolean choose = !isSet();
+ 		/* SystemUI's look, not the app's: its theme may have no styles for the fields at all */
+-		final Context context = new ContextThemeWrapper(app, com.android.internal.R.style.Theme_Material_Light_Dialog_Alert);
++		final Context context = new ContextThemeWrapper(window(app), com.android.internal.R.style.Theme_Material_Light_Dialog_Alert);
+ 		final LinearLayout layout = new LinearLayout(context);
+ 		layout.setOrientation(LinearLayout.VERTICAL);
+ 		int padding = (int)(24 * context.getResources().getDisplayMetrics().density);
+diff --git a/src/api-impl/android/os/Environment.java b/src/api-impl/android/os/Environment.java
+index 2470b45..52e501c 100644
+--- a/src/api-impl/android/os/Environment.java
++++ b/src/api-impl/android/os/Environment.java
+@@ -557,6 +557,11 @@ public class Environment {
+ 	public static String DIRECTORY_SCREENSHOTS = "Screenshots";
+ 	public static String DIRECTORY_RECORDINGS = "Recordings";
+ 
++	/** @hide the top-level folders of the shared storage that Android makes itself */
++	public static final String[] STANDARD_DIRECTORIES = {
++	    DIRECTORY_MUSIC, DIRECTORY_PODCASTS, DIRECTORY_RINGTONES, DIRECTORY_ALARMS, DIRECTORY_NOTIFICATIONS, DIRECTORY_PICTURES,
++	    DIRECTORY_MOVIES, DIRECTORY_DOWNLOADS, DIRECTORY_DCIM, DIRECTORY_DOCUMENTS, DIRECTORY_AUDIOBOOKS, DIRECTORY_RECORDINGS};
++
+ 	/**
+ 	 * Get a top-level public external storage directory for placing files of
+ 	 * a particular type.  This is where the user will typically place and
+diff --git a/src/main-executable/saved_files.c b/src/main-executable/saved_files.c
+index 5e570bb..fef919e 100644
+--- a/src/main-executable/saved_files.c
++++ b/src/main-executable/saved_files.c
+@@ -69,6 +69,15 @@ static const char *user_folder(int i)
+ 	return dir && strcmp(dir, g_get_home_dir()) ? dir : NULL;
+ }
+ 
++const char *saved_files_user_folder(const char *name)
++{
++	for (int i = 0; i < G_N_ELEMENTS(dirs); i++) {
++		if (!strcmp(dirs[i].name, name))
++			return user_folder(i);
++	}
++	return NULL;
++}
++
+ /* link every entry of `folder` in `dir_fd`; what has the same name there stays */
+ static void link_entries(int dir_fd, const char *folder)
+ {
+diff --git a/src/main-executable/saved_files.h b/src/main-executable/saved_files.h
+index a959f3c..6dfa7b2 100644
+--- a/src/main-executable/saved_files.h
++++ b/src/main-executable/saved_files.h
+@@ -5,5 +5,7 @@
+ void saved_files_init(const char *app_data_dir);
+ /* bring their links up to date with the user's folders */
+ void saved_files_update(const char *app_data_dir);
++/* the user's own folder for one of Environment.STANDARD_DIRECTORIES ("Music"), NULL when there is none */
++const char *saved_files_user_folder(const char *name);
+ 
+ #endif

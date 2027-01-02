@@ -1,0 +1,30 @@
+From cacbd3b6a92b7d9f8f8206083fb804412b9ef593 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 12:23:41 +0000
+Subject: [PATCH] The app's list of languages (android:localeConfig) is read;
+ OpenTracks closed itself without it
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ src/api-impl/android/content/pm/PackageParser.java | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl/android/content/pm/PackageParser.java b/src/api-impl/android/content/pm/PackageParser.java
+index d740d9d..7336646 100644
+--- a/src/api-impl/android/content/pm/PackageParser.java
++++ b/src/api-impl/android/content/pm/PackageParser.java
+@@ -1935,8 +1935,11 @@ public class PackageParser {
+ 		    com.android.internal.R.styleable.AndroidManifestApplication_theme, 0);
+ 		ai.descriptionRes = sa.getResourceId(
+ 		    com.android.internal.R.styleable.AndroidManifestApplication_description, 0);
+-		ai.localeConfigRes = sa.getResourceId(
+-		    com.android.internal.R.styleable.AndroidManifestApplication_localeConfig, 0);
++		// ATL's framework resources know localeConfig only by the number from before it was public
++		for (int i = 0; i < attrs.getAttributeCount(); i++) {
++			if (attrs.getAttributeNameResource(i) == 0x0101065b)
++				ai.localeConfigRes = attrs.getAttributeResourceValue(i, 0);
++		}
+ 
+ 		if ((flags & PARSE_IS_SYSTEM) != 0) {
+ 			if (sa.getBoolean(

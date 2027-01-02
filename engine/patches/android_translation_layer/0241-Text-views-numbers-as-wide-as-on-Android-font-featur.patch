@@ -1,0 +1,259 @@
+From 3137bec7e3953040b26b069a4a1f25b20345c131 Mon Sep 17 00:00:00 2001
+From: Teacake <teacake@oncrumpet.com>
+Date: Sun, 27 Dec 2026 14:23:01 +0000
+Subject: [PATCH] Text views: numbers as wide as on Android, font features, app
+ fonts by names of their own
+
+Every text view had tabular figures (tnum). Roboto has no others, but in a font of the
+app (Inter in Bold Wallet) numbers got wider than measured, and short texts broke. The
+font features an app sets now apply to views, layouts and spans. A font of the app no
+longer mixes with another version of it on the desktop, and a text with a bullet or
+curly quotes counts as boring, as in AOSP.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HGFb9udYkYiW5QeehJAhda
+---
+ .../graphics/android_graphics_Typeface.c      | 28 +++++++++++++++++--
+ src/api-impl-jni/text/android_text_Layout.c   | 16 +++++++++++
+ .../widgets/android_widget_TextView.c         | 22 +++++++++++++--
+ src/api-impl/android/text/BoringLayout.java   | 14 ++++++++--
+ src/api-impl/android/text/Layout.java         | 15 ++++++++--
+ src/api-impl/android/widget/TextView.java     |  6 ++++
+ 6 files changed, 92 insertions(+), 9 deletions(-)
+
+diff --git a/src/api-impl-jni/graphics/android_graphics_Typeface.c b/src/api-impl-jni/graphics/android_graphics_Typeface.c
+index c1cebbe..4bdcd6e 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Typeface.c
++++ b/src/api-impl-jni/graphics/android_graphics_Typeface.c
+@@ -21,9 +21,30 @@ static GCond app_fonts_cond;
+ static GHashTable *app_fonts; /* path of a font file -> whether it is added already */
+ int atl_app_fonts_added;
+ 
++/* The desktop may have another version of the app's font with other widths (Inter, in Bold Wallet), and which of the
++ * two a text gets is chance: the app's fonts go by family names of their own. */
++#define APP_FAMILY "app "
++
++static void name_app_font(const char *path)
++{
++	FcFontSet *fonts = FcConfigGetFonts(FcConfigGetCurrent(), FcSetApplication);
++	for (int i = fonts ? fonts->nfont - 1 : -1; i >= 0; i--) {
++		FcChar8 *file, *family;
++		if (FcPatternGetString(fonts->fonts[i], FC_FILE, 0, &file) != FcResultMatch || strcmp((const char *)file, path)
++		    || FcPatternGetString(fonts->fonts[i], FC_FAMILY, 0, &family) != FcResultMatch)
++			continue;
++		char *name = g_strconcat(APP_FAMILY, (const char *)family, NULL);
++		FcPatternDel(fonts->fonts[i], FC_FAMILY);
++		FcPatternDel(fonts->fonts[i], FC_FAMILYLANG);
++		FcPatternAddString(fonts->fonts[i], FC_FAMILY, (const FcChar8 *)name);
++		g_free(name);
++	}
++}
++
+ static gboolean add_app_font(gpointer path)
+ {
+ 	FcConfigAppFontAddFile(FcConfigGetCurrent(), path);
++	name_app_font(path);
+ 	PangoFontMap *font_map = pango_cairo_font_map_get_default();
+ 	if (PANGO_IS_FC_FONT_MAP(font_map))
+ 		pango_fc_font_map_config_changed(PANGO_FC_FONT_MAP(font_map));
+@@ -79,8 +100,11 @@ JNIEXPORT jstring JNICALL Java_android_graphics_Typeface_native_1register_1font(
+ 		FcPatternGetInteger(pattern, FC_SLANT, 0, &fc_slant);
+ 		jint values[2] = {FcWeightToOpenType(fc_weight), fc_slant != FC_SLANT_ROMAN};
+ 		(*env)->SetIntArrayRegion(env, style, 0, 2, values);
+-		if (name)
+-			family = (*env)->NewStringUTF(env, (const char *)name);
++		if (name) {
++			char *app_name = g_strconcat(APP_FAMILY, (const char *)name, NULL);
++			family = (*env)->NewStringUTF(env, app_name);
++			g_free(app_name);
++		}
+ 		g_mutex_lock(&app_fonts_lock);
+ 		if (!app_fonts)
+ 			app_fonts = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 795e7f5..7dd9f51 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -127,6 +127,22 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1add_1family(JNIEnv *env,
+ 	pango_attr_list_unref(attrs);
+ }
+ 
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1add_1features(JNIEnv *env, jclass class, jlong layout, jint start, jint end, jstring features_jstr)
++{
++	PangoLayout *pango_layout = PANGO_LAYOUT(_PTR(layout));
++	const char *text = pango_layout_get_text(pango_layout);
++	PangoAttrList *attrs = pango_layout_get_attributes(pango_layout);
++	attrs = attrs ? pango_attr_list_ref(attrs) : pango_attr_list_new();
++	const char *features = (*env)->GetStringUTFChars(env, features_jstr, NULL);
++	PangoAttribute *attr = pango_attr_font_features_new(features);
++	(*env)->ReleaseStringUTFChars(env, features_jstr, features);
++	attr->start_index = utf16_to_byte_offset(text, start);
++	attr->end_index = attr->start_index + utf16_to_byte_offset(text + attr->start_index, end - start);
++	pango_attr_list_insert(attrs, attr);
++	pango_layout_set_attributes(pango_layout, attrs);
++	pango_attr_list_unref(attrs);
++}
++
+ /* the placeholder of a ReplacementSpan at offset (its U+FFFC): Pango leaves a gap of width and of the span's
+  * ascent and descent for it (PangoAttrShape), Layout.draw() has the span draw there */
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1add_1placeholder(JNIEnv *env, jclass class, jlong layout, jint offset, jint width, jint ascent, jint descent)
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index b1f60a9..9515dc1 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -55,7 +55,6 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv
+ 	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+ 
+ 	PangoAttrList *pango_attrs = pango_attr_list_new();
+-	pango_attr_list_insert(pango_attrs, pango_attr_font_features_new("tnum"));
+ 	pango_attr_list_insert(pango_attrs, pango_attr_insert_hyphens_new(FALSE));
+ 	gtk_label_set_attributes(GTK_LABEL(label), pango_attrs);
+ 	pango_attr_list_unref(pango_attrs);
+@@ -245,6 +244,23 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setLetterSpacing(JNI
+ 	pango_attr_list_unref(attrs);
+ }
+ 
++/* TextView.setFontFeatureSettings(); Pango reads the settings of CSS as Android does */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setFontFeatures(JNIEnv *env, jobject this, jlong widget_ptr, jstring features_jstr)
++{
++	GtkWidget *widget = _PTR(widget_ptr);
++	GtkLabel *label = GTK_IS_BOX(widget) ? box_get_label(env, widget) : NULL; // EditText has a widget of its own
++	if (!label)
++		return;
++	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
++	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
++	const char *features = features_jstr ? (*env)->GetStringUTFChars(env, features_jstr, NULL) : NULL;
++	pango_attr_list_change(attrs, pango_attr_font_features_new(features ? features : ""));
++	if (features)
++		(*env)->ReleaseStringUTFChars(env, features_jstr, features);
++	gtk_label_set_attributes(label, attrs);
++	pango_attr_list_unref(attrs);
++}
++
+ /* the baseline of the first line of the label at the given width, moved by the label's vertical
+  * alignment within the given height */
+ JNIEXPORT jint JNICALL Java_android_widget_TextView_native_1getBaseline(JNIEnv *env, jobject this, jlong widget_ptr, jint width, jint height)
+@@ -283,7 +299,6 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setMarkup(JNIEnv *en
+ 
+ 	PangoAttrList *pango_attrs = pango_attr_list_new();
+ 	pango_attr_list_insert(pango_attrs, pango_attr_insert_hyphens_new(FALSE));
+-	pango_attr_list_insert(pango_attrs, pango_attr_font_features_new("tnum"));
+ 	/* the list replaces the one of the label, which carries the size of the text (native_setTextSize);
+ 	 * the size spans of the markup are percentages of it. Without it every styled text had the default size. */
+ 	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
+@@ -291,7 +306,8 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setMarkup(JNIEnv *en
+ 		GSList *old = pango_attr_list_get_attributes(old_attrs);
+ 		for (GSList *l = old; l; l = l->next) {
+ 			PangoAttribute *attr = l->data;
+-			if (attr->klass->type == PANGO_ATTR_ABSOLUTE_SIZE || attr->klass->type == PANGO_ATTR_SIZE || attr->klass->type == PANGO_ATTR_LETTER_SPACING)
++			if (attr->klass->type == PANGO_ATTR_ABSOLUTE_SIZE || attr->klass->type == PANGO_ATTR_SIZE || attr->klass->type == PANGO_ATTR_LETTER_SPACING
++			    || attr->klass->type == PANGO_ATTR_FONT_FEATURES)
+ 				pango_attr_list_insert(pango_attrs, attr);
+ 			else
+ 				pango_attribute_destroy(attr);
+diff --git a/src/api-impl/android/text/BoringLayout.java b/src/api-impl/android/text/BoringLayout.java
+index 496bba3..e668a9b 100644
+--- a/src/api-impl/android/text/BoringLayout.java
++++ b/src/api-impl/android/text/BoringLayout.java
+@@ -9,7 +9,17 @@ import android.text.style.ParagraphStyle;
+  * ATL's Layout (Pango) does the drawing; AOSP's own lays out the single line with TextLine.
+  */
+ public class BoringLayout extends Layout implements TextUtils.EllipsizeCallback {
+-	private static final char FIRST_RIGHT_TO_LEFT = '֐';
++	/* AOSP TextUtils.couldAffectRtl() */
++	private static boolean couldAffectRtl(char c) {
++		return (0x0590 <= c && c <= 0x08FF) // RTL scripts
++		    || c == 0x200E // Bidi format character
++		    || c == 0x200F // Bidi format character
++		    || (0x202A <= c && c <= 0x202E) // Bidi format characters
++		    || (0x2066 <= c && c <= 0x2069) // Bidi format characters
++		    || (0xD800 <= c && c <= 0xDFFF) // Surrogate pairs
++		    || (0xFB1D <= c && c <= 0xFDFF) // Hebrew and Arabic presentation forms
++		    || (0xFE70 <= c && c <= 0xFEFE); // Arabic presentation forms
++	}
+ 
+ 	private boolean mUseFallbackLineSpacing;
+ 	private int mEllipsizedWidth;
+@@ -123,7 +133,7 @@ public class BoringLayout extends Layout implements TextUtils.EllipsizeCallback
+ 		final int textLength = text.length();
+ 		for (int i = 0; i < textLength; i++) {
+ 			char c = text.charAt(i);
+-			if (c == '\n' || c == '\t' || c >= FIRST_RIGHT_TO_LEFT)
++			if (c == '\n' || c == '\t' || couldAffectRtl(c))
+ 				return null;
+ 		}
+ 		if (textDir != null && textDir.isRtl(text, 0, textLength))
+diff --git a/src/api-impl/android/text/Layout.java b/src/api-impl/android/text/Layout.java
+index 469b2c0..e6619f5 100644
+--- a/src/api-impl/android/text/Layout.java
++++ b/src/api-impl/android/text/Layout.java
+@@ -110,7 +110,7 @@ public class Layout {
+ 			buildParagraphs(start, end);
+ 			return;
+ 		}
+-		layout = native_constructor(pangoText(source, start, end), paint.paint, width);
++		layout = newPangoLayout(pangoText(source, start, end), width);
+ 		if (replacementText != null)
+ 			applySpans(layout, start, start, end);
+ 		setAlignment(align);
+@@ -310,6 +310,9 @@ public class Layout {
+ 					if (typeface.isItalic() && !before.isItalic())
+ 						native_add_attribute(pango, ATTR_ITALIC, start, end, 0, 0);
+ 				}
++				final String features = wp.getFontFeatureSettings();
++				if (features != null && !features.equals(paint.getFontFeatureSettings()))
++					native_add_features(pango, start, end, features);
+ 				if (wp.isFakeBoldText() && !paint.isFakeBoldText())
+ 					native_add_attribute(pango, ATTR_BOLD, start, end, 0, 0);
+ 				if (wp.getTextSkewX() < 0 && paint.getTextSkewX() == 0)
+@@ -388,7 +391,7 @@ public class Layout {
+ 				rest += margin.getLeadingMargin(false);
+ 			}
+ 			para.x = Math.min(first, rest);
+-			para.layout = native_constructor(pangoText(sp, p, textEnd), paint.paint, width == -1 ? -1 : Math.max(0, width - para.x));
++			para.layout = newPangoLayout(pangoText(sp, p, textEnd), width == -1 ? -1 : Math.max(0, width - para.x));
+ 			applySpans(para.layout, p, p, textEnd);
+ 			para.firstIndent = first - para.x;
+ 			para.restIndent = rest - para.x;
+@@ -1518,6 +1521,14 @@ public class Layout {
+ 	/* start and end in UTF-16 units of the text; color as ARGB, size in pixels, scale as factor */
+ 	private static native void native_add_attribute(long layout, int type, int start, int end, int color, float value);
+ 	private static native void native_add_family(long layout, int start, int end, String family);
++	private static native void native_add_features(long layout, int start, int end, String features);
++
++	private long newPangoLayout(String text, int width) {
++		final long pango = native_constructor(text, paint.paint, width);
++		if (paint.getFontFeatureSettings() != null)
++			native_add_features(pango, 0, text.length(), paint.getFontFeatureSettings());
++		return pango;
++	}
+ 	private static native void native_add_placeholder(long layout, int offset, int width, int ascent, int descent);
+ 	private static native boolean native_get_placeholder(long layout, int offset, float[] place);
+ 	private static native void native_get_line_metrics(long layout, int line, int[] metrics);
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 94dc7f7..a69b822 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -820,9 +820,14 @@ public class TextView extends View implements android.view.ViewTreeObserver.OnPr
+ 			sb.append(" font_weight=\"bold\"");
+ 		if (wp.getTextSkewX() < 0 && base.getTextSkewX() == 0 && sb.indexOf("font_style") < 0)
+ 			sb.append(" font_style=\"italic\"");
++		final String features = wp.getFontFeatureSettings();
++		if (features != null && !features.equals(base.getFontFeatureSettings()))
++			sb.append(" font_features=\"").append(features.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")).append('"');
+ 		return sb.toString();
+ 	}
+ 
++	private native void native_setFontFeatures(long widget, String features);
++
+ 	/* with its own alpha, otherwise GTK draws the span with the alpha of the text color */
+ 	private static String pangoColor(int color) {
+ 		return String.format("foreground=\"#%06x\" fgalpha=\"%d\"", color & 0xffffff, Math.max(1, (color >>> 24) * 65535 / 255));
+@@ -2559,6 +2564,7 @@ public class TextView extends View implements android.view.ViewTreeObserver.OnPr
+ 	public void setFontFeatureSettings(String fontFeatureSettings) {
+ 		if (fontFeatureSettings != getPaint().getFontFeatureSettings() && (fontFeatureSettings == null || !fontFeatureSettings.equals(getPaint().getFontFeatureSettings()))) {
+ 			getPaint().setFontFeatureSettings(fontFeatureSettings);
++			gtk(() -> native_setFontFeatures(widget, fontFeatureSettings));
+ 			requestLayout();
+ 			invalidate();
+ 		}
