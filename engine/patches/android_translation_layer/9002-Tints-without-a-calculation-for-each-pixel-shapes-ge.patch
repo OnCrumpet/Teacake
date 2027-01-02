@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01HGFb9tM52Dr4QLy5QenGx8
  5 files changed, 116 insertions(+), 75 deletions(-)
 
 diff --git a/src/api-impl-jni/graphics/AndroidPaint.h b/src/api-impl-jni/graphics/AndroidPaint.h
-index 44580bde..ace15221 100644
+index 5a5fb55..f3d41f4 100644
 --- a/src/api-impl-jni/graphics/AndroidPaint.h
 +++ b/src/api-impl-jni/graphics/AndroidPaint.h
 @@ -5,6 +5,8 @@
@@ -74,7 +74,7 @@ index 44580bde..ace15221 100644
  
  struct AndroidPaint {
 diff --git a/src/api-impl-jni/graphics/NinePatchPaintable.c b/src/api-impl-jni/graphics/NinePatchPaintable.c
-index da5d0886..b826d739 100644
+index da5d088..b826d73 100644
 --- a/src/api-impl-jni/graphics/NinePatchPaintable.c
 +++ b/src/api-impl-jni/graphics/NinePatchPaintable.c
 @@ -4,6 +4,7 @@
@@ -105,7 +105,7 @@ index da5d0886..b826d739 100644
  	if (ninepatch->scale != 1.f)
  		gtk_snapshot_restore(snapshot);
 diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
-index 342cd5ba..def01980 100644
+index 2c1bd34..4773f4a 100644
 --- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
 +++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
 @@ -35,6 +35,35 @@ static void pop_paint_alpha(GdkSnapshot *snapshot, struct AndroidPaint *paint)
@@ -248,7 +248,7 @@ index 342cd5ba..def01980 100644
  /* The color stops of a gradient. GSK repeats a gradient but has no other tile modes: MIRROR is the stops there and
 @@ -461,9 +477,8 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawPath(JNIEnv *env,
  	GtkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
- 	GskPath *path = _PTR(path_ptr);
+ 	GskPath *path = atl_path_ref(_PTR(path_ptr));
  	struct AndroidPaint *paint = _PTR(paint_ptr);
 -	if (paint->use_color_filter)
 -		gtk_snapshot_push_color_matrix(snapshot, &paint->color_matrix, &paint->color_offset);
@@ -280,10 +280,10 @@ index 342cd5ba..def01980 100644
 -	if (paint->use_color_filter)
 -		gtk_snapshot_pop(snapshot);
 +	pop_shape(snapshot, layers);
+ 	gsk_path_unref(path);
  }
  
- JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1translate(JNIEnv *env, jclass this_class, jlong snapshot_ptr, jfloat dx, jfloat dy)
-@@ -516,7 +528,7 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1restore(JNIEnv *env, j
+@@ -517,7 +529,7 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1restore(JNIEnv *env, j
  	gtk_snapshot_restore(snapshot);
  }
  
@@ -292,7 +292,7 @@ index 342cd5ba..def01980 100644
  {
  	if (!isfinite(x0) || !isfinite(y0) || !isfinite(x1) || !isfinite(y1)) {
  		return;
-@@ -538,7 +550,7 @@ static void draw_line(GdkSnapshot *snapshot, struct AndroidPaint *paint, jfloat
+@@ -539,7 +551,7 @@ static void draw_line(GdkSnapshot *snapshot, struct AndroidPaint *paint, jfloat
  		gsk_rounded_rect_init_from_rect(&ends, &line, stroke_width / 2);
  		gtk_snapshot_push_rounded_clip(snapshot, &ends);
  	}
@@ -301,7 +301,7 @@ index 342cd5ba..def01980 100644
  	if (round)
  		gtk_snapshot_pop(snapshot);
  	gtk_snapshot_restore(snapshot);
-@@ -548,14 +560,10 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawLine(JNIEnv *env,
+@@ -549,14 +561,10 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawLine(JNIEnv *env,
  {
  	GdkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
  	struct AndroidPaint *paint = _PTR(paint_ptr);
@@ -320,7 +320,7 @@ index 342cd5ba..def01980 100644
  }
  
  /* like hwui's drawLines(), one draw (one shadow) for all lines */
-@@ -564,16 +572,12 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawLines(JNIEnv *env,
+@@ -565,16 +573,12 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawLines(JNIEnv *env,
  	GdkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
  	struct AndroidPaint *paint = _PTR(paint_ptr);
  	jfloat *points = (*env)->GetFloatArrayElements(env, points_arr, NULL);
@@ -341,7 +341,7 @@ index 342cd5ba..def01980 100644
  	(*env)->ReleaseFloatArrayElements(env, points_arr, points, 0);
  }
  
-@@ -651,13 +655,6 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawRoundRect(JNIEnv *
+@@ -656,13 +660,6 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawRoundRect(JNIEnv *
  {
  	GdkSnapshot *snapshot = (GdkSnapshot *)_PTR(snapshot_ptr);
  	struct AndroidPaint *paint = _PTR(paint_ptr);
@@ -355,7 +355,7 @@ index 342cd5ba..def01980 100644
  	/* makes radii that do not fit smaller by the same factor, like Skia (a pill often has a radius of 1000dp) */
  	GskRoundedRect round_rect;
  	const graphene_size_t radii = GRAPHENE_SIZE_INIT(rx, ry);
-@@ -674,20 +671,17 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawRoundRect(JNIEnv *
+@@ -679,20 +676,17 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawRoundRect(JNIEnv *
  		}
  	}
  	bool fill = paint->is_fill || 2 * width >= MIN(round_rect.bounds.size.width, round_rect.bounds.size.height);
@@ -383,10 +383,10 @@ index 342cd5ba..def01980 100644
  
  JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1scale(JNIEnv *env, jclass this_class, jlong snapshot_ptr, jfloat x, jfloat y)
 diff --git a/src/api-impl-jni/util.c b/src/api-impl-jni/util.c
-index 3942e899..28167686 100644
+index 32b10da..eb35e90 100644
 --- a/src/api-impl-jni/util.c
 +++ b/src/api-impl-jni/util.c
-@@ -383,6 +383,11 @@ static GdkTexture *texture_in_cairo_format(GdkTexture *texture)
+@@ -425,6 +425,11 @@ static GdkTexture *texture_in_cairo_format(GdkTexture *texture)
  	return converted;
  }
  
@@ -399,10 +399,10 @@ index 3942e899..28167686 100644
  GdkTexture *atl_texture_for_renderer(GdkTexture *texture)
  {
 diff --git a/src/api-impl-jni/util.h b/src/api-impl-jni/util.h
-index c766d527..36dd41d0 100644
+index 5793460..a70bf40 100644
 --- a/src/api-impl-jni/util.h
 +++ b/src/api-impl-jni/util.h
-@@ -74,6 +74,7 @@ static inline float atl_view_scale(float factor)
+@@ -78,6 +78,7 @@ static inline float atl_view_scale(float factor)
  {
  	return isfinite(factor) && fabsf(factor) >= ATL_MIN_VIEW_SCALE ? factor : 0;
  }
@@ -410,6 +410,3 @@ index c766d527..36dd41d0 100644
  cairo_t *atl_snapshot_append_cairo(GtkSnapshot *snapshot, const graphene_rect_t *bounds);
  void atl_snapshot_append_texture(GtkSnapshot *snapshot, GdkTexture *texture, const graphene_rect_t *bounds);
  void atl_snapshot_texture_scale(float scale_x, float scale_y);
--- 
-2.43.0
-

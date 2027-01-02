@@ -2325,13 +2325,13 @@ steps = ["see Ask why", "tap 50.4 93", "wait 3", "gone Notice unlocks"]
 name = "Motion-UI"
 package = "app.motionui.android"
 kind = "tool"
-steps = ["see motion-UI-server|https"]
+steps = ["see motion-UI-server|https|Motion"]
 
 [[app]]
 name = "2026 Football Fixtures"
 package = "com.dasp.worldcup2026"
 kind = "reading"
-steps = ["see Mexico vs South Africa", "tap 48 23", "wait 2", "gone Mexico vs South Africa"]
+steps = ["see Mexico", "tap 48 23", "wait 2", "gone Mexico vs South Africa"]
 
 [[app]]
 name = "GrayPause"
@@ -2508,3 +2508,10 @@ name = "GitNote"
 package = "io.github.wiiznokes.gitnote"
 kind = "tool"
 steps = ["see Choose method", "tap 50 41.3", "see Requires permission", "tap 50 76.8", "wait 5", "gone Choose method"]
+
+# androidx.ink draws the strokes as meshes with shaders, into pictures that it shows as surface layers
+[[app]]
+name = "Notes (Vayun Mathur)"
+package = "com.vayunmathur.notes"
+kind = "drawing"
+steps = ["see No notes", "tap 31 94", "wait 3", "tap 43 96", "see Drawing", "changes drag 35 40 60 60"]
