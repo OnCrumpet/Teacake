@@ -2163,6 +2163,23 @@ kind = "media"
 steps = ["see Playlists", "tap 96.3 9.6", "see Discord Integration", "tap Appearance", "see Player slider style"]
 
 [[app]]
+name = "UnifiedPush example (with ntfy)"
+package = "org.unifiedpush.example"
+with = "io.heckel.ntfy"
+kind = "network"
+asks = true
+steps = ["see example of an application", "tap 5.9 33.2", "see to use ntfy", "tap 86 75", "wait 8", "see P256dh"]
+
+# signs in through the app Nextcloud, whose service it asks for
+[[app]]
+name = "Nextcloud Notes (with Nextcloud)"
+package = "it.niedermann.owncloud.notes"
+with = "com.nextcloud.client"
+kind = "tool"
+asks = true
+steps = ["see Welcome to Notes", "tap 50 64.7", "see to use Nextcloud", "tap 86 75", "wait 8", "see Keep your data secure"]
+
+[[app]]
 name = "FairEmail (with OpenKeychain)"
 package = "eu.faircode.email"
 with = "org.sufficientlysecure.keychain"
