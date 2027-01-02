@@ -758,12 +758,13 @@ package = "com.smouldering_durtles.wk"
 kind = "learning"
 steps = ["see Welcome to Smouldering", "see valid API token"]
 
-# its engine is a Go program for ARM; the headings stick out of their cards
+# its engine is a Go program for ARM; the headings stick out of their cards. On a busy computer React Native 0.86 may
+# lose the start of the page's animation until the next input: the tap beside the menu is that
 [[app]]
 name = "ArrowLoop"
 package = "arrowloop.halleluja.design"
 kind = "tool"
-steps = ["see Overview", "tap Jobs", "see No jobs yet", "tap Settings", "see THIS PHONE"]
+steps = ["see Overview", "tap Jobs", "wait 2", "tap 11 40.3", "wait 2", "tap 11 40.3", "see No jobs yet", "tap Settings", "see THIS PHONE"]
 
 # reads the contacts of a work profile at its start
 [[app]]
@@ -831,7 +832,7 @@ steps = ["see Reverb needs these", "see Background recording"]
 name = "Invoice Ninja"
 package = "com.invoiceninja.admin"
 kind = "tool"
-steps = ["see Create your account in seconds", "tap Self-Hosted", "see Server URL"]
+steps = ["see Create your account in seconds|Select Platform", "tap Self-Hosted", "see Server URL"]
 
 [[app]]
 name = "Mapple"
@@ -994,6 +995,7 @@ steps = ["see Emacs Tutorial"]
 name = "Tuta"
 package = "de.tutao.tutanota"
 kind = "tool"
+broken = [396770] # F-Droid's file lacks the app's own start page, assets/tutanota/index-app.html
 steps = ["see Add account"]
 
 [[app]]
@@ -1172,7 +1174,7 @@ steps = ["see Reclaim your time", "tap 50 66", "see Finish setting up"]
 name = "Grace Launcher"
 package = "com.galaxyrio.gracelauncher"
 kind = "tool"
-steps = ["see Home screen", "tap App list", "gone Widget screen"]
+steps = ["see Home screen", "tap App list", "see Edit app list"]
 
 [[app]]
 name = "AELF"
@@ -1233,7 +1235,7 @@ steps = ["see Please read before using", "tap 5.8 28", "see Customized Settings"
 name = "NetLens"
 package = "com.ventouxlabs.netlens"
 kind = "network"
-steps = ["see Active risk|NetLens", "tap 4 60", "see Host", "tap 40 19", "type 127.0.0.1", "tap 50 41.5", "see Summary", "see 0.0%", "gone timeout"]
+steps = ["see Active risk|NetLens", "tap 5 67", "see Host", "tap 40 19", "type 127.0.0.1", "tap 50 55", "see Summary", "see 0.0%", "gone timeout"]
 
 [[app]]
 name = "Network Scanner"

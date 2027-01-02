@@ -30,7 +30,6 @@ import collections
 import difflib
 import itertools
 import http.client
-import io
 import json
 import os
 import platform
@@ -52,6 +51,8 @@ ENGINE = "io.github.Jimbambuli.ApkStarter"
 ABI = {"x86_64": "x86_64", "aarch64": "arm64-v8a"}[platform.machine()]
 FIRST_WINDOW = 120
 PATIENCE = 45
+MICROG = "com.google.android.gms"
+INSTALLED = Path("installed")                   # instead of an app's file: microG, which the engine installs itself
 
 
 class Failed(Exception):
@@ -90,6 +91,9 @@ def fetch(url, target):
             time.sleep(pause)
 
 
+DAY = 24 * 60 * 60
+# seconds before an app that could not be downloaded is tried again
+LATER = (0, 120, 300)
 DOWNLOADING = collections.defaultdict(threading.Lock)
 
 
@@ -103,21 +107,34 @@ def download(url, path):
     return path
 
 
+def app_file_later(app, folder, pause):
+    time.sleep(pause)
+    return app_file(app, folder)
+
+
 def app_file(app, folder):
     """The app's file; the newest one on F-Droid with code for this computer, or
     with code for `abi` only. When none fits, the newest one for 64-bit ARM, which
     needs a translator here, or the newest one, which cannot run."""
+    if app["package"] == MICROG:
+        return INSTALLED
+    if "with" in app:
+        app["with_file"] = app_file({"package": app["with"]}, folder)
     if url := app.get("url", {}):
         url = url if isinstance(url, str) else url.get(ABI)
         if url is None:
             return None
         return download(url, folder / f"{app['package']}-{url.rsplit('/', 1)[1]}")
     package, only = app["package"], app.get("abi")
-    answer = io.BytesIO()
-    fetch(f"https://f-droid.org/api/v1/packages/{package}", answer)
-    versions = json.loads(answer.getvalue())["packages"]
+    listed = folder / f"{package}.json"
+    if not listed.exists() or time.time() - listed.stat().st_mtime > DAY:
+        listed.unlink(missing_ok=True)
+        download(f"https://f-droid.org/api/v1/packages/{package}", listed)
+    versions = json.loads(listed.read_text())["packages"]
     first = arm = missing = None
     for version in versions[:8]:
+        if version["versionCode"] in app.get("broken", []):
+            continue  # a release that cannot work anywhere
         name = f"{package}_{version['versionCode']}.apk"
         try:
             path = download(f"https://f-droid.org/repo/{name}", folder / name)
@@ -140,11 +157,18 @@ def app_file(app, folder):
     return arm or first
 
 
+def microg(*command):
+    """Has the engine set up or remove microG, its stand-in for Google's services."""
+    answer = run("flatpak", "run", "--branch=teacake", "--env=APK_STARTER_MENU_ENTRIES=0", ENGINE, *command)
+    if answer.returncode:
+        raise Failed(f"microG, {command[0]}: {answer.stderr.strip()[-300:]}")
+
+
 def allow_files(package):
-    """Answers the engine's question about the user's files beforehand, for the apps whose steps do not."""
+    """Answers the engine's questions about files, location and camera beforehand, for the apps whose steps do not."""
     settings = Path.home() / ".var/app" / ENGINE / "data/settings.json"
     known = json.loads(settings.read_text()) if settings.exists() else {}
-    known.setdefault("apps", {}).setdefault(package, {})["allowed"] = ["storage"]
+    known.setdefault("apps", {}).setdefault(package, {})["allowed"] = ["storage", "location", "camera"]
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps(known))
 
@@ -220,6 +244,7 @@ def find(text, readings, last=False):
 class Screen:
     def __init__(self, scratch):
         self.scratch = scratch
+        self.mouse = (640, 450)
 
     def window(self):
         found = windows()
@@ -235,8 +260,17 @@ class Screen:
         _, left, top, width, height = self.window()
         return left + round(float(x) * width / 100), top + round(float(y) * height / 100)
 
+    def move(self, x, y):
+        """Moves the mouse there like a person does, across what lies between: apps may miss a mouse that jumps."""
+        from_x, from_y = self.mouse
+        steps = [word for i in range(1, 9)
+                 for word in ("mousemove", str(from_x + (x - from_x) * i // 8), str(from_y + (y - from_y) * i // 8), "sleep", "0.01")]
+        run("xdotool", *steps)
+        self.mouse = (x, y)
+
     def click(self, x, y):
-        run("xdotool", "mousemove", str(x), str(y), "sleep", "0.1", "click", "1")
+        self.move(x, y)
+        run("xdotool", "sleep", "0.1", "click", "1")
 
     def wait_for(self, text, patience, there=True, last=False):
         end = time.monotonic() + patience
@@ -277,15 +311,21 @@ class Screen:
                 raise Failed(f"no “{rest}” to tap")
         elif verb == "hold":
             x, y = self.place(*places)
-            run("xdotool", "mousemove", str(x), str(y), "mousedown", "1", "sleep", "1", "mouseup", "1")
+            self.move(x, y)
+            run("xdotool", "mousedown", "1", "sleep", "1", "mouseup", "1")
         elif verb == "drag":
             (x, y), (to_x, to_y) = self.place(*places[:2]), self.place(*places[2:])
-            run("xdotool", "mousemove", str(x), str(y), "mousedown", "1")
+            self.move(x, y)
+            run("xdotool", "mousedown", "1")
             for i in range(1, 21):
                 run("xdotool", "mousemove", str(x + (to_x - x) * i // 20), str(y + (to_y - y) * i // 20), "sleep", "0.02")
             run("xdotool", "mouseup", "1")
+            self.mouse = (to_x, to_y)
         elif verb == "type":
-            run("xdotool", "type", "--delay", "100", rest)
+            # A file dialog completes each folder's name, and takes a moment for it.
+            for part in re.findall(r"[^/]*/|[^/]+", rest) if rest.startswith("~/") else [rest]:
+                run("xdotool", "type", "--delay", "100", part)
+                time.sleep(0.7 if part.endswith("/") else 0)
         elif verb == "key":
             run("xdotool", "key", rest)
         elif verb == "see":
@@ -295,9 +335,9 @@ class Screen:
             if self.wait_for(rest, PATIENCE, there=False) is False:
                 raise Failed(f"“{rest}” stayed")
         elif verb == "moves":
-            for _ in range(5):
+            for i in range(5):
                 before = self.photo("before")
-                time.sleep(2)
+                time.sleep(2 + i * 0.17)  # not a whole number of a metronome's beats
                 if self.difference(before) > 0.2:
                     break
             else:
@@ -321,6 +361,26 @@ class Screen:
         time.sleep(1)
 
 
+def close():
+    run("flatpak", "kill", ENGINE)
+    for _ in range(20):
+        if not windows():
+            break
+        time.sleep(0.25)
+
+
+def install(path):
+    """Installs the app that another one is tested with."""
+    answer = teacake("open", str(path))
+    if not answer["ok"]:
+        raise Failed(answer["error"]["message"])
+    for _ in range(4 * FIRST_WINDOW):
+        if windows():
+            break
+        time.sleep(0.25)
+    close()
+
+
 def use(app, shots, file, look):
     name = app.get("name", app["package"])
     result = {"name": name, "package": app["package"], "kind": app.get("kind", ""), "machine": platform.machine()}
@@ -341,8 +401,12 @@ def use(app, shots, file, look):
             teacake("uninstall", app["package"])
         if not app.get("asks"):
             allow_files(app["package"])
+        if app.get("microg"):
+            microg("--setup-microg")
+        if "with" in app:
+            install(app["with_file"])
         start = time.monotonic()
-        answer = teacake("open", str(path))
+        answer = teacake("launch", app["package"]) if path == INSTALLED else teacake("open", str(path))
         if not answer["ok"]:
             raise Failed(answer["error"]["message"])
         result |= {key: answer["data"].get(key) for key in ("version_name", "abis", "engine")}
@@ -372,11 +436,11 @@ def use(app, shots, file, look):
     except (OSError, http.client.HTTPException, subprocess.CalledProcessError) as problem:
         return result | {"result": "not tested", "reason": str(problem)}
     finally:
-        run("flatpak", "kill", ENGINE)
-        for _ in range(20):
-            if not windows():
-                break
-            time.sleep(0.25)
+        close()
+        if "with" in app:
+            teacake("uninstall", app["with"])
+        if app.get("microg"):                           # the other apps are tested without it
+            run("flatpak", "run", "--branch=teacake", "--env=APK_STARTER_MENU_ENTRIES=0", ENGINE, "--remove", MICROG, "--purge")
 
 
 def engine_log(path):
@@ -387,11 +451,11 @@ def engine_log(path):
     lines = [line for line in text.splitlines() if "packed reloc" not in line]
     problem = r"bionic_linker|Exception|Error|FATAL|[Ff]atal|SIG[A-Z]|Caused|^\s+at |#\d\d pc "
     stacks = re.split(r'^.*?(?="[^"]+" (?:daemon )?prio=)', threads, flags=re.MULTILINE)
-    wanted = [stack for name in ("main", "SDL", "GL", "Thread-") for stack in stacks if stack.startswith(f'"{name}')]
+    wanted = [stack for name in ("main", "SDL", "GL", "Thread-", "pool-") for stack in stacks if stack.startswith(f'"{name}')]
     problems = [line for line in lines if re.search(problem, line)]
     if len(problems) > 100:                             # the first one is often the cause of all the others
         problems = problems[:50] + ["…"] + problems[-50:]
-    chosen = problems + ["…"] + lines[-15:] + [line for stack in wanted[:6] for line in stack.splitlines()[:40]]
+    chosen = problems + ["…"] + lines[-25:] + [line for stack in wanted[:6] for line in stack.splitlines()[:40]]
     return [f"LOG {line[:600]}" for line in chosen]
 
 
@@ -417,11 +481,18 @@ def main():
     bad = 0
     # the next apps come while one is used: F-Droid sends some of them slower than they are tested
     pool = ThreadPoolExecutor(4)
-    files = [pool.submit(app_file, app, options.downloads) for app in apps]
-    for app, file in zip(apps, files):
+    waiting = collections.deque((app, pool.submit(app_file, app, options.downloads), LATER) for app in apps)
+    while waiting:
+        app, file, pauses = waiting.popleft()
         if options.fresh:
             teacake("uninstall", app["package"])
         result = use(app, options.shots, file, options.look)
+        if result["result"] == "not tested" and pauses:
+            # F-Droid can be out of reach for minutes: again after all others
+            print(f"{result['name']} later: {result['reason']}", flush=True)
+            again = pool.submit(app_file_later, app, options.downloads, pauses[0])
+            waiting.append((app, again, pauses[1:]))
+            continue
         bad += result["result"] in ("fails", "not tested")
         print("RESULT", json.dumps(result, ensure_ascii=False), flush=True)
         if options.log:
