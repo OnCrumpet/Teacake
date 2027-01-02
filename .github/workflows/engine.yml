@@ -1,4 +1,4 @@
-# Builds APK Starter with the patches of engine/, for the app tests. What is
+# Builds the engine that engine/build.py names, for the app tests. What is
 # built is kept between runs, so mostly only the patched part is built again.
 name: Engine
 on:

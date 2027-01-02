@@ -1,5 +1,6 @@
-# Uses the apps of tests/apps/apps.toml with APK Starter as engine/ builds it, on
-# x86-64 and 64-bit ARM. Downloads a few gigabytes, so only when these change.
+# Uses the apps of tests/apps/apps.toml with the engine that engine/build.py
+# names, on x86-64 and 64-bit ARM. Downloads a few gigabytes, so only when these
+# change.
 name: Apps
 on:
   workflow_dispatch:
