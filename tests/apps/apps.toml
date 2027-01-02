@@ -2166,3 +2166,228 @@ with = "org.sufficientlysecure.keychain"
 kind = "communication"
 asks = true
 steps = ["see License agreement|open source", "tap 67.7 53.8", "wait 3", "tap 96.9 15.4", "see Allow FairEmail to use OpenKeychain", "tap 86 75", "wait 6", "tap OK", "wait 1", "drag 50 80 50 35", "see Connected"]
+
+[[app]]
+name = "Fossify File Manager"
+package = "org.fossify.filemanager"
+kind = "tool"
+asks = true
+steps = ["see access to all your files", "tap 67.3 57.4", "see use your files", "tap 86 75", "wait 6", "see Internal", "see Download"]
+
+[[app]]
+name = "Fossify Phone"
+package = "org.fossify.phone"
+kind = "communication"
+steps = ["see No contacts", "tap 95.5 86.7", "see Dialpad", "tap 17.3 61.8", "tap 50 61.8", "tap 82.5 61.8", "see 123"]
+
+[[app]]
+name = "Fossify Home"
+package = "org.fossify.home"
+kind = "tool"
+steps = ["wait 3", "drag 50 85 50 26", "see Search"]
+
+[[app]]
+name = "Nextcloud Deck"
+package = "it.niedermann.nextcloud.deck"
+kind = "tool"
+steps = ["see Welcome to Nextcloud Deck"]
+
+[[app]]
+name = "Mullvad VPN"
+package = "net.mullvad.mullvadvpn"
+kind = "network"
+steps = ["see Account number", "tap 97 9.8", "see Appearance"]
+
+[[app]]
+name = "Magisk"
+package = "com.topjohnwu.magisk"
+kind = "tool"
+steps = ["see Not Installed", "tap 47 28.5", "see Patch firmware"]
+
+[[app]]
+name = "Findroid"
+package = "dev.jdtech.jellyfin"
+kind = "media"
+steps = ["see Welcome to Findroid", "tap 50 70.7", "see server"]
+
+[[app]]
+name = "PariDroid"
+package = "fr.ubordeaux.math.paridroid"
+kind = "learning"
+steps = ["see PariDroid", "tap 50 14.5", "type 2+2", "tap 87 18", "see = 4"]
+
+[[app]]
+name = "HyperRogue"
+package = "com.roguetemple.hyperroid"
+kind = "game"
+steps = ["see HyperRogue classic", "tap 50 24", "see kills"]
+
+[[app]]
+name = "The Universe Decides"
+package = "com.hugo.theuniversedecides"
+kind = "tool"
+steps = ["see Heads or Tails", "tap 73 40", "see universe decided"]
+
+[[app]]
+name = "P2Play"
+package = "org.libre.agosto.p2play"
+kind = "media"
+steps = ["see Choose an instance"]
+
+[[app]]
+name = "Kid3"
+package = "net.sourceforge.kid3"
+kind = "media"
+asks = true
+steps = ["see use your files", "tap 86 75", "wait 12", "see Tag 1"]
+
+[[app]]
+name = "Panoramicon"
+package = "eu.domob.panoramicon"
+kind = "media"
+steps = ["see PanoramaGL", "tap 50 56", "wait 4", "gone PanoramaGL"]
+
+[[app]]
+name = "NZ Tides"
+package = "com.palliser.nztides"
+kind = "tool"
+steps = ["see High tide|Low tide"]
+
+[[app]]
+name = "Chance"
+package = "com.github.jameshnsears.chance"
+kind = "game"
+steps = ["see Story Cube", "tap 73.6 9", "wait 2", "gone Story Cube"]
+
+[[app]]
+name = "PCAPdroid"
+package = "com.emanuelef.remote_capture"
+kind = "network"
+steps = ["see Welcome to PCAPdroid", "tap 3.7 89", "see Ready", "tap 89.2 9.6", "see simulates a VPN"]
+
+[[app]]
+name = "Chompass"
+package = "app.chompass"
+kind = "tool"
+steps = ["see Track meals", "tap 50 92.2", "wait 3", "gone Track meals"]
+
+[[app]]
+name = "addy.io"
+package = "host.stjin.anonaddy"
+kind = "communication"
+steps = ["see Anonymous Email Forwarding", "tap 50 86.3", "wait 3", "see API"]
+
+[[app]]
+name = "NoNonsense Notes"
+package = "com.nononsenseapps.notepad"
+kind = "tool"
+steps = ["see Open this to get started"]
+
+[[app]]
+name = "1List"
+package = "com.lolo.io.onelist"
+kind = "tool"
+steps = ["see Click on top right"]
+
+[[app]]
+name = "g8"
+package = "com.a4a.g8invoicing"
+kind = "tool"
+steps = ["see Little Rhino", "tap 50 74", "wait 3", "gone Little Rhino"]
+
+[[app]]
+name = "crocson"
+package = "com.github.abakum.crocson"
+kind = "tool"
+steps = ["see Pick a file to send", "tap 30.6 11.2", "wait 3", "gone Pick a file to send"]
+
+[[app]]
+name = "Why?"
+package = "cz.kutner.why"
+kind = "tool"
+steps = ["see Ask why", "tap 50.4 93", "wait 3", "gone Notice unlocks"]
+
+[[app]]
+name = "Motion-UI"
+package = "app.motionui.android"
+kind = "tool"
+steps = ["see motion-UI-server|https"]
+
+[[app]]
+name = "2026 Football Fixtures"
+package = "com.dasp.worldcup2026"
+kind = "reading"
+steps = ["see Mexico vs South Africa", "tap 48 23", "wait 2", "gone Mexico vs South Africa"]
+
+[[app]]
+name = "GrayPause"
+package = "com.lpw.graypause"
+kind = "tool"
+steps = ["see Grayscale is off", "tap 18.4 72.2", "wait 2", "see Cancel"]
+
+[[app]]
+name = "Camera Date Folders"
+package = "de.kromke.andreas.cameradatefolders"
+kind = "tool"
+steps = ["see No camera folder selected", "tap 57.5 96.8", "wait 3", "gone No camera folder selected"]
+
+[[app]]
+name = "J-K Bike"
+package = "com.exner.tools.jkbikemechanicaldisasterprevention.light"
+kind = "tool"
+steps = ["see check, log and manage", "tap Activities", "wait 3", "gone check, log and manage"]
+
+[[app]]
+name = "Waterfly III"
+package = "com.dreautall.waterflyiii"
+kind = "tool"
+steps = ["see Welcome to Waterfly", "tap Custom Headers", "wait 3", "see Hide Headers|One per line"]
+
+[[app]]
+name = "Polaris"
+package = "agersant.polaris"
+kind = "media"
+steps = ["see Server URL"]
+
+[[app]]
+name = "ScoreHub"
+package = "com.github.trivialloop.scorehub"
+kind = "game"
+steps = ["see Akropolis", "tap Akropolis", "wait 3", "gone Cribbage"]
+
+[[app]]
+name = "SearchLauncher"
+package = "com.searchlauncher.app"
+kind = "tool"
+steps = ["see Privacy choices", "tap Disable both", "wait 3", "gone Privacy choices"]
+
+[[app]]
+name = "Todo"
+package = "com.k.todo"
+kind = "tool"
+steps = ["see Check Off a Task", "tap Skip", "wait 3", "gone Check Off a Task", "tap 95.7 93.9", "wait 3", "gone No Tasks"]
+
+[[app]]
+name = "LunaTracker"
+package = "it.danieleverducci.lunatracker"
+kind = "tool"
+steps = ["see Add logbook", "tap 52.4 54.7", "type Ada", "tap 86.7 63", "wait 3", "see Logged events"]
+
+[[app]]
+name = "GPS Cockpit"
+package = "org.woheller69.gpscockpit"
+kind = "maps"
+asks = true
+steps = ["see use your location", "wait 3", "gone use your location", "see Google has announced"]
+
+[[app]]
+name = "Stateful Speedometer"
+package = "com.github.timboode.statefulspeedometer"
+kind = "maps"
+steps = ["see Distance since last oil change"]
+
+[[app]]
+name = "Custom Uploader"
+package = "com.nyx.custom_uploader"
+kind = "tool"
+steps = ["see Choose File", "tap 94 10", "wait 3", "gone Share All"]
