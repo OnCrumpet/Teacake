@@ -50,7 +50,7 @@ fi
 [ -e ~/Videos/testclip.mp4 ] || quietly tests/apps/media.sh
 
 # Flatpak asks the system's bus, which containers do not start, and which can leave a dead socket behind.
-if ! dbus-send --system --dest=org.freedesktop.DBus --print-reply / org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1; then
+if ! dbus-send --system --dest=org.freedesktop.DBus --print-reply /org/freedesktop/DBus org.freedesktop.DBus.ListNames >/dev/null 2>&1; then
     [ "$(id -u)" = 0 ] || { echo "the system's D-Bus does not run" >&2; exit 1; }
     mkdir -p /run/dbus
     rm -f /run/dbus/pid /run/dbus/system_bus_socket
